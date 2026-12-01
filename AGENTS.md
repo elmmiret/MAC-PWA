@@ -43,7 +43,20 @@ From `mac-pwa-backend/`:
   - `GET /api/categories` — admin only.
   - `GET /api/quotaConfigs` — admin only.
   - `GET /api/usuaris/allUsuaris` — admin only, returns non-admin users.
+  - `GET /api/usuaris/allUsuaris/paginated` — admin only, cursor-paginated non-admin users (see below).
   - `PATCH /api/usuaris/update/:id` — admin only, updates the fields in `UpdateUsuariDTO`.
+- Admin status lives only in the Firebase `admin` custom claim (there is **no** `admin` column in the `Usuari` Prisma model).
+  - `AdminClaimsService` (`src/services/adminClaims.service.ts`) caches the admin UIDs in memory for 5 minutes so listing users does not enumerate all Firebase users on every request.
+  - Because `Usuari.firebaseUid` is nullable, the database filter must be `OR: [{ firebaseUid: null }, { firebaseUid: { notIn: [...] } }]`: a plain `notIn` drops users that have never logged in with Google (SQL `NULL NOT IN (...)` is `NULL`).
+
+## Cursor pagination for users
+
+- `GET /api/usuaris/allUsuaris/paginated` returns `PaginatedUsuarisResponseDTO` (`{ data, nextCursor, total }`).
+- Query parameters: `limit` (1-100, default 20) and `cursor` (the `nextCursor` of the previous page). Invalid values return HTTP 400.
+- Pagination is keyset/cursor based on `Usuari.emailPrincipal` (unique, non-nullable), so the order is deterministic and rows are never duplicated or skipped between pages.
+  - The cursor is validated against the filtered set; if the user was deleted or changed their email, the endpoint returns HTTP 400 and the frontend resets the list from the first page.
+- The old `GET /api/usuaris/allUsuaris` endpoint still exists and keeps returning the full array.
+- The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
 
 ## Frontend specifics
 

@@ -1,9 +1,12 @@
 import { Prisma, TDocument, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
+import { AdminClaimsService } from './adminClaims.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 import { firebaseAdmin } from '../config/firebase.js';
 import type {
     MeUsuariResponseDTO,
     OperacioUsuariResponseDTO,
+    PaginatedUsuarisResponseDTO,
     SetFamiliarDTO,
     UpdateUsuariDTO,
     UsuariResponseDTO,
@@ -12,9 +15,11 @@ import type { IUsuariService } from '../interfaces/usuari.interface.js';
 
 export class UsuariService implements IUsuariService {
     private repository: UsuariRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new UsuariRepository();
+        this.adminClaimsService = new AdminClaimsService();
     }
 
     // Exposa només els camps permesos per l'API i evita retornar directament
@@ -216,24 +221,54 @@ export class UsuariService implements IUsuariService {
         return this.mapToMeUsuariResponseDTO(usuariDB);
     }
 
-    async obtenirTotsElsUsuaris(): Promise<UsuariResponseDTO[]> {
-        const adminUids = new Set<string>();
-        let pageToken: string | undefined;
+    // Construeix el filtre que exclou els administradors.
+    // firebaseUid és nullable: en SQL, NULL NOT IN (...) és NULL, per això els usuaris
+    // que encara no han iniciat sessió amb Google s'inclouen explícitament.
+    private buildWhereExcludingAdmins(adminUids: Set<string>): Prisma.UsuariWhereInput {
+        if (adminUids.size === 0) {
+            return {};
+        }
 
-        do {
-            const page = await firebaseAdmin.auth().listUsers(1000, pageToken);
-            for (const firebaseUser of page.users) {
-                if (firebaseUser.customClaims?.admin === true) {
-                    adminUids.add(firebaseUser.uid);
-                }
-            }
-            pageToken = page.pageToken;
-        } while (pageToken);
+        return {
+            OR: [
+                { firebaseUid: null },
+                { firebaseUid: { notIn: [...adminUids] } },
+            ],
+        };
+    }
+
+    async obtenirTotsElsUsuaris(): Promise<UsuariResponseDTO[]> {
+        const adminUids = await this.adminClaimsService.getAdminUids();
 
         const usuaris = await this.repository.findAll();
         return usuaris
             .filter((usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid))
             .map((usuari) => this.mapToUsuariResponseDTO(usuari));
+    }
+
+    async obtenirUsuarisPaginats(params: { limit: number; cursor?: string | undefined }): Promise<PaginatedUsuarisResponseDTO> {
+        const adminUids = await this.adminClaimsService.getAdminUids();
+        const where = this.buildWhereExcludingAdmins(adminUids);
+
+        // Prisma devuelve una página vacía si el cursor no existe; se valida explícitamente
+        // para poder avisar al cliente y reiniciar la lista en lugar de truncarla en silencio.
+        if (params.cursor && !(await this.repository.cursorExists(where, params.cursor))) {
+            throw new InvalidCursorError();
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor: params.cursor,
+            where,
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((usuari) => this.mapToUsuariResponseDTO(usuari)),
+            nextCursor,
+            total,
+        };
     }
 
     async setEntrenador(id: string, entrenador: boolean): Promise<UsuariResponseDTO> {

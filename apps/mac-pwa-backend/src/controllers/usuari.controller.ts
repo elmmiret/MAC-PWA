@@ -3,6 +3,14 @@ import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { UsuariService } from '../services/usuari.service.js';
 import type { SetFamiliarDTO, UpdateUsuariDTO } from 'shared';
 import { getRouteParam } from '../utils/route-params.js';
+import { getQueryParam } from '../utils/query-params.js';
+import { InvalidCursorError } from '../utils/errors.js';
+
+// Paginació d'usuaris
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
+// El cursor és l'emailPrincipal de l'últim usuari de la pàgina anterior.
+const CURSOR_REGEX = /^[^\s@]+@[^\s@]+$/;
 
 export class UsuariController {
     private service: UsuariService;
@@ -92,6 +100,41 @@ export class UsuariController {
             res.status(200).json(usuaris);
         } catch (error: any) {
             res.status(500).json({ message: error.message });
+        }
+    }
+
+    async getAllPaginated(req: AuthenticatedRequest, res: Response): Promise<void> {
+        try {
+            const limitRaw = getQueryParam(req.query.limit);
+            const limit = limitRaw === undefined ? DEFAULT_LIMIT : Number(limitRaw);
+
+            if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+                res.status(400).json({
+                    message: `El paràmetre limit ha de ser un enter entre 1 i ${MAX_LIMIT}.`,
+                });
+                return;
+            }
+
+            const cursorRaw = getQueryParam(req.query.cursor)?.trim();
+            const cursor = cursorRaw ? cursorRaw : undefined;
+
+            if (cursor !== undefined && !CURSOR_REGEX.test(cursor)) {
+                res.status(400).json({ message: 'El paràmetre cursor no és vàlid.' });
+                return;
+            }
+
+            const result = await this.service.obtenirUsuarisPaginats({ limit, cursor });
+            res.status(200).json(result);
+        } catch (error: unknown) {
+            if (error instanceof InvalidCursorError) {
+                res.status(400).json({ message: error.message });
+                return;
+            }
+
+            const message = error instanceof Error
+                ? error.message
+                : "S'ha produït un error en obtenir els usuaris.";
+            res.status(500).json({ message });
         }
     }
 

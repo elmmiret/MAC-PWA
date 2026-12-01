@@ -1,13 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
-import type { CategoriaResponseDTO, UsuariResponseDTO } from 'shared';
-import { apiGet } from '../lib/api';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InfiniteData } from '@tanstack/react-query';
+import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
+import { ApiError, apiGet } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { getUsuariDisplayName } from '../lib/usuari';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
+
+// Nombre d'usuaris que es demanen per pàgina.
+const USUARIS_PAGE_SIZE = 20;
+
+// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
+// quan l'usuari torna a fer scroll cap amunt.
+const USUARIS_STALE_TIME_MS = 5 * 60 * 1000;
+const USUARIS_GC_TIME_MS = 30 * 60 * 1000;
 
 interface SelectedUsuari {
   usuari: UsuariResponseDTO;
@@ -18,20 +27,36 @@ export function UsuarisPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<SelectedUsuari | null>(null);
-  const [usuarisQuery, categoriesQuery] = useQueries({
-    queries: [
-      {
-        queryKey: ['usuaris', user?.id],
-        queryFn: () => apiGet<UsuariResponseDTO[]>('/usuaris/allUsuaris'),
-        enabled: user?.admin === true,
-      },
-      {
-        queryKey: ['categories', user?.id],
-        queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
-        enabled: user?.admin === true,
-      },
-    ],
+
+  const usuarisQueryKey = ['usuaris', 'infinite', user?.id] as const;
+
+  const usuarisQuery = useInfiniteQuery({
+    queryKey: usuarisQueryKey,
+    queryFn: ({ pageParam }) =>
+      apiGet<PaginatedUsuarisResponseDTO>(
+        `/usuaris/allUsuaris/paginated?limit=${USUARIS_PAGE_SIZE}` +
+          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: user?.admin === true,
+    staleTime: USUARIS_STALE_TIME_MS,
+    gcTime: USUARIS_GC_TIME_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['categories', user?.id],
+    queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
+    enabled: user?.admin === true,
+  });
+
+  const usuaris = useMemo(
+    () => usuarisQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [usuarisQuery.data],
+  );
+  const total = usuarisQuery.data?.pages[0]?.total ?? 0;
 
   const categoriesById = useMemo(
     () => new Map((categoriesQuery.data ?? []).map((categoria) => [categoria.id, categoria.tipus])),
@@ -43,9 +68,45 @@ export function UsuarisPage() {
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
   }
 
+  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = usuarisQuery;
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: '300px 0px' },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
-    queryClient.setQueryData<UsuariResponseDTO[]>(['usuaris', user?.id], (current) =>
-      current?.map((usuari) => usuari.id === updatedUsuari.id ? updatedUsuari : usuari),
+    // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
+    // (invalidar tornaria a demanar totes les pàgines ja carregades).
+    queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
+      { queryKey: ['usuaris'] },
+      (current) =>
+        current
+          ? {
+              ...current,
+              pages: current.pages.map((page) => ({
+                ...page,
+                data: page.data.map((usuari) =>
+                  usuari.id === updatedUsuari.id ? updatedUsuari : usuari,
+                ),
+              })),
+            }
+          : current,
     );
     setSelected((current) => current?.usuari.id === updatedUsuari.id
       ? { ...current, usuari: updatedUsuari }
@@ -54,8 +115,12 @@ export function UsuarisPage() {
   }
 
   const isLoading = usuarisQuery.isLoading || categoriesQuery.isLoading;
-  const isError = usuarisQuery.isError || categoriesQuery.isError;
-  const isRefetching = usuarisQuery.isRefetching || categoriesQuery.isRefetching;
+  const isEmpty = usuarisQuery.isSuccess && usuaris.length === 0;
+
+  // El cursor pot quedar obsolet si l'usuari s'esborra o canvia el correu entre pàgines.
+  const isCursorInvalid = usuarisQuery.isFetchNextPageError
+    && usuarisQuery.error instanceof ApiError
+    && usuarisQuery.error.status === 400;
 
   return (
     <div className="space-y-6">
@@ -72,26 +137,35 @@ export function UsuarisPage() {
       <header>
         <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
         <p className="mt-1 text-sm text-text-secondary">
-          {usuarisQuery.data ? `${usuarisQuery.data.length} usuaris no administradors` : 'Gestiona les dades dels usuaris del club.'}
+          {usuarisQuery.isSuccess
+            ? `${total} usuaris no administradors`
+            : 'Gestiona les dades dels usuaris del club.'}
         </p>
       </header>
 
       {isLoading ? <LoadingSkeleton rows={5} label="Carregant els usuaris i les categories…" /> : null}
-      {isError ? (
+
+      {usuarisQuery.isError ? (
         <QueryError
-          message="No s’han pogut carregar els usuaris o les categories. Comprova la connexió i torna-ho a provar."
-          onRetry={() => {
-            void Promise.all([usuarisQuery.refetch(), categoriesQuery.refetch()]);
-          }}
-          isRetrying={isRefetching}
+          message="No s’han pogut carregar els usuaris. Comprova la connexió i torna-ho a provar."
+          onRetry={() => void usuarisQuery.refetch()}
+          isRetrying={usuarisQuery.isRefetching}
         />
       ) : null}
 
-      {usuarisQuery.data?.length === 0 && !isError ? (
+      {categoriesQuery.isError ? (
+        <QueryError
+          message="No s’han pogut carregar les categories, així que no es podrà mostrar la categoria dels usuaris."
+          onRetry={() => void categoriesQuery.refetch()}
+          isRetrying={categoriesQuery.isRefetching}
+        />
+      ) : null}
+
+      {isEmpty ? (
         <EmptyState title="No hi ha usuaris per mostrar" description="Els usuaris no administradors apareixeran aquí quan estiguin registrats." />
       ) : null}
 
-      {usuarisQuery.data && usuarisQuery.data.length > 0 && !isError ? (
+      {usuaris.length > 0 ? (
         <>
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full text-left text-sm">
@@ -103,7 +177,7 @@ export function UsuarisPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted">
-                {usuarisQuery.data.map((usuari) => {
+                {usuaris.map((usuari) => {
                   const displayName = getUsuariDisplayName(usuari);
                   return (
                     <tr key={usuari.id} className="hover:bg-brand-50/60">
@@ -139,7 +213,7 @@ export function UsuarisPage() {
           </div>
 
           <ul className="space-y-3 md:hidden">
-            {usuarisQuery.data.map((usuari) => {
+            {usuaris.map((usuari) => {
               const displayName = getUsuariDisplayName(usuari);
               return (
                 <li key={usuari.id} className="rounded-2xl border border-brand-100 bg-surface p-3">
@@ -153,7 +227,7 @@ export function UsuarisPage() {
                       <UsuariAvatar usuari={usuari} />
                       <span className="min-w-0">
                         <span className="block break-words font-semibold text-text">{displayName}</span>
-                        <span className="mt-1 block break-words text-xs text-text-secondary">{getCategoryName(usuari)}</span>
+                        <span className="block break-words text-xs text-text-secondary">{getCategoryName(usuari)}</span>
                       </span>
                     </button>
                     <button
@@ -169,6 +243,50 @@ export function UsuarisPage() {
               );
             })}
           </ul>
+
+          <div className="space-y-3">
+            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
+            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+
+            <p role="status" aria-live="polite" className="sr-only">
+              {isFetchingNextPage ? 'S’estan carregant més usuaris…' : ''}
+            </p>
+
+            {isFetchingNextPage ? (
+              <LoadingSkeleton rows={2} label="Carregant més usuaris…" />
+            ) : null}
+
+            {usuarisQuery.isFetchNextPageError ? (
+              isCursorInvalid ? (
+                <QueryError
+                  message="La llista ha canviat i el cursor ja no és vàlid. Torna a carregar els usuaris des del principi."
+                  onRetry={() => void queryClient.resetQueries({ queryKey: usuarisQueryKey })}
+                  isRetrying={isFetchingNextPage}
+                />
+              ) : (
+                <QueryError
+                  message="No s’han pogut carregar més usuaris. Torna-ho a provar per continuar la llista."
+                  onRetry={() => void fetchNextPage()}
+                  isRetrying={isFetchingNextPage}
+                />
+              )
+            ) : null}
+
+            {hasNextPage && !usuarisQuery.isFetchNextPageError ? (
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
+              >
+                {isFetchingNextPage ? 'Carregant…' : 'Carrega més usuaris'}
+              </button>
+            ) : null}
+
+            {!hasNextPage ? (
+              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
+            ) : null}
+          </div>
         </>
       ) : null}
 

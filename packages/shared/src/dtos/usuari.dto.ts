@@ -114,3 +114,21 @@ export interface MeUsuariResponseDTO {
     dataAltaProva: string | null;
     iban: string | null;
 }
+
+// Paràmetres de consulta acceptats per la paginació d'usuaris.
+export interface UsuarisPaginatsQueryDTO {
+    // Nombre màxim d'usuaris per pàgina (1-100).
+    limit?: number;
+    // Cursor de la pàgina anterior (emailPrincipal del darrer usuari retornat).
+    cursor?: string;
+}
+
+// Resposta paginada d'usuaris: permet continuar la càrrega amb scroll sense
+// tornar a demanar els usuaris ja carregats.
+export interface PaginatedUsuarisResponseDTO {
+    data: UsuariResponseDTO[];
+    // Cursor per demanar la pàgina següent; null quan no hi ha més resultats.
+    nextCursor: string | null;
+    // Total d'usuaris no administradors (no només els de la pàgina actual).
+    total: number;
+}

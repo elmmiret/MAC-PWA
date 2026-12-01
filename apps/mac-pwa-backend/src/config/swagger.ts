@@ -265,6 +265,25 @@ const options: swaggerJSDoc.Options = {
                         updatedAt: { type: 'string', format: 'date-time' },
                     },
                 },
+                PaginatedUsuarisResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/UsuariResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total d'usuaris no administradors.",
+                        },
+                    },
+                },
                 MeUsuariResponseDTO: {
                     type: 'object',
                     properties: {
