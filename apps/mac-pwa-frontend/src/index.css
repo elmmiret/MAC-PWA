@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Paleta evolucionada: azul marino + ámbar/naranja */
+  /* Paleta: azul marino + ámbar/naranja */
   --color-brand-50: #e7f0ff;
   --color-brand-100: #c2d8ff;
   --color-brand-200: #99beff;

@@ -42,6 +42,8 @@ From `mac-pwa-backend/`:
   - `GET /api/rankings` — authenticated users.
   - `GET /api/categories` — admin only.
   - `GET /api/quotaConfigs` — admin only.
+  - `GET /api/usuaris/allUsuaris` — admin only, returns non-admin users.
+  - `PATCH /api/usuaris/update/:id` — admin only, updates the fields in `UpdateUsuariDTO`.
 
 ## Frontend specifics
 
@@ -53,6 +55,7 @@ From `mac-pwa-backend/`:
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
+- User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
 - The navigation differs by role:
   - Admin: Inici, Perfil, Pagaments, Rankings, Categories, QuotesConfig.

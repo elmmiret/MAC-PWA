@@ -18,6 +18,9 @@ app.use(express.json());
 // Ruta de la interfície de Swagger
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
+// La raíz apunta a la documentación de la API
+app.get('/', (_req, res) => res.redirect('/api-docs'));
+
 // Definició de les rutes de l'API
 app.use('/api/categories', categoriaRoutes);
 app.use('/api/quotaConfigs', quotaConfigRoutes);
