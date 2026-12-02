@@ -17,6 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const activeFirebaseUid = useRef<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(reason instanceof Error ? reason.message : 'Error d\'autenticació.');
       } finally {
         setIsLoading(false);
+        setIsSigningIn(false);
       }
     });
 
@@ -53,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(async () => {
     setError(null);
-    setIsLoading(true);
+    setIsSigningIn(true);
 
     try {
       // The auth-state listener performs the single backend token exchange.
@@ -62,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signOut(firebaseAuth).catch(() => undefined);
       setUser(null);
       setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
-      setIsLoading(false);
+      setIsSigningIn(false);
     }
   }, []);
 
@@ -80,11 +82,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     isAdmin,
     isLoading,
+    isSigningIn,
     error,
     loginWithGoogle,
     logout,
     clearError,
-  }), [user, isAdmin, isLoading, error, loginWithGoogle, logout, clearError]);
+  }), [user, isAdmin, isLoading, isSigningIn, error, loginWithGoogle, logout, clearError]);
 
   return (
     <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

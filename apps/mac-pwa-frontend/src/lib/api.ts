@@ -3,6 +3,9 @@ import { firebaseAuth } from '../firebase';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
+// Evita que una petición se quede colgada para siempre si el backend no responde.
+export const API_TIMEOUT_MS = 20_000;
+
 export async function getFirebaseToken(forceRefresh = false): Promise<string | null> {
   const user = firebaseAuth.currentUser;
   if (!user) return null;
@@ -40,10 +43,24 @@ export async function apiFetch(
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(url, {
-    ...init,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers,
+      signal: init.signal ?? controller.signal,
+    });
+  } catch (reason) {
+    if (controller.signal.aborted) {
+      throw new ApiError('El servidor no ha respost a temps. Comprova que el backend estigui en marxa.', 408);
+    }
+    throw reason;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (response.status === 401) {
     await signOut(firebaseAuth).catch(() => undefined);

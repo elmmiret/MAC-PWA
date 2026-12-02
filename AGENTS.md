@@ -42,6 +42,75 @@ From `mac-pwa-backend/`:
   - `GET /api/rankings` — authenticated users.
   - `GET /api/categories` — admin only.
   - `GET /api/quotaConfigs` — admin only.
+  - `GET /api/usuaris/allUsuaris` — admin only, returns non-admin users.
+  - `GET /api/usuaris/allUsuaris/paginated` — admin only, cursor-paginated non-admin users (see below).
+  - `PATCH /api/usuaris/update/:id` — admin only, updates the fields in `UpdateUsuariDTO`.
+- Admin status lives only in the Firebase `admin` custom claim (there is **no** `admin` column in the `Usuari` Prisma model).
+  - `AdminClaimsService` (`src/services/adminClaims.service.ts`) caches the admin UIDs in memory for 5 minutes so listing users does not enumerate all Firebase users on every request.
+  - Because `Usuari.firebaseUid` is nullable, the database filter must be `OR: [{ firebaseUid: null }, { firebaseUid: { notIn: [...] } }]`: a plain `notIn` drops users that have never logged in with Google (SQL `NULL NOT IN (...)` is `NULL`).
+
+## Cursor pagination for users
+
+- `GET /api/usuaris/allUsuaris/paginated` returns `PaginatedUsuarisResponseDTO` (`{ data, nextCursor, total }`).
+- Query parameters: `limit` (1-100, default 20) and `cursor` (the `nextCursor` of the previous page). Invalid values return HTTP 400.
+- Pagination is keyset/cursor based on `Usuari.emailPrincipal` (unique, non-nullable), so the order is deterministic and rows are never duplicated or skipped between pages.
+  - The cursor is validated against the filtered set; if the user was deleted or changed their email, the endpoint returns HTTP 400 and the frontend resets the list from the first page.
+- The old `GET /api/usuaris/allUsuaris` endpoint still exists and keeps returning the full array.
+
+## Shared pagination and filter kernel
+
+- `packages/shared/src/dtos/pagination.dto.ts` defines `PaginatedResponseDTO<T>` (`{ data, nextCursor, total }`); every paginated endpoint reuses it (`PaginatedUsuarisResponseDTO`, `PaginatedQuotaConfigsResponseDTO`).
+- `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
+- `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference).
+- `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
+- Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`) and `src/components/filters/CollapsibleFiltersPanel.tsx` (collapsible panel shell) are shared by every entity with filters.
+- The `shared` package compiles as CommonJS, so it may only export **types**; runtime constants (e.g. the quota types) live in the frontend and the backend validates against the Prisma enums.
+
+## Filters for the paginated users endpoint
+
+- `GET /api/usuaris/allUsuaris/paginated` accepts these optional query params (all of them are combined with `AND`):
+  - `categoriaId` — exact category (must be a UUID, otherwise HTTP 400).
+  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `emailPrincipal` (words are ANDed, fields are ORed).
+    - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
+  - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
+  - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
+    - Users whose date field is `null` are excluded as soon as a filter on that field is active.
+- Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
+- Filter parsing and the Prisma `where` builder live in `src/services/usuariFilters.service.ts`. Adding a new filter means adding one entry to `SIMPLE_FILTERS` or `DATE_RANGE_FILTERS` (plus the DTO field and the UI control).
+- The filter `where` is combined with the admin-exclusion filter using `AND` (never a spread), because the admin filter is an `OR`.
+- The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
+- The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
+
+## Filters for the paginated quota configs endpoint
+
+- `GET /api/quotaConfigs/paginated` returns `PaginatedQuotaConfigsResponseDTO` (`{ data, nextCursor, total }`). The old `GET /api/quotaConfigs` endpoint still returns the full array.
+- The cursor is `QuotaConfig.nom` (unique). The order is `[{ tipus: 'asc' }, { nom: 'asc' }]`; Prisma resolves the composite order with a cursor on `nom` correctly (verified).
+- Optional query params (combined with `AND`):
+  - `activa` — `actives` | `inactives` | `all` (`all`/omitted = no filter). The frontend defaults to `actives`.
+  - `categoriaId` — UUID of the category.
+  - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
+  - `dataCreacioInici` — inclusive `YYYY-MM-DD`; it is a **lower bound** (`createdAt >=`).
+  - `temporada` — `AAAA-AAAA`; the quota must contain that season in `temporadesAplicada`.
+  - `preuMinim` — number `>= 0`; the quota must cost that amount or more.
+- Invalid values return HTTP 400. `QuotaConfigResponseDTO` now includes `categoriaTipus` (the readable category, e.g. `SUB_20`) next to `categoria` (its id).
+- The frontend keeps the filters in the URL (`/quotes-config?activa=actives&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
+  - `actives` is the default and is therefore **not** written to the URL; `inactives` and `all` are. If `all` were omitted, the default would silently become `actives`.
+
+## Activating and deactivating quota configs
+
+- `PATCH /api/quotaConfigs/activate/{id}` returns `{ quotaConfig, deactivated }`: the activated quota plus the quotas that were switched off (same `tipus` and `categoriaId`). The `deactivated` entries already carry `activa: false` because they are read after the update.
+- `PATCH /api/quotaConfigs/deactivate/{id}` returns the updated quota.
+- The frontend asks for confirmation before toggling (`src/components/ui/ConfirmDialog.tsx`):
+  - Activating warns that the sibling quota of the same type and category will be switched off.
+  - Deactivating warns that the category will be left without an active quota of that type.
+- After a successful toggle the frontend invalidates the current query key, because the active filter (`actives`/`inactives`/`all`) changes which quotas are visible.
+
+## Creating quota configs
+
+- `POST /api/quotaConfigs/create` takes `CreateQuotaConfigDTO` (`nom`, `tipus`, `preuBase`, `categoriaId`). The service always creates the quota **inactive** and with an empty `temporadesAplicada` list; seasons are added later with `PATCH /api/quotaConfigs/addTemporades/{id}`.
+- `nom` is unique in the database: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error).
+- The frontend opens the creation form in `src/components/quotaConfigs/QuotaConfigDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close) from the "Nova quota" button in the page header.
+- After creating, the frontend invalidates the current query key and explains that the new quota is inactive; with the default `actives` filter it will not appear in the list until it is activated.
 
 ## Frontend specifics
 
@@ -53,6 +122,7 @@ From `mac-pwa-backend/`:
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
+- User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
 - The navigation differs by role:
   - Admin: Inici, Perfil, Pagaments, Rankings, Categories, QuotesConfig.

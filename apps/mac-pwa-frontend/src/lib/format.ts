@@ -1,4 +1,8 @@
 const dateFormatter = new Intl.DateTimeFormat('ca-ES');
+const dateTimeFormatter = new Intl.DateTimeFormat('ca-ES', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
 const currencyFormatter = new Intl.NumberFormat('ca-ES', {
   style: 'currency',
   currency: 'EUR',
@@ -10,6 +14,10 @@ const timeFormatter = new Intl.DateTimeFormat('ca-ES', {
 
 export function formatDate(value: string): string {
   return dateFormatter.format(new Date(value));
+}
+
+export function formatDateTime(value: string): string {
+  return dateTimeFormatter.format(new Date(value));
 }
 
 export function formatCurrency(value: number): string {

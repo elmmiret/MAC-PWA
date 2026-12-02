@@ -1,0 +1,124 @@
+import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+
+// Zona horaria de l'aplicació: els dies dels filtres es consideren en aquesta zona,
+// igual que fa el backend, perquè el límit "Fi" coincideixi amb el dia civil de l'admin.
+const APP_TIME_ZONE = 'Europe/Madrid';
+
+export type UsuarisFiltersState = {
+  categoriaId: string;
+  cerca: string;
+  entrenador: boolean;
+  dataInscripcioInici: string;
+  dataInscripcioFi: string;
+  dataBaixaInici: string;
+  dataBaixaFi: string;
+  dataAltaProvaInici: string;
+  dataAltaProvaFi: string;
+}
+
+export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
+  categoriaId: '',
+  cerca: '',
+  entrenador: false,
+  dataInscripcioInici: '',
+  dataInscripcioFi: '',
+  dataBaixaInici: '',
+  dataBaixaFi: '',
+  dataAltaProvaInici: '',
+  dataAltaProvaFi: '',
+};
+
+// Paràmetres que es guarden a la URL.
+const FILTER_PARAM_KEYS = [
+  'categoriaId',
+  'cerca',
+  'entrenador',
+  'dataInscripcioInici',
+  'dataInscripcioFi',
+  'dataBaixaInici',
+  'dataBaixaFi',
+  'dataAltaProvaInici',
+  'dataAltaProvaFi',
+] as const;
+
+// Data d'avui (AAAA-MM-DD) en la zona horaria de l'aplicació.
+export function todayInAppTimeZone(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(new Date());
+}
+
+// Converteix els paràmetres de la URL en l'estat dels filtres.
+export function parseUsuarisFilters(searchParams: URLSearchParams): UsuarisFiltersState {
+  return {
+    categoriaId: searchParams.get('categoriaId') ?? '',
+    cerca: searchParams.get('cerca') ?? '',
+    entrenador: searchParams.get('entrenador') === 'true',
+    dataInscripcioInici: searchParams.get('dataInscripcioInici') ?? '',
+    dataInscripcioFi: searchParams.get('dataInscripcioFi') ?? '',
+    dataBaixaInici: searchParams.get('dataBaixaInici') ?? '',
+    dataBaixaFi: searchParams.get('dataBaixaFi') ?? '',
+    dataAltaProvaInici: searchParams.get('dataAltaProvaInici') ?? '',
+    dataAltaProvaFi: searchParams.get('dataAltaProvaFi') ?? '',
+  };
+}
+
+// Converteix l'estat dels filtres en els paràmetres de la URL (només els actius).
+export function usuarisFiltersToSearchParams(filters: UsuarisFiltersState): URLSearchParams {
+  const params = new URLSearchParams();
+
+  if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
+  if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.entrenador) params.set('entrenador', 'true');
+  if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
+  if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
+  if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
+  if (filters.dataBaixaFi) params.set('dataBaixaFi', filters.dataBaixaFi);
+  if (filters.dataAltaProvaInici) params.set('dataAltaProvaInici', filters.dataAltaProvaInici);
+  if (filters.dataAltaProvaFi) params.set('dataAltaProvaFi', filters.dataAltaProvaFi);
+
+  return params;
+}
+
+// Aplica els filtres al paràmetres de la URL conservant la resta de paràmetres.
+export function mergeUsuarisFilters(
+  searchParams: URLSearchParams,
+  filters: UsuarisFiltersState,
+): URLSearchParams {
+  return mergeFilterParams(searchParams, FILTER_PARAM_KEYS, {
+    categoriaId: filters.categoriaId,
+    cerca: filters.cerca,
+    entrenador: filters.entrenador,
+    dataInscripcioInici: filters.dataInscripcioInici,
+    dataInscripcioFi: filters.dataInscripcioFi,
+    dataBaixaInici: filters.dataBaixaInici,
+    dataBaixaFi: filters.dataBaixaFi,
+    dataAltaProvaInici: filters.dataAltaProvaInici,
+    dataAltaProvaFi: filters.dataAltaProvaFi,
+  });
+}
+
+// Query string per a l'API amb els filtres actius i el límit de pàgina.
+export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number): string {
+  const params = new URLSearchParams();
+  params.set('limit', String(limit));
+
+  if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
+  if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.entrenador) params.set('entrenador', 'true');
+  if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
+  if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
+  if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
+  if (filters.dataBaixaFi) params.set('dataBaixaFi', filters.dataBaixaFi);
+  if (filters.dataAltaProvaInici) params.set('dataAltaProvaInici', filters.dataAltaProvaInici);
+  if (filters.dataAltaProvaFi) params.set('dataAltaProvaFi', filters.dataAltaProvaFi);
+
+  return `?${params.toString()}`;
+}
+
+// Número de filtres actius (per mostrar-ho al botó del panell).
+export function countActiveUsuarisFilters(filters: UsuarisFiltersState): number {
+  return countActiveFilterValues(filters);
+}
+
+export function hasActiveUsuarisFilters(filters: UsuarisFiltersState): boolean {
+  return countActiveUsuarisFilters(filters) > 0;
+}

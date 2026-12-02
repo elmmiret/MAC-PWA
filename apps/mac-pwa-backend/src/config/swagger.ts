@@ -265,6 +265,86 @@ const options: swaggerJSDoc.Options = {
                         updatedAt: { type: 'string', format: 'date-time' },
                     },
                 },
+                UsuarisPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: 'Filtres aplicables al llistat paginat d\'usuaris.',
+                    properties: {
+                        categoriaId: { type: 'string', format: 'uuid', description: 'Només usuaris de la categoria indicada.' },
+                        cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o correu principal).' },
+                        entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
+                        dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
+                        dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
+                        dataBaixaInici: { type: 'string', format: 'date', nullable: true },
+                        dataBaixaFi: { type: 'string', format: 'date', nullable: true },
+                        dataAltaProvaInici: { type: 'string', format: 'date', nullable: true },
+                        dataAltaProvaFi: { type: 'string', format: 'date', nullable: true },
+                    },
+                },
+                QuotaConfigResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        nom: { type: 'string' },
+                        preuBase: { type: 'number' },
+                        temporadesAplicada: { type: 'array', items: { type: 'string' } },
+                        activa: { type: 'boolean' },
+                        categoria: { type: 'string', nullable: true, description: 'Id de la Categoria associada.' },
+                        categoriaTipus: { type: 'string', nullable: true, description: 'Tipus de la Categoria associada (per exemple, SUB_20).' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                QuotaConfigsPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: 'Filtres aplicables al llistat paginat de QuotaConfig.',
+                    properties: {
+                        activa: { type: 'string', enum: ['actives', 'inactives', 'all'], description: 'Filtra per estat.' },
+                        categoriaId: { type: 'string', format: 'uuid', description: 'Només quotes de la categoria indicada.' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        dataCreacioInici: { type: 'string', format: 'date', nullable: true },
+                        temporada: { type: 'string', example: '2024-2025', nullable: true },
+                        preuMinim: { type: 'number', nullable: true },
+                    },
+                },
+                PaginatedQuotaConfigsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/QuotaConfigResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total de QuotaConfig que compleixen el filtre.",
+                        },
+                    },
+                },
+                PaginatedUsuarisResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/UsuariResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total d'usuaris no administradors.",
+                        },
+                    },
+                },
                 MeUsuariResponseDTO: {
                     type: 'object',
                     properties: {

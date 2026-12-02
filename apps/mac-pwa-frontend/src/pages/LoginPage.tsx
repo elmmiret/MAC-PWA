@@ -2,7 +2,7 @@ import { useAuth } from '../hooks/useAuth';
 import { Navigate } from 'react-router-dom';
 
 export function LoginPage() {
-  const { user, loginWithGoogle, isLoading, error } = useAuth();
+  const { user, loginWithGoogle, isLoading, isSigningIn, error } = useAuth();
 
   if (user && !isLoading) {
     return (
@@ -31,15 +31,21 @@ export function LoginPage() {
         <button
           type="button"
           onClick={loginWithGoogle}
-          disabled={isLoading}
-          aria-busy={isLoading}
+          disabled={isSigningIn}
+          aria-busy={isSigningIn}
           className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-brand-500 px-4 py-3 font-medium text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-wait disabled:opacity-60"
         >
           <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-white font-bold text-brand-500">
             G
           </span>
-          {isLoading ? 'Connectant…' : 'Accedir amb Google'}
+          {isSigningIn ? 'Obrint Google…' : 'Accedir amb Google'}
         </button>
+
+        {isLoading ? (
+          <p aria-live="polite" className="mt-3 text-center text-sm text-text-secondary">
+            S’està comprovant si ja tens una sessió oberta…
+          </p>
+        ) : null}
 
         {error && (
           <p role="alert" aria-live="polite" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm leading-6 text-red-800">
