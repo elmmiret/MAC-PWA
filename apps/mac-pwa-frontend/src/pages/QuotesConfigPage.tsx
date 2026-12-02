@@ -19,6 +19,7 @@ import {
   type QuotaConfigFiltersState,
 } from '../lib/quota-config-filters';
 import { QuotaConfigsFilters } from '../components/quotaConfigs/QuotaConfigsFilters';
+import { QuotaConfigDialog } from '../components/quotaConfigs/QuotaConfigDialog';
 
 // Nombre de quotes que es demanen per pàgina.
 const QUOTA_CONFIGS_PAGE_SIZE = 10;
@@ -47,6 +48,7 @@ export function QuotesConfigPage() {
   const [isToggling, setIsToggling] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseQuotaConfigFilters(searchParams), [searchParams]);
@@ -95,6 +97,16 @@ export function QuotesConfigPage() {
       replace: true,
       preventScrollReset: true,
     });
+  }
+
+  function handleCreated(quota: QuotaConfigResponseDTO) {
+    setIsCreateOpen(false);
+    setSuccessMessage(
+      `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb el botó «Activa» de la llista.`,
+    );
+
+    // La llista es torna a demanar perquè la quota nova pot no coincidir amb el filtre actiu.
+    void queryClient.invalidateQueries({ queryKey: quotaConfigsQueryKey });
   }
 
   // La germela és la quota activa del mateix tipus i categoria que s'activarà.
@@ -209,15 +221,25 @@ export function QuotesConfigPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Configuració de quotes</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          {quotaConfigsQuery.isSuccess
-            ? hasFilters
-              ? `${total} quotes coincideixen amb els filtres`
-              : `${total} quotes configurades`
-            : 'Consulta imports, temporades i estat de cada quota.'}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Configuració de quotes</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {quotaConfigsQuery.isSuccess
+              ? hasFilters
+                ? `${total} quotes coincideixen amb els filtres`
+                : `${total} quotes configurades`
+              : 'Consulta imports, temporades i estat de cada quota.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsCreateOpen(true)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">+</span>
+          Nova Quota
+        </button>
       </header>
 
       {successMessage ? (
@@ -441,6 +463,14 @@ export function QuotesConfigPage() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {isCreateOpen ? (
+        <QuotaConfigDialog
+          categories={categoriesQuery.data ?? []}
+          onClose={() => setIsCreateOpen(false)}
+          onCreated={handleCreated}
+        />
       ) : null}
 
       {pendingToggle ? (

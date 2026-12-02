@@ -105,6 +105,13 @@ From `mac-pwa-backend/`:
   - Deactivating warns that the category will be left without an active quota of that type.
 - After a successful toggle the frontend invalidates the current query key, because the active filter (`actives`/`inactives`/`all`) changes which quotas are visible.
 
+## Creating quota configs
+
+- `POST /api/quotaConfigs/create` takes `CreateQuotaConfigDTO` (`nom`, `tipus`, `preuBase`, `categoriaId`). The service always creates the quota **inactive** and with an empty `temporadesAplicada` list; seasons are added later with `PATCH /api/quotaConfigs/addTemporades/{id}`.
+- `nom` is unique in the database: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error).
+- The frontend opens the creation form in `src/components/quotaConfigs/QuotaConfigDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close) from the "Nova quota" button in the page header.
+- After creating, the frontend invalidates the current query key and explains that the new quota is inactive; with the default `actives` filter it will not appear in the list until it is activated.
+
 ## Frontend specifics
 
 - The frontend is a Progressive Web App (PWA) configured with `vite-plugin-pwa`.

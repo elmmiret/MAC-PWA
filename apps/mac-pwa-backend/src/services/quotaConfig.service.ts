@@ -110,9 +110,16 @@ export class QuotaConfigService implements IQuotaConfigService {
             throw new Error('La categoria no existeix.');
         }
 
-        const config = await this.repository.create(this.mapCreateDTOToPrisma(dto));
-
-        return this.mapToDTO(config);
+        try {
+            const config = await this.repository.create(this.mapCreateDTOToPrisma(dto));
+            return this.mapToDTO(config);
+        } catch (error: unknown) {
+            // P2002: el nom de la QuotaConfig ja existeix (és únic a la base de dades).
+            if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+                throw new Error(`Ja existeix una quota amb el nom «${dto.nom}».`);
+            }
+            throw error;
+        }
     }
 
     async deleteMany(dto: DeleteQuotaConfigsDTO): Promise<void> {
