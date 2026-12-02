@@ -57,6 +57,15 @@ From `mac-pwa-backend/`:
   - The cursor is validated against the filtered set; if the user was deleted or changed their email, the endpoint returns HTTP 400 and the frontend resets the list from the first page.
 - The old `GET /api/usuaris/allUsuaris` endpoint still exists and keeps returning the full array.
 
+## Shared pagination and filter kernel
+
+- `packages/shared/src/dtos/pagination.dto.ts` defines `PaginatedResponseDTO<T>` (`{ data, nextCursor, total }`); every paginated endpoint reuses it (`PaginatedUsuarisResponseDTO`, `PaginatedQuotaConfigsResponseDTO`).
+- `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
+- `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference).
+- `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
+- Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`) and `src/components/filters/CollapsibleFiltersPanel.tsx` (collapsible panel shell) are shared by every entity with filters.
+- The `shared` package compiles as CommonJS, so it may only export **types**; runtime constants (e.g. the quota types) live in the frontend and the backend validates against the Prisma enums.
+
 ## Filters for the paginated users endpoint
 
 - `GET /api/usuaris/allUsuaris/paginated` accepts these optional query params (all of them are combined with `AND`):
@@ -71,6 +80,20 @@ From `mac-pwa-backend/`:
 - The filter `where` is combined with the admin-exclusion filter using `AND` (never a spread), because the admin filter is an `OR`.
 - The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
 - The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
+
+## Filters for the paginated quota configs endpoint
+
+- `GET /api/quotaConfigs/paginated` returns `PaginatedQuotaConfigsResponseDTO` (`{ data, nextCursor, total }`). The old `GET /api/quotaConfigs` endpoint still returns the full array.
+- The cursor is `QuotaConfig.nom` (unique). The order is `[{ tipus: 'asc' }, { nom: 'asc' }]`; Prisma resolves the composite order with a cursor on `nom` correctly (verified).
+- Optional query params (combined with `AND`):
+  - `activa` — `actives` | `inactives` | `all` (`all`/omitted = no filter). The frontend defaults to `actives`.
+  - `categoriaId` — UUID of the category.
+  - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
+  - `dataCreacioInici` — inclusive `YYYY-MM-DD`; it is a **lower bound** (`createdAt >=`).
+  - `temporada` — `AAAA-AAAA`; the quota must contain that season in `temporadesAplicada`.
+  - `preuMinim` — number `>= 0`; the quota must cost that amount or more.
+- Invalid values return HTTP 400. `QuotaConfigResponseDTO` now includes `categoriaTipus` (the readable category, e.g. `SUB_20`) next to `categoria` (its id).
+- The frontend keeps the filters in the URL (`/quotes-config?activa=actives&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
 
 ## Frontend specifics
 

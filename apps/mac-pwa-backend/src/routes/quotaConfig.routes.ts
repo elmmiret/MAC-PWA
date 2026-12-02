@@ -43,6 +43,90 @@ router.get('/', ...adminOnly, (req, res) => controller.getAll(req, res));
 
 /**
  * @swagger
+ * /api/quotaConfigs/paginated:
+ *   get:
+ *     summary: Obté les QuotaConfig de manera paginada i filtrada
+ *     description: >
+ *       Retorna una pàgina de QuotaConfig per carregar-les progressivament amb scroll.
+ *       La resposta inclou el cursor de la pàgina següent per continuar la càrrega
+ *       sense tornar a demanar les quotes ja carregades.
+ *     tags: [QuotaConfig]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre màxim de QuotaConfig per pàgina
+ *       - in: query
+ *         name: cursor
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+ *           Si s'omet, es retorna la primera pàgina.
+ *       - in: query
+ *         name: activa
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [actives, inactives, all]
+ *         description: Filtra per estat (per defecte, sense filtre)
+ *       - in: query
+ *         name: categoriaId
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Només quotes de la categoria indicada
+ *       - in: query
+ *         name: tipus
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [LLICENCIA, ACTIVITAT, COMPETICIO, SOCI]
+ *         description: Només quotes del tipus indicat
+ *       - in: query
+ *         name: dataCreacioInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima de creació (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: temporada
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2024-2025"
+ *         description: Només quotes que apliquen aquesta temporada (AAAA-AAAA)
+ *       - in: query
+ *         name: preuMinim
+ *         required: false
+ *         schema:
+ *           type: number
+ *         description: Només quotes amb preu base igual o superior
+ *     responses:
+ *       200:
+ *         description: Pàgina de QuotaConfig en format PaginatedQuotaConfigsResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PaginatedQuotaConfigsResponseDTO'
+ *       400:
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
+ *       403:
+ *         description: Es requereixen permisos d'administrador
+ */
+router.get('/paginated', ...adminOnly, (req, res) => controller.getAllPaginated(req, res));
+
+/**
+ * @swagger
  * /api/quotaConfigs/delete:
  *   delete:
  *     summary: Elimina varies QuotaConfig sense pagaments relacionats

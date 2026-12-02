@@ -79,7 +79,7 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           type: integer
  *           minimum: 1
  *           maximum: 100
- *           default: 20
+ *           default: 10
  *         description: Nombre màxim d'usuaris per pàgina
  *       - in: query
  *         name: cursor

@@ -3,12 +3,16 @@ import type {
     CreateQuotaConfigDTO,
     DeleteQuotaConfigsDTO,
     AddTemporadesQuotaConfigDTO,
+    PaginatedQuotaConfigsResponseDTO,
+    QuotaConfigsPaginatsFiltersDTO,
     QuotaConfigResponseDTO,
     RemoveTemporadesQuotaConfigDTO,
     UpdateQuotaConfigDTO,
 } from 'shared';
 import type { IQuotaConfigService } from '../interfaces/quotaConfig.interface.js';
 import { QuotaConfigRepository, type QuotaConfigWithCategory } from '../repositories/quotaConfig.repository.js';
+import { buildQuotaConfigWhere } from './quotaConfigFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 
 export class QuotaConfigService implements IQuotaConfigService {
     private repository: QuotaConfigRepository;
@@ -32,6 +36,7 @@ export class QuotaConfigService implements IQuotaConfigService {
             }),
             activa: config.activa,
             categoria: config.categoria?.id ?? null,
+            categoriaTipus: config.categoria?.tipus ?? null,
             createdAt: config.createdAt.toISOString(),
             updatedAt: config.updatedAt.toISOString(),
         };
@@ -194,6 +199,34 @@ export class QuotaConfigService implements IQuotaConfigService {
     async getAll(): Promise<QuotaConfigResponseDTO[]> {
         const configs = await this.repository.findAll();
         return configs.map((c) => this.mapToDTO(c));
+    }
+
+    async obtenirQuotaConfigsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: QuotaConfigsPaginatsFiltersDTO;
+    }): Promise<PaginatedQuotaConfigsResponseDTO> {
+        const where = buildQuotaConfigWhere(params.filters);
+
+        // Prisma devuelve una página vacía si el cursor no existe; se valida explícitamente
+        // para poder avisar al cliente y reiniciar la lista en lugar de truncarla en silencio.
+        if (params.cursor && !(await this.repository.cursorExists(where, params.cursor))) {
+            throw new InvalidCursorError();
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor: params.cursor,
+            where,
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((config) => this.mapToDTO(config)),
+            nextCursor,
+            total,
+        };
     }
 
 }

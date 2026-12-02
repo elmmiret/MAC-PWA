@@ -1,8 +1,9 @@
 import { Prisma, TQuota } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { InvalidCursorError } from '../utils/errors.js';
 
 const quotaConfigInclude = {
-    categoria: { select: { id: true } },
+    categoria: { select: { id: true, tipus: true } },
 } satisfies Prisma.QuotaConfigInclude;
 
 // Tipus que inclou la categoria i les seves relacions, per a ser utilitzat en les consultes de QuotaConfig.
@@ -29,6 +30,55 @@ export class QuotaConfigRepository {
 
     async findAll(): Promise<QuotaConfigWithCategory[]> {
         return prisma.quotaConfig.findMany({ orderBy: [{ tipus: 'asc' }, { nom: 'asc' }], include: quotaConfigInclude });
+    }
+
+    // Retorna una pàgina de QuotaConfig usant paginació per cursor.
+    // El cursor és el nom (únic i no nullable) de l'última QuotaConfig de la pàgina anterior.
+    async findPaginated(args: {
+        limit: number;
+        cursor?: string | undefined;
+        where: Prisma.QuotaConfigWhereInput;
+    }): Promise<{ items: QuotaConfigWithCategory[]; nextCursor: string | null }> {
+        let rows: QuotaConfigWithCategory[];
+
+        try {
+            rows = await prisma.quotaConfig.findMany({
+                where: args.where,
+                orderBy: [{ tipus: 'asc' }, { nom: 'asc' }],
+                // Es demana una fila extra per saber si hi ha més pàgines sense fer un count extra.
+                take: args.limit + 1,
+                ...(args.cursor ? { cursor: { nom: args.cursor }, skip: 1 } : {}),
+                include: quotaConfigInclude,
+            });
+        } catch (error: unknown) {
+            // P2025: el cursor no correspon a cap QuotaConfig existent.
+            if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2025') {
+                throw new InvalidCursorError();
+            }
+            throw error;
+        }
+
+        const hasMore = rows.length > args.limit;
+        const items = hasMore ? rows.slice(0, args.limit) : rows;
+
+        return {
+            items,
+            nextCursor: hasMore ? items[items.length - 1]?.nom ?? null : null,
+        };
+    }
+
+    // Compta les QuotaConfig que compleixen el filtre (per obtenir el total independentment de la pàgina).
+    async count(where: Prisma.QuotaConfigWhereInput): Promise<number> {
+        return prisma.quotaConfig.count({ where });
+    }
+
+    // Indica si el cursor correspon a una QuotaConfig que encara forma part del conjunt filtrat.
+    async cursorExists(where: Prisma.QuotaConfigWhereInput, nom: string): Promise<boolean> {
+        const row = await prisma.quotaConfig.findFirst({
+            where: { AND: [{ nom }, where] },
+            select: { id: true },
+        });
+        return row !== null;
     }
 
     async findByName(nom: string): Promise<QuotaConfigWithCategory | null> {

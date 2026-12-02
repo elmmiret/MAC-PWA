@@ -1,15 +1,14 @@
 import { Prisma } from '@prisma/client';
 import type { UsuarisPaginatsFiltersDTO } from 'shared';
 import { InvalidFilterError } from '../utils/errors.js';
-import { getDayRange, isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
+import { assertBoolean, assertDateOnly, assertUuid } from '../utils/filters.js';
+import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 
 // Longitud màxima del text de cerca.
 export const MAX_SEARCH_LENGTH = 100;
 
 // Nombre màxim de paraules que es tenen en compte a la cerca.
 const MAX_SEARCH_TOKENS = 10;
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Camps de data que es poden filtrar per rang.
 type DateField = 'dataInscripcio' | 'dataBaixa' | 'dataAltaProva';
@@ -134,10 +133,7 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
 
     const categoriaId = getRawValue(query, 'categoriaId');
     if (categoriaId) {
-        if (!UUID_REGEX.test(categoriaId)) {
-            throw new InvalidFilterError("L'identificador de categoria no és vàlid.");
-        }
-        filters.categoriaId = categoriaId;
+        filters.categoriaId = assertUuid(categoriaId, 'categoria');
     }
 
     const cerca = getRawValue(query, 'cerca');
@@ -150,10 +146,7 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
 
     const entrenador = getRawValue(query, 'entrenador');
     if (entrenador) {
-        if (entrenador !== 'true' && entrenador !== 'false') {
-            throw new InvalidFilterError("El filtre d'entrenador només admet els valors 'true' o 'false'.");
-        }
-        filters.entrenador = entrenador === 'true';
+        filters.entrenador = assertBoolean(entrenador, 'entrenador');
     }
 
     const today = todayInAppTimeZone();
@@ -164,12 +157,8 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
 
         if (!start && !end) continue;
 
-        if (start && !isValidDateOnly(start)) {
-            throw new InvalidFilterError(`L'inici de ${range.label} no és una data vàlida (format AAAA-MM-DD).`);
-        }
-        if (end && !isValidDateOnly(end)) {
-            throw new InvalidFilterError(`El fi de ${range.label} no és una data vàlida (format AAAA-MM-DD).`);
-        }
+        if (start) assertDateOnly(start, `L'inici de ${range.label}`);
+        if (end) assertDateOnly(end, `El fi de ${range.label}`);
         if (start && end && start > end) {
             throw new InvalidFilterError(`L'inici de ${range.label} no pot ser posterior al fi.`);
         }

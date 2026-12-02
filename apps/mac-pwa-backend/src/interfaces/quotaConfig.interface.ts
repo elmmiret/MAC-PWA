@@ -2,6 +2,8 @@ import type {
     CreateQuotaConfigDTO,
     DeleteQuotaConfigsDTO,
     AddTemporadesQuotaConfigDTO,
+    PaginatedQuotaConfigsResponseDTO,
+    QuotaConfigsPaginatsFiltersDTO,
     QuotaConfigResponseDTO,
     RemoveTemporadesQuotaConfigDTO,
     UpdateQuotaConfigDTO,
@@ -19,4 +21,9 @@ export interface IQuotaConfigService {
     getByName(nom: string): Promise<QuotaConfigResponseDTO>;
     getByType(tipus: string): Promise<QuotaConfigResponseDTO[]>;
     getAll(): Promise<QuotaConfigResponseDTO[]>;
+    obtenirQuotaConfigsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: QuotaConfigsPaginatsFiltersDTO;
+    }): Promise<PaginatedQuotaConfigsResponseDTO>;
 }

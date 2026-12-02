@@ -1,3 +1,5 @@
+import type { PaginatedResponseDTO } from './pagination.dto.js';
+
 export interface RegisterUsuariDTO {
     emailPrincipal: string;
     dataNaixement: string;
@@ -143,10 +145,4 @@ export interface UsuarisPaginatsQueryDTO extends UsuarisPaginatsFiltersDTO {
 
 // Resposta paginada d'usuaris: permet continuar la càrrega amb scroll sense
 // tornar a demanar els usuaris ja carregats.
-export interface PaginatedUsuarisResponseDTO {
-    data: UsuariResponseDTO[];
-    // Cursor per demanar la pàgina següent; null quan no hi ha més resultats.
-    nextCursor: string | null;
-    // Total d'usuaris no administradors (no només els de la pàgina actual).
-    total: number;
-}
+export type PaginatedUsuarisResponseDTO = PaginatedResponseDTO<UsuariResponseDTO>;

@@ -23,7 +23,7 @@ import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 
 // Nombre d'usuaris que es demanen per pàgina.
-const USUARIS_PAGE_SIZE = 20;
+const USUARIS_PAGE_SIZE = 10;
 
 // Les pàgines carregades es conserven en memòria per no tornar-les a demanar
 // quan l'usuari torna a fer scroll cap amunt.

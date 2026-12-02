@@ -1,8 +1,10 @@
+import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+
 // Zona horaria de l'aplicació: els dies dels filtres es consideren en aquesta zona,
 // igual que fa el backend, perquè el límit "Fi" coincideixi amb el dia civil de l'admin.
 const APP_TIME_ZONE = 'Europe/Madrid';
 
-export interface UsuarisFiltersState {
+export type UsuarisFiltersState = {
   categoriaId: string;
   cerca: string;
   entrenador: boolean;
@@ -81,13 +83,17 @@ export function mergeUsuarisFilters(
   searchParams: URLSearchParams,
   filters: UsuarisFiltersState,
 ): URLSearchParams {
-  const merged = new URLSearchParams(searchParams);
-  for (const key of FILTER_PARAM_KEYS) merged.delete(key);
-
-  const filterParams = usuarisFiltersToSearchParams(filters);
-  for (const [key, value] of filterParams) merged.set(key, value);
-
-  return merged;
+  return mergeFilterParams(searchParams, FILTER_PARAM_KEYS, {
+    categoriaId: filters.categoriaId,
+    cerca: filters.cerca,
+    entrenador: filters.entrenador,
+    dataInscripcioInici: filters.dataInscripcioInici,
+    dataInscripcioFi: filters.dataInscripcioFi,
+    dataBaixaInici: filters.dataBaixaInici,
+    dataBaixaFi: filters.dataBaixaFi,
+    dataAltaProvaInici: filters.dataAltaProvaInici,
+    dataAltaProvaFi: filters.dataAltaProvaFi,
+  });
 }
 
 // Query string per a l'API amb els filtres actius i el límit de pàgina.
@@ -110,7 +116,7 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
 
 // Número de filtres actius (per mostrar-ho al botó del panell).
 export function countActiveUsuarisFilters(filters: UsuarisFiltersState): number {
-  return Object.values(filters).filter((value) => value !== '' && value !== false).length;
+  return countActiveFilterValues(filters);
 }
 
 export function hasActiveUsuarisFilters(filters: UsuarisFiltersState): boolean {

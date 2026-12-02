@@ -1,6 +1,6 @@
-import { useId, useState } from 'react';
 import type { CategoriaResponseDTO } from 'shared';
 import type { UsuarisFiltersState } from '../../lib/usuaris-filters';
+import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
 
 interface UsuarisFiltersProps {
   filters: UsuarisFiltersState;
@@ -68,120 +68,85 @@ export function UsuarisFilters({
   onFiltersChange,
   onClear,
 }: UsuarisFiltersProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const panelId = useId();
-
   function update(patch: Partial<UsuarisFiltersState>) {
     onFiltersChange({ ...filters, ...patch });
   }
 
   return (
-    <section className="rounded-2xl border border-brand-100 bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <button
-          type="button"
-          onClick={() => setIsExpanded((current) => !current)}
-          aria-expanded={isExpanded}
-          aria-controls={panelId}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
-        >
-          <span aria-hidden="true" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>▾</span>
-          Filtres
-          {activeCount > 0 ? (
-            <span className="rounded-full bg-brand-500 px-2 py-0.5 text-xs font-bold text-white">
-              {activeCount}
-            </span>
-          ) : null}
-        </button>
+    <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet / Correu</label>
+          <input
+            id="usuaris-filtre-cerca"
+            type="search"
+            className={inputClasses}
+            value={cercaInput}
+            maxLength={100}
+            autoComplete="off"
+            placeholder=""
+            onChange={(event) => onCercaInputChange(event.target.value)}
+          />
+          <p className="mt-1.5 text-xs text-text-secondary">
+            Buscar pel nom, cognoms i correu principal.
+          </p>
+        </div>
 
-        {activeCount > 0 ? (
-          <button
-            type="button"
-            onClick={onClear}
-            className="min-h-11 rounded-xl border border-brand-200 px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
+        <div>
+          <label className={labelClasses} htmlFor="usuaris-filtre-categoria">Categoria</label>
+          <select
+            id="usuaris-filtre-categoria"
+            className={inputClasses}
+            value={filters.categoriaId}
+            onChange={(event) => update({ categoriaId: event.target.value })}
           >
-            Neteja els filtres
-          </button>
-        ) : null}
+            <option value="">Totes les categories</option>
+            {categories.map((categoria) => (
+              <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {isExpanded ? (
-        <div id={panelId} className="space-y-4 border-t border-brand-100 p-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet / Correu</label>
-              <input
-                id="usuaris-filtre-cerca"
-                type="search"
-                className={inputClasses}
-                value={cercaInput}
-                maxLength={100}
-                autoComplete="off"
-                placeholder=""
-                onChange={(event) => onCercaInputChange(event.target.value)}
-              />
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Buscar pel nom, cognoms i correu principal.
-              </p>
-            </div>
+      <div className="flex items-center gap-3">
+        <input
+          id="usuaris-filtre-entrenador"
+          type="checkbox"
+          className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          checked={filters.entrenador}
+          onChange={(event) => update({ entrenador: event.target.checked })}
+        />
+        <label className="min-h-11 text-sm font-medium text-text" htmlFor="usuaris-filtre-entrenador">
+          Només entrenadors
+        </label>
+      </div>
 
-            <div>
-              <label className={labelClasses} htmlFor="usuaris-filtre-categoria">Categoria</label>
-              <select
-                id="usuaris-filtre-categoria"
-                className={inputClasses}
-                value={filters.categoriaId}
-                onChange={(event) => update({ categoriaId: event.target.value })}
-              >
-                <option value="">Totes les categories</option>
-                {categories.map((categoria) => (
-                  <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <input
-              id="usuaris-filtre-entrenador"
-              type="checkbox"
-              className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-              checked={filters.entrenador}
-              onChange={(event) => update({ entrenador: event.target.checked })}
-            />
-            <label className="min-h-11 text-sm font-medium text-text" htmlFor="usuaris-filtre-entrenador">
-              Només entrenadors
-            </label>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-3">
-            <DateRangeGroup
-              id="usuaris-filtre-data-inscripcio"
-              legend="Data d’inscripció"
-              start={filters.dataInscripcioInici}
-              end={filters.dataInscripcioFi}
-              today={today}
-              onChange={(dataInscripcioInici, dataInscripcioFi) => update({ dataInscripcioInici, dataInscripcioFi })}
-            />
-            <DateRangeGroup
-              id="usuaris-filtre-data-baixa"
-              legend="Data de baixa"
-              start={filters.dataBaixaInici}
-              end={filters.dataBaixaFi}
-              today={today}
-              onChange={(dataBaixaInici, dataBaixaFi) => update({ dataBaixaInici, dataBaixaFi })}
-            />
-            <DateRangeGroup
-              id="usuaris-filtre-data-alta-prova"
-              legend="Data d’alta a la prova"
-              start={filters.dataAltaProvaInici}
-              end={filters.dataAltaProvaFi}
-              today={today}
-              onChange={(dataAltaProvaInici, dataAltaProvaFi) => update({ dataAltaProvaInici, dataAltaProvaFi })}
-            />
-          </div>
-        </div>
-      ) : null}
-    </section>
+      <div className="grid gap-3 md:grid-cols-3">
+        <DateRangeGroup
+          id="usuaris-filtre-data-inscripcio"
+          legend="Data d’inscripció"
+          start={filters.dataInscripcioInici}
+          end={filters.dataInscripcioFi}
+          today={today}
+          onChange={(dataInscripcioInici, dataInscripcioFi) => update({ dataInscripcioInici, dataInscripcioFi })}
+        />
+        <DateRangeGroup
+          id="usuaris-filtre-data-baixa"
+          legend="Data de baixa"
+          start={filters.dataBaixaInici}
+          end={filters.dataBaixaFi}
+          today={today}
+          onChange={(dataBaixaInici, dataBaixaFi) => update({ dataBaixaInici, dataBaixaFi })}
+        />
+        <DateRangeGroup
+          id="usuaris-filtre-data-alta-prova"
+          legend="Data d’alta a la prova"
+          start={filters.dataAltaProvaInici}
+          end={filters.dataAltaProvaFi}
+          today={today}
+          onChange={(dataAltaProvaInici, dataAltaProvaFi) => update({ dataAltaProvaInici, dataAltaProvaFi })}
+        />
+      </div>
+    </CollapsibleFiltersPanel>
   );
 }

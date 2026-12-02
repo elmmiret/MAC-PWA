@@ -280,6 +280,37 @@ const options: swaggerJSDoc.Options = {
                         dataAltaProvaFi: { type: 'string', format: 'date', nullable: true },
                     },
                 },
+                QuotaConfigsPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: 'Filtres aplicables al llistat paginat de QuotaConfig.',
+                    properties: {
+                        activa: { type: 'string', enum: ['actives', 'inactives', 'all'], description: 'Filtra per estat.' },
+                        categoriaId: { type: 'string', format: 'uuid', description: 'Només quotes de la categoria indicada.' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        dataCreacioInici: { type: 'string', format: 'date', nullable: true },
+                        temporada: { type: 'string', example: '2024-2025', nullable: true },
+                        preuMinim: { type: 'number', nullable: true },
+                    },
+                },
+                PaginatedQuotaConfigsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/QuotaConfigResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total de QuotaConfig que compleixen el filtre.",
+                        },
+                    },
+                },
                 PaginatedUsuarisResponseDTO: {
                     type: 'object',
                     required: ['data', 'nextCursor', 'total'],
