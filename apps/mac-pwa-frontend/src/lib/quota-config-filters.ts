@@ -81,8 +81,9 @@ export function mergeQuotaConfigFilters(
   filters: QuotaConfigFiltersState,
 ): URLSearchParams {
   return mergeFilterParams(searchParams, FILTER_PARAM_KEYS, {
-    // 'all' i 'actives' per defecte no s'escriuen a la URL: 'actives' és el valor per defecte.
-    activa: filters.activa === 'all' ? '' : filters.activa,
+    // 'actives' és el valor per defecte i no s'escriu a la URL.
+    // 'all' sí s'escriu: si s'ometria, el valor per defecte seria 'actives'.
+    activa: filters.activa === 'actives' ? '' : filters.activa,
     categoriaId: filters.categoriaId,
     tipus: filters.tipus,
     dataCreacioInici: filters.dataCreacioInici,

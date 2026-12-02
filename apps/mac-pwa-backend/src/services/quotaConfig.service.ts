@@ -170,8 +170,13 @@ export class QuotaConfigService implements IQuotaConfigService {
         return { quotaConfig: this.mapToDTO(updated), removed, notFound };
     }
 
-    async activate(id: string): Promise<QuotaConfigResponseDTO> {
-        return this.mapToDTO(await this.repository.activate(id));
+    async activate(id: string): Promise<{ quotaConfig: QuotaConfigResponseDTO; deactivated: QuotaConfigResponseDTO[] }> {
+        const { activated, deactivated } = await this.repository.activate(id);
+
+        return {
+            quotaConfig: this.mapToDTO(activated),
+            deactivated: deactivated.map((config) => this.mapToDTO(config)),
+        };
     }
 
     async deactivate(id: string): Promise<QuotaConfigResponseDTO> {

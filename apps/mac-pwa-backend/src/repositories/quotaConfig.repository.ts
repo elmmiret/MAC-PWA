@@ -126,10 +126,24 @@ export class QuotaConfigRepository {
         });
     }
 
-    async activate(id: string): Promise<QuotaConfigWithCategory> {
+    // Activa una QuotaConfig i desactiva les altres del mateix tipus i categoria.
+    // Retorna la QuotaConfig activada i les que s'han desactivat, perquè el client
+    // pugui actualizar la llista sense tornar-la a demanar.
+    async activate(id: string): Promise<{ activated: QuotaConfigWithCategory; deactivated: QuotaConfigWithCategory[] }> {
         return prisma.$transaction(async (transaction) => {
             const target = await transaction.quotaConfig.findUnique({ where: { id } });
             if (!target) throw new Error('QuotaConfig no trobada.');
+
+            // Es recullen les ids de les quotes que s'han de desactivar.
+            const sisters = await transaction.quotaConfig.findMany({
+                where: {
+                    categoriaId: target.categoriaId,
+                    tipus: target.tipus,
+                    id: { not: target.id },
+                    activa: true,
+                },
+                select: { id: true },
+            });
 
             await transaction.quotaConfig.updateMany({
                 where: {
@@ -141,11 +155,19 @@ export class QuotaConfigRepository {
                 data: { activa: false },
             });
 
-            return transaction.quotaConfig.update({
+            // Es tornen a llegir perquè retornin l'estat ja actualitzat (activa = false).
+            const deactivated = await transaction.quotaConfig.findMany({
+                where: { id: { in: sisters.map((sister) => sister.id) } },
+                include: quotaConfigInclude,
+            });
+
+            const activated = await transaction.quotaConfig.update({
                 where: { id: target.id },
                 data: { activa: true },
                 include: quotaConfigInclude,
             });
+
+            return { activated, deactivated };
         });
     }
 

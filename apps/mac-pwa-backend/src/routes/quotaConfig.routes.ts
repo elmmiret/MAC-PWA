@@ -224,6 +224,9 @@ router.patch('/removeTemporades/:id', ...adminOnly, (req, res) => controller.rem
  * /api/quotaConfigs/activate/{id}:
  *   patch:
  *     summary: Activa una QuotaConfig i desactiva l'altra del mateix tipus i categoria
+ *     description: >
+ *       Retorna la QuotaConfig activada i la llista de QuotaConfig que s'han desactivat
+ *       (mateix tipus i categoria), perquè el client actualitzi la llista al moment.
  *     tags: [QuotaConfig]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -232,7 +235,18 @@ router.patch('/removeTemporades/:id', ...adminOnly, (req, res) => controller.rem
  *         required: true
  *         schema: { type: string }
  *     responses:
- *       200: { description: QuotaConfig activada }
+ *       200:
+ *         description: QuotaConfig activada i QuotaConfig desactivades
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [quotaConfig, deactivated]
+ *               properties:
+ *                 quotaConfig: { $ref: '#/components/schemas/QuotaConfigResponseDTO' }
+ *                 deactivated:
+ *                   type: array
+ *                   items: { $ref: '#/components/schemas/QuotaConfigResponseDTO' }
  */
 router.patch('/activate/:id', ...adminOnly, (req, res) => controller.activate(req, res));
 

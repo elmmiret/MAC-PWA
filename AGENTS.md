@@ -94,6 +94,16 @@ From `mac-pwa-backend/`:
   - `preuMinim` — number `>= 0`; the quota must cost that amount or more.
 - Invalid values return HTTP 400. `QuotaConfigResponseDTO` now includes `categoriaTipus` (the readable category, e.g. `SUB_20`) next to `categoria` (its id).
 - The frontend keeps the filters in the URL (`/quotes-config?activa=actives&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
+  - `actives` is the default and is therefore **not** written to the URL; `inactives` and `all` are. If `all` were omitted, the default would silently become `actives`.
+
+## Activating and deactivating quota configs
+
+- `PATCH /api/quotaConfigs/activate/{id}` returns `{ quotaConfig, deactivated }`: the activated quota plus the quotas that were switched off (same `tipus` and `categoriaId`). The `deactivated` entries already carry `activa: false` because they are read after the update.
+- `PATCH /api/quotaConfigs/deactivate/{id}` returns the updated quota.
+- The frontend asks for confirmation before toggling (`src/components/ui/ConfirmDialog.tsx`):
+  - Activating warns that the sibling quota of the same type and category will be switched off.
+  - Deactivating warns that the category will be left without an active quota of that type.
+- After a successful toggle the frontend invalidates the current query key, because the active filter (`actives`/`inactives`/`all`) changes which quotas are visible.
 
 ## Frontend specifics
 

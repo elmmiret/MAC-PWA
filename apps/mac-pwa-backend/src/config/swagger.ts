@@ -280,6 +280,21 @@ const options: swaggerJSDoc.Options = {
                         dataAltaProvaFi: { type: 'string', format: 'date', nullable: true },
                     },
                 },
+                QuotaConfigResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        nom: { type: 'string' },
+                        preuBase: { type: 'number' },
+                        temporadesAplicada: { type: 'array', items: { type: 'string' } },
+                        activa: { type: 'boolean' },
+                        categoria: { type: 'string', nullable: true, description: 'Id de la Categoria associada.' },
+                        categoriaTipus: { type: 'string', nullable: true, description: 'Tipus de la Categoria associada (per exemple, SUB_20).' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
                 QuotaConfigsPaginatsFiltersDTO: {
                     type: 'object',
                     description: 'Filtres aplicables al llistat paginat de QuotaConfig.',
