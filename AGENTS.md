@@ -56,6 +56,20 @@ From `mac-pwa-backend/`:
 - Pagination is keyset/cursor based on `Usuari.emailPrincipal` (unique, non-nullable), so the order is deterministic and rows are never duplicated or skipped between pages.
   - The cursor is validated against the filtered set; if the user was deleted or changed their email, the endpoint returns HTTP 400 and the frontend resets the list from the first page.
 - The old `GET /api/usuaris/allUsuaris` endpoint still exists and keeps returning the full array.
+
+## Filters for the paginated users endpoint
+
+- `GET /api/usuaris/allUsuaris/paginated` accepts these optional query params (all of them are combined with `AND`):
+  - `categoriaId` — exact category (must be a UUID, otherwise HTTP 400).
+  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `emailPrincipal` (words are ANDed, fields are ORed).
+    - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
+  - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
+  - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
+    - Users whose date field is `null` are excluded as soon as a filter on that field is active.
+- Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
+- Filter parsing and the Prisma `where` builder live in `src/services/usuariFilters.service.ts`. Adding a new filter means adding one entry to `SIMPLE_FILTERS` or `DATE_RANGE_FILTERS` (plus the DTO field and the UI control).
+- The filter `where` is combined with the admin-exclusion filter using `AND` (never a spread), because the admin filter is an `OR`.
+- The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
 - The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
 
 ## Frontend specifics

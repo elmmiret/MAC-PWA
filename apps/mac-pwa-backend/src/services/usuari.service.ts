@@ -1,6 +1,7 @@
 import { Prisma, TDocument, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
+import { buildUsuariWhere } from './usuariFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
 import { firebaseAdmin } from '../config/firebase.js';
 import type {
@@ -9,6 +10,7 @@ import type {
     PaginatedUsuarisResponseDTO,
     SetFamiliarDTO,
     UpdateUsuariDTO,
+    UsuarisPaginatsFiltersDTO,
     UsuariResponseDTO,
 } from 'shared';
 import type { IUsuariService } from '../interfaces/usuari.interface.js';
@@ -246,9 +248,21 @@ export class UsuariService implements IUsuariService {
             .map((usuari) => this.mapToUsuariResponseDTO(usuari));
     }
 
-    async obtenirUsuarisPaginats(params: { limit: number; cursor?: string | undefined }): Promise<PaginatedUsuarisResponseDTO> {
+    async obtenirUsuarisPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: UsuarisPaginatsFiltersDTO;
+    }): Promise<PaginatedUsuarisResponseDTO> {
         const adminUids = await this.adminClaimsService.getAdminUids();
-        const where = this.buildWhereExcludingAdmins(adminUids);
+
+        // El filtre d'administradors i els filtres de l'usuari s'han de combinar amb AND:
+        // no es poden fusionar amb un spread perquè el filtre d'administradors és un OR.
+        const where: Prisma.UsuariWhereInput = {
+            AND: [
+                this.buildWhereExcludingAdmins(adminUids),
+                buildUsuariWhere(params.filters),
+            ],
+        };
 
         // Prisma devuelve una página vacía si el cursor no existe; se valida explícitamente
         // para poder avisar al cliente y reiniciar la lista en lugar de truncarla en silencio.

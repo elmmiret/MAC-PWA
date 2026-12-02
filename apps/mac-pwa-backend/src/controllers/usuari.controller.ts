@@ -4,7 +4,8 @@ import { UsuariService } from '../services/usuari.service.js';
 import type { SetFamiliarDTO, UpdateUsuariDTO } from 'shared';
 import { getRouteParam } from '../utils/route-params.js';
 import { getQueryParam } from '../utils/query-params.js';
-import { InvalidCursorError } from '../utils/errors.js';
+import { InvalidCursorError, InvalidFilterError } from '../utils/errors.js';
+import { parseUsuariFilters } from '../services/usuariFilters.service.js';
 
 // Paginació d'usuaris
 const DEFAULT_LIMIT = 20;
@@ -123,10 +124,12 @@ export class UsuariController {
                 return;
             }
 
-            const result = await this.service.obtenirUsuarisPaginats({ limit, cursor });
+            const filters = parseUsuariFilters(req.query as Record<string, unknown>);
+
+            const result = await this.service.obtenirUsuarisPaginats({ limit, cursor, filters });
             res.status(200).json(result);
         } catch (error: unknown) {
-            if (error instanceof InvalidCursorError) {
+            if (error instanceof InvalidCursorError || error instanceof InvalidFilterError) {
                 res.status(400).json({ message: error.message });
                 return;
             }

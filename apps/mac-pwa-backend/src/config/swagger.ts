@@ -265,6 +265,21 @@ const options: swaggerJSDoc.Options = {
                         updatedAt: { type: 'string', format: 'date-time' },
                     },
                 },
+                UsuarisPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: 'Filtres aplicables al llistat paginat d\'usuaris.',
+                    properties: {
+                        categoriaId: { type: 'string', format: 'uuid', description: 'Només usuaris de la categoria indicada.' },
+                        cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o correu principal).' },
+                        entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
+                        dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
+                        dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
+                        dataBaixaInici: { type: 'string', format: 'date', nullable: true },
+                        dataBaixaFi: { type: 'string', format: 'date', nullable: true },
+                        dataAltaProvaInici: { type: 'string', format: 'date', nullable: true },
+                        dataAltaProvaFi: { type: 'string', format: 'date', nullable: true },
+                    },
+                },
                 PaginatedUsuarisResponseDTO: {
                     type: 'object',
                     required: ['data', 'nextCursor', 'total'],

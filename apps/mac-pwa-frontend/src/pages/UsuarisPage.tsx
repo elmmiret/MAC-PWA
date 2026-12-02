@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
 import { ApiError, apiGet } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
+import {
+  EMPTY_USUARIS_FILTERS,
+  buildUsuarisApiQuery,
+  countActiveUsuarisFilters,
+  hasActiveUsuarisFilters,
+  mergeUsuarisFilters,
+  parseUsuarisFilters,
+  todayInAppTimeZone,
+  type UsuarisFiltersState,
+} from '../lib/usuaris-filters';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
+import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 
 // Nombre d'usuaris que es demanen per pàgina.
 const USUARIS_PAGE_SIZE = 20;
@@ -27,14 +39,27 @@ export function UsuarisPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<SelectedUsuari | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const usuarisQueryKey = ['usuaris', 'infinite', user?.id] as const;
+  // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
+  const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
+  const activeFilterCount = countActiveUsuarisFilters(filters);
+  const hasFilters = hasActiveUsuarisFilters(filters);
+
+  // La cerca s'envia al backend amb retard per no fer una petició per cada tecla.
+  const cercaDebounced = useDebouncedValue(filters.cerca, 300);
+  const queryFilters = useMemo(
+    () => ({ ...filters, cerca: cercaDebounced }),
+    [filters, cercaDebounced],
+  );
+
+  const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
 
   const usuarisQuery = useInfiniteQuery({
     queryKey: usuarisQueryKey,
     queryFn: ({ pageParam }) =>
       apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated?limit=${USUARIS_PAGE_SIZE}` +
+        `/usuaris/allUsuaris/paginated${buildUsuarisApiQuery(queryFilters, USUARIS_PAGE_SIZE)}` +
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
       ),
     initialPageParam: undefined as string | undefined,
@@ -68,10 +93,29 @@ export function UsuarisPage() {
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
   }
 
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
+  function handleFiltersChange(next: UsuarisFiltersState) {
+    setSearchParams(mergeUsuarisFilters(searchParams, next), { preventScrollReset: true });
+  }
+
+  // La cerca s'escriu a la URL amb "replace" per no omplir l'historial amb cada tecla.
+  function handleCercaChange(cerca: string) {
+    setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, cerca }), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
+  function handleClearFilters() {
+    setSearchParams(mergeUsuarisFilters(searchParams, EMPTY_USUARIS_FILTERS), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = usuarisQuery;
 
+  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
   useEffect(() => {
     const node = sentinelRef.current;
     if (!node) return;
@@ -116,11 +160,9 @@ export function UsuarisPage() {
 
   const isLoading = usuarisQuery.isLoading || categoriesQuery.isLoading;
   const isEmpty = usuarisQuery.isSuccess && usuaris.length === 0;
-
-  // El cursor pot quedar obsolet si l'usuari s'esborra o canvia el correu entre pàgines.
-  const isCursorInvalid = usuarisQuery.isFetchNextPageError
-    && usuarisQuery.error instanceof ApiError
-    && usuarisQuery.error.status === 400;
+  const usuarisErrorMessage = usuarisQuery.error instanceof ApiError
+    ? usuarisQuery.error.message
+    : 'No s’han pogut carregar els usuaris. Comprova la connexió i torna-ho a provar.';
 
   return (
     <div className="space-y-6">
@@ -138,16 +180,29 @@ export function UsuarisPage() {
         <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
         <p className="mt-1 text-sm text-text-secondary">
           {usuarisQuery.isSuccess
-            ? `${total} usuaris no administradors`
+            ? hasFilters
+              ? `${total} usuaris coincideixen amb els filtres`
+              : `${total} usuaris no administradors`
             : 'Gestiona les dades dels usuaris del club.'}
         </p>
       </header>
+
+      <UsuarisFilters
+        filters={filters}
+        cercaInput={filters.cerca}
+        categories={categoriesQuery.data ?? []}
+        today={todayInAppTimeZone()}
+        activeCount={activeFilterCount}
+        onCercaInputChange={handleCercaChange}
+        onFiltersChange={handleFiltersChange}
+        onClear={handleClearFilters}
+      />
 
       {isLoading ? <LoadingSkeleton rows={5} label="Carregant els usuaris i les categories…" /> : null}
 
       {usuarisQuery.isError ? (
         <QueryError
-          message="No s’han pogut carregar els usuaris. Comprova la connexió i torna-ho a provar."
+          message={usuarisErrorMessage}
           onRetry={() => void usuarisQuery.refetch()}
           isRetrying={usuarisQuery.isRefetching}
         />
@@ -162,7 +217,25 @@ export function UsuarisPage() {
       ) : null}
 
       {isEmpty ? (
-        <EmptyState title="No hi ha usuaris per mostrar" description="Els usuaris no administradors apareixeran aquí quan estiguin registrats." />
+        hasFilters ? (
+          <div className="space-y-4">
+            <EmptyState
+              title="Cap usuari coincideix amb els filtres"
+              description="Prova a canviar o netejar els filtres per veure altres usuaris del club."
+            />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+              >
+                Neteja els filtres
+              </button>
+            </div>
+          </div>
+        ) : (
+          <EmptyState title="No hi ha usuaris per mostrar" description="Els usuaris no administradors apareixeran aquí quan estiguin registrats." />
+        )
       ) : null}
 
       {usuaris.length > 0 ? (
@@ -257,19 +330,11 @@ export function UsuarisPage() {
             ) : null}
 
             {usuarisQuery.isFetchNextPageError ? (
-              isCursorInvalid ? (
-                <QueryError
-                  message="La llista ha canviat i el cursor ja no és vàlid. Torna a carregar els usuaris des del principi."
-                  onRetry={() => void queryClient.resetQueries({ queryKey: usuarisQueryKey })}
-                  isRetrying={isFetchingNextPage}
-                />
-              ) : (
-                <QueryError
-                  message="No s’han pogut carregar més usuaris. Torna-ho a provar per continuar la llista."
-                  onRetry={() => void fetchNextPage()}
-                  isRetrying={isFetchingNextPage}
-                />
-              )
+              <QueryError
+                message="No s’han pogut carregar més usuaris. Torna-ho a provar per continuar la llista."
+                onRetry={() => void fetchNextPage()}
+                isRetrying={isFetchingNextPage}
+              />
             ) : null}
 
             {hasNextPage && !usuarisQuery.isFetchNextPageError ? (

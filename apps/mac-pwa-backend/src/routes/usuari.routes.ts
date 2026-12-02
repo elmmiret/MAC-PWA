@@ -89,6 +89,71 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *         description: >
  *           Cursor de la pàgina anterior (nextCursor de la resposta anterior).
  *           Si s'omet, es retorna la primera pàgina.
+ *       - in: query
+ *         name: categoriaId
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Només usuaris de la categoria indicada
+ *       - in: query
+ *         name: cerca
+ *         required: false
+ *         schema:
+ *           type: string
+ *           maxLength: 100
+ *         description: >
+ *           Text lliure. Totes les paraules han d'aparèixer al nom, als cognoms
+ *           o al correu principal (cerca no sensible a majúscules i minúscules).
+ *       - in: query
+ *         name: entrenador
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *         description: >
+ *           true només retorna entrenadors. Si s'omet o és false no es filtra per aquest camp.
+ *       - in: query
+ *         name: dataInscripcioInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima d'inscripció (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataInscripcioFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima d'inscripció (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: dataBaixaInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima de baixa (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataBaixaFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima de baixa (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: dataAltaProvaInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima d'alta a la prova (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataAltaProvaFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima d'alta a la prova (AAAA-MM-DD, inclosa; no pot ser futura)
  *     responses:
  *       200:
  *         description: Pàgina d'usuaris en format PaginatedUsuarisResponseDTO
@@ -97,7 +162,7 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *             schema:
  *               $ref: '#/components/schemas/PaginatedUsuarisResponseDTO'
  *       400:
- *         description: El paràmetre limit o cursor no és vàlid
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
  *       403:
  *         description: Es requereixen permisos d'administrador
  */

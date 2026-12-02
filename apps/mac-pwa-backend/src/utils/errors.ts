@@ -6,3 +6,11 @@ export class InvalidCursorError extends Error {
         this.name = 'InvalidCursorError';
     }
 }
+
+// Error de domini per a filtres de consulta invàlids (es tradueix a HTTP 400).
+export class InvalidFilterError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'InvalidFilterError';
+    }
+}
