@@ -13,6 +13,7 @@ import {
     type CategoriaWithRelations,
 } from '../repositories/categoria.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
+import { NotFoundError } from '../utils/errors.js';
 
 export class CategoriaService implements ICategoriaService {
     private repository: CategoriaRepository;
@@ -214,7 +215,7 @@ export class CategoriaService implements ICategoriaService {
 
     async getById(id: string): Promise<CategoriaResponseDTO> {
         const category = await this.repository.findById(id);
-        if (!category) throw new Error('Categoria no trobada.');
+        if (!category) throw new NotFoundError('Categoria no trobada.');
         return this.mapToDTO(category);
     }
 
@@ -234,13 +235,13 @@ export class CategoriaService implements ICategoriaService {
 
     async getByType(type: string): Promise<CategoriaResponseDTO> {
         const category = await this.repository.findByType(type as TCategoria);
-        if (!category) throw new Error('Categoria no trobada.');
+        if (!category) throw new NotFoundError('Categoria no trobada.');
         return this.mapToDTO(category);
     }
 
     async getCurrentCategoria(firebaseUid: string): Promise<MeCategoriaResponseDTO> {
         const category = await this.repository.findByFirebaseUid(firebaseUid);
-        if (!category) throw new Error('Categoria no trobada.');
+        if (!category) throw new NotFoundError('Categoria no trobada.');
         return this.mapToMeDTO(category);
     }
 

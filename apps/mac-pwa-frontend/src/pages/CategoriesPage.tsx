@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CategoriaResponseDTO } from 'shared';
-import { apiGet } from '../lib/api';
+import { ApiError, apiGet, apiPost } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
@@ -9,12 +9,18 @@ import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialo
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 
+// Botones de mantenimiento: secundarios respecto al de crear categoría.
+const secondaryButtonClasses = 'min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-wait disabled:opacity-60';
+
 export function CategoriesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingCategoria, setEditingCategoria] = useState<CategoriaResponseDTO | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isUpdatingYears, setIsUpdatingYears] = useState(false);
+  const [isAssigning, setIsAssigning] = useState(false);
   const { data, isLoading, isError, isRefetching, refetch } = useQuery({
     queryKey: ['categories', user?.id],
     queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
@@ -36,6 +42,50 @@ export function CategoriesPage() {
     void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
   }
 
+  // Recalcula los años de nacimiento de las categorías oficiales según el año actual.
+  async function handleUpdateAnyNaixement() {
+    setIsUpdatingYears(true);
+    setActionError(null);
+    setSuccess(null);
+
+    try {
+      const response = await apiPost<{ updated: boolean; message: string; categories: CategoriaResponseDTO[] }>(
+        '/categories/updateAnyNaixement',
+        {},
+      );
+      setSuccess(response.message);
+      await queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+    } catch (reason) {
+      setActionError(
+        reason instanceof ApiError ? reason.message : 'No s’han pogut actualitzar els anys de naixement.',
+      );
+    } finally {
+      setIsUpdatingYears(false);
+    }
+  }
+
+  // Asigna a cada usuario la categoría oficial que le corresponde por edad.
+  async function handleAssignCategories() {
+    setIsAssigning(true);
+    setActionError(null);
+    setSuccess(null);
+
+    try {
+      const response = await apiPost<{ message: string; updated: number }>('/categories/assignCategoriesToUsers', {});
+      setSuccess(
+        response.updated === 0
+          ? 'Cap usuari ha hagut de canviar de categoria.'
+          : `${response.updated} ${response.updated === 1 ? 'usuari ha canviat' : 'usuaris han canviat'} de categoria.`,
+      );
+      // El contador de usuarios de cada categoría cambia.
+      await queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+    } catch (reason) {
+      setActionError(reason instanceof ApiError ? reason.message : 'No s’han pogut assignar les categories.');
+    } finally {
+      setIsAssigning(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -43,14 +93,34 @@ export function CategoriesPage() {
           <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Categories</h1>
           <p className="mt-1 text-sm text-text-secondary">Consulta les categories i els seus horaris d’activitat.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsCreateOpen(true)}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-        >
-          <span aria-hidden="true" className="text-lg leading-none">+</span>
-          Nova Categoria
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleUpdateAnyNaixement()}
+            disabled={isUpdatingYears || isAssigning}
+            title="Recalcula els anys de naixement de les categories oficials (Sub 8 … Màster) segons l’any actual."
+            className={secondaryButtonClasses}
+          >
+            {isUpdatingYears ? 'Actualitzant…' : 'Actualitza els anys de naixement'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleAssignCategories()}
+            disabled={isUpdatingYears || isAssigning}
+            title="Assigna a cada usuari la categoria oficial que li correspon per edat. Els usuaris d’una categoria no oficial no es toquen."
+            className={secondaryButtonClasses}
+          >
+            {isAssigning ? 'Assignant…' : 'Assigna les categories als usuaris'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            <span aria-hidden="true" className="text-lg leading-none">+</span>
+            Nova Categoria
+          </button>
+        </div>
       </header>
 
       {success ? (
@@ -70,6 +140,8 @@ export function CategoriesPage() {
           </button>
         </div>
       ) : null}
+
+      {actionError ? <QueryError message={actionError} onRetry={() => setActionError(null)} /> : null}
 
       {isLoading && <LoadingSkeleton label="Carregant les categories…" />}
       {isError && (

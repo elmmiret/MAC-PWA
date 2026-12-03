@@ -14,3 +14,11 @@ export class InvalidFilterError extends Error {
         this.name = 'InvalidFilterError';
     }
 }
+
+// Error de domini per a recursos que no existeixen (es tradueix a HTTP 404).
+export class NotFoundError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'NotFoundError';
+    }
+}
