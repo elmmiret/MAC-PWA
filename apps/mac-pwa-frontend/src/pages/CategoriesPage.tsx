@@ -8,6 +8,7 @@ import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
 import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialog';
+import { DiesActivitatBadges } from '../components/categorias/DiesActivitatBadges';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 
@@ -223,7 +224,7 @@ export function CategoriesPage() {
       {data && data.length > 0 && (
         <>
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
-            <table className="w-full min-w-[48rem] text-left text-sm">
+            <table className="w-full min-w-[52rem] text-left text-sm">
               <caption className="sr-only">Categories del club</caption>
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
@@ -251,7 +252,9 @@ export function CategoriesPage() {
                     </td>
                     <th scope="row" className="px-5 py-4 font-semibold text-text">{categoria.tipus}</th>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.anyNaixement.join(', ') || '—'}</td>
-                    <td className="px-5 py-4 text-text-secondary">{categoria.diesActivitat.join(', ') || '—'}</td>
+                    <td className="px-5 py-4">
+                      <DiesActivitatBadges value={categoria.diesActivitat} />
+                    </td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">
                       {categoria.horaEntrada && categoria.horaSortida ? `${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : '—'}
                     </td>
@@ -295,9 +298,11 @@ export function CategoriesPage() {
                   </div>
                   <div className="col-span-2">
                     <dt className="text-xs font-medium text-text-secondary">Dies i horari</dt>
-                    <dd className="mt-1 break-words text-text">
-                      {categoria.diesActivitat.join(', ') || 'Sense dies definits'}
-                      {categoria.horaEntrada && categoria.horaSortida ? ` · ${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : ''}
+                    <dd className="mt-1 space-y-2">
+                      <DiesActivitatBadges value={categoria.diesActivitat} />
+                      {categoria.horaEntrada && categoria.horaSortida ? (
+                        <span className="block text-text">{`${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}`}</span>
+                      ) : null}
                     </dd>
                   </div>
                 </dl>
