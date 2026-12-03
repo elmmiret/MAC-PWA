@@ -46,9 +46,9 @@ export interface QuotaConfigsPaginatsFiltersDTO {
     // 'actives' només les actives, 'inactives' només les inactives, 'all' totes.
     activa?: 'actives' | 'inactives' | 'all';
     categoriaId?: string;
+    // Text buscat dins del nom de la quota (coincidència parcial, sense distinció de majúscules).
+    nom?: string;
     tipus?: QuotaTipus;
-    // Data mínima de creació (AAAA-MM-DD).
-    dataCreacioInici?: string;
     // Temporada aplicada (AAAA-AAAA).
     temporada?: string;
     // Preu base mínim.

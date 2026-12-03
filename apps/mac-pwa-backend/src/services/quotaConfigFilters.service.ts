@@ -1,10 +1,9 @@
 import { Prisma, TQuota } from '@prisma/client';
 import type { QuotaConfigsPaginatsFiltersDTO, QuotaTipus } from 'shared';
 import { InvalidFilterError } from '../utils/errors.js';
-import { assertDateOnly, assertNonNegativeNumber, assertSeason, assertUuid } from '../utils/filters.js';
-import { getDayRange } from '../utils/zoned-date.js';
+import { MAX_SEARCH_LENGTH, assertNonNegativeNumber, assertSeason, assertUuid, escapeLike } from '../utils/filters.js';
 
-type SimpleFilterParam = 'activa' | 'categoriaId' | 'tipus' | 'temporada' | 'preuMinim';
+type SimpleFilterParam = 'activa' | 'categoriaId' | 'nom' | 'tipus' | 'temporada' | 'preuMinim';
 
 type ActivaFilterValue = 'actives' | 'inactives' | 'all';
 
@@ -18,19 +17,10 @@ const SIMPLE_FILTERS: {
 }[] = [
     { param: 'activa', build: buildActivaFilter },
     { param: 'categoriaId', build: buildCategoriaFilter },
+    { param: 'nom', build: buildNomFilter },
     { param: 'tipus', build: buildTipusFilter },
     { param: 'temporada', build: buildTemporadaFilter },
     { param: 'preuMinim', build: buildPreuMinimFilter },
-];
-
-// Filtres de data amb un únic límit inferior.
-// Per afegir-ne un de nou (per exemple, data d'actualització) basta amb una entrada aquí.
-const DATE_LOWER_BOUND_FILTERS: {
-    param: 'dataCreacioInici';
-    field: 'createdAt';
-    label: string;
-}[] = [
-    { param: 'dataCreacioInici', field: 'createdAt', label: 'La data de creació' },
 ];
 
 // Estat actiu: 'actives', 'inactives' o 'all' (sense filtre).
@@ -42,6 +32,12 @@ function buildActivaFilter(raw: string): Prisma.QuotaConfigWhereInput | null {
 
 function buildCategoriaFilter(raw: string): Prisma.QuotaConfigWhereInput {
     return { categoriaId: raw };
+}
+
+// Cerca textual al nom: coincideix si el nom conté el text buscat
+// (no fa falta que coincideixii el nom sencer, ni que estigui al principi).
+function buildNomFilter(raw: string): Prisma.QuotaConfigWhereInput {
+    return { nom: { contains: escapeLike(raw), mode: 'insensitive' } };
 }
 
 function buildTipusFilter(raw: string): Prisma.QuotaConfigWhereInput {
@@ -56,19 +52,6 @@ function buildTemporadaFilter(raw: string): Prisma.QuotaConfigWhereInput {
 // Preu base igual o superior al mínim indicat.
 function buildPreuMinimFilter(raw: string): Prisma.QuotaConfigWhereInput {
     return { preuBase: { gte: Number(raw) } };
-}
-
-// Límit inferior sobre un camp de data (dia complet, zona horaria de l'aplicació).
-function buildDateLowerBoundCondition(
-    field: 'createdAt',
-    raw: string,
-): Prisma.QuotaConfigWhereInput {
-    const { start } = getDayRange(raw);
-
-    switch (field) {
-        case 'createdAt':
-            return { createdAt: { gte: start } };
-    }
 }
 
 function getRawValue(query: Record<string, unknown>, key: string): string | undefined {
@@ -98,6 +81,14 @@ export function parseQuotaConfigFilters(query: Record<string, unknown>): QuotaCo
         filters.categoriaId = assertUuid(categoriaId, 'categoria');
     }
 
+    const nom = getRawValue(query, 'nom');
+    if (nom) {
+        if (nom.length > MAX_SEARCH_LENGTH) {
+            throw new InvalidFilterError(`El nom és massa llarg (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
+        }
+        filters.nom = nom;
+    }
+
     const tipus = getRawValue(query, 'tipus');
     if (tipus) {
         if (!Object.values(TQuota).includes(tipus as TQuota)) {
@@ -116,14 +107,6 @@ export function parseQuotaConfigFilters(query: Record<string, unknown>): QuotaCo
         filters.preuMinim = assertNonNegativeNumber(preuMinim, 'preu mínim');
     }
 
-    for (const range of DATE_LOWER_BOUND_FILTERS) {
-        const raw = getRawValue(query, range.param);
-        if (!raw) continue;
-
-        assertDateOnly(raw, range.label);
-        filters[range.param] = raw;
-    }
-
     return filters;
 }
 
@@ -140,13 +123,6 @@ export function buildQuotaConfigWhere(filters: QuotaConfigsPaginatsFiltersDTO): 
 
         const condition = filter.build(String(value));
         if (condition) conditions.push(condition);
-    }
-
-    for (const range of DATE_LOWER_BOUND_FILTERS) {
-        const raw = filters[range.param];
-        if (!raw) continue;
-
-        conditions.push(buildDateLowerBoundCondition(range.field, raw));
     }
 
     if (conditions.length === 0) return {};

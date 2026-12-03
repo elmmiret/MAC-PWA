@@ -23,8 +23,9 @@ export const ACTIVA_FILTERS: { value: ActivaFilter; label: string }[] = [
 export type QuotaConfigFiltersState = {
   activa: ActivaFilter;
   categoriaId: string;
+  // Text buscat dins del nom de la quota.
+  nom: string;
   tipus: string;
-  dataCreacioInici: string;
   // Any inicial i final de la temporada (el final ha de ser l'inicial + 1).
   temporadaAnyInici: string;
   temporadaAnyFi: string;
@@ -34,8 +35,8 @@ export type QuotaConfigFiltersState = {
 export const EMPTY_QUOTA_CONFIG_FILTERS: QuotaConfigFiltersState = {
   activa: 'actives',
   categoriaId: '',
+  nom: '',
   tipus: '',
-  dataCreacioInici: '',
   temporadaAnyInici: '',
   temporadaAnyFi: '',
   preuMinim: '',
@@ -44,8 +45,8 @@ export const EMPTY_QUOTA_CONFIG_FILTERS: QuotaConfigFiltersState = {
 const FILTER_PARAM_KEYS = [
   'activa',
   'categoriaId',
+  'nom',
   'tipus',
-  'dataCreacioInici',
   'temporada',
   'preuMinim',
 ] as const;
@@ -61,8 +62,8 @@ export function parseQuotaConfigFilters(searchParams: URLSearchParams): QuotaCon
   return {
     activa,
     categoriaId: searchParams.get('categoriaId') ?? '',
+    nom: searchParams.get('nom') ?? '',
     tipus: searchParams.get('tipus') ?? '',
-    dataCreacioInici: searchParams.get('dataCreacioInici') ?? '',
     temporadaAnyInici: anyInici,
     temporadaAnyFi: anyFi,
     preuMinim: searchParams.get('preuMinim') ?? '',
@@ -85,8 +86,8 @@ export function mergeQuotaConfigFilters(
     // 'all' sí s'escriu: si s'ometria, el valor per defecte seria 'actives'.
     activa: filters.activa === 'actives' ? '' : filters.activa,
     categoriaId: filters.categoriaId,
+    nom: filters.nom,
     tipus: filters.tipus,
-    dataCreacioInici: filters.dataCreacioInici,
     temporada: composeTemporada(filters.temporadaAnyInici, filters.temporadaAnyFi),
     preuMinim: filters.preuMinim,
   });
@@ -100,8 +101,8 @@ export function buildQuotaConfigsApiQuery(filters: QuotaConfigFiltersState, limi
   if (filters.activa === 'actives') params.set('activa', 'actives');
   if (filters.activa === 'inactives') params.set('activa', 'inactives');
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
+  if (filters.nom) params.set('nom', filters.nom);
   if (filters.tipus) params.set('tipus', filters.tipus);
-  if (filters.dataCreacioInici) params.set('dataCreacioInici', filters.dataCreacioInici);
 
   const temporada = composeTemporada(filters.temporadaAnyInici, filters.temporadaAnyFi);
   if (temporada) params.set('temporada', temporada);
@@ -115,8 +116,8 @@ export function buildQuotaConfigsApiQuery(filters: QuotaConfigFiltersState, limi
 export function countActiveQuotaConfigFilters(filters: QuotaConfigFiltersState): number {
   return countActiveFilterValues({
     categoriaId: filters.categoriaId,
+    nom: filters.nom,
     tipus: filters.tipus,
-    dataCreacioInici: filters.dataCreacioInici,
     temporadaAnyInici: filters.temporadaAnyInici,
     temporadaAnyFi: filters.temporadaAnyFi,
     preuMinim: filters.preuMinim,

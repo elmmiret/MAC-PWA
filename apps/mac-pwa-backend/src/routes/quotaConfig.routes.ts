@@ -92,12 +92,13 @@ router.get('/', ...adminOnly, (req, res) => controller.getAll(req, res));
  *           enum: [LLICENCIA, ACTIVITAT, COMPETICIO, SOCI]
  *         description: Només quotes del tipus indicat
  *       - in: query
- *         name: dataCreacioInici
+ *         name: nom
  *         required: false
  *         schema:
  *           type: string
- *           format: date
- *         description: Data mínima de creació (AAAA-MM-DD, inclosa)
+ *         description: >
+ *           Text buscat dins del nom de la quota. És una coincidència parcial
+ *           (no cal que coincideixi el nom sencer) i no distingeix de majúscules.
  *       - in: query
  *         name: temporada
  *         required: false

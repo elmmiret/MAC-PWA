@@ -29,10 +29,11 @@ export class QuotaConfigService implements IQuotaConfigService {
             tipus: config.tipus,
             nom: config.nom,
             preuBase: config.preuBase,
+            // Les temporades es mostren de la més recent a la més antiga.
             temporadesAplicada: [...config.temporadesAplicada].sort((a, b) => {
                 const startA = Number(a.split('-')[0]);
                 const startB = Number(b.split('-')[0]);
-                return startA - startB;
+                return startB - startA;
             }),
             activa: config.activa,
             categoria: config.categoria?.id ?? null,

@@ -61,7 +61,7 @@ From `mac-pwa-backend/`:
 
 - `packages/shared/src/dtos/pagination.dto.ts` defines `PaginatedResponseDTO<T>` (`{ data, nextCursor, total }`); every paginated endpoint reuses it (`PaginatedUsuarisResponseDTO`, `PaginatedQuotaConfigsResponseDTO`).
 - `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
-- `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference).
+- `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference). It also holds `MAX_SEARCH_LENGTH` (100) and `escapeLike()`, shared by the text searches of users and quota configs.
 - `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
 - Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`) and `src/components/filters/CollapsibleFiltersPanel.tsx` (collapsible panel shell) are shared by every entity with filters.
 - The `shared` package compiles as CommonJS, so it may only export **types**; runtime constants (e.g. the quota types) live in the frontend and the backend validates against the Prisma enums.
@@ -88,12 +88,13 @@ From `mac-pwa-backend/`:
 - Optional query params (combined with `AND`):
   - `activa` — `actives` | `inactives` | `all` (`all`/omitted = no filter). The frontend defaults to `actives`.
   - `categoriaId` — UUID of the category.
+  - `nom` — free text, max 100 chars. It is a **partial, case-insensitive** match on the quota name (`contains`), so `SUB_2` finds every quota whose name contains `SUB_20`. The SQL wildcards `%` and `_` are escaped (`escapeLike`), so they are matched literally.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
-  - `dataCreacioInici` — inclusive `YYYY-MM-DD`; it is a **lower bound** (`createdAt >=`).
   - `temporada` — `AAAA-AAAA`; the quota must contain that season in `temporadesAplicada`.
   - `preuMinim` — number `>= 0`; the quota must cost that amount or more.
 - Invalid values return HTTP 400. `QuotaConfigResponseDTO` now includes `categoriaTipus` (the readable category, e.g. `SUB_20`) next to `categoria` (its id).
-- The frontend keeps the filters in the URL (`/quotes-config?activa=actives&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
+- The frontend keeps the filters in the URL (`/quotes-config?activa=actives&nom=SUB_20&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
+  - The `nom` search is debounced (300 ms) before hitting the API, like the `cerca` filter of the users page: the input shows the text right away, but the query key and the request use the debounced value (`queryFilters`).
   - `actives` is the default and is therefore **not** written to the URL; `inactives` and `all` are. If `all` were omitted, the default would silently become `actives`.
 
 ## Activating and deactivating quota configs
@@ -104,6 +105,10 @@ From `mac-pwa-backend/`:
   - Activating warns that the sibling quota of the same type and category will be switched off.
   - Deactivating warns that the category will be left without an active quota of that type.
 - After a successful toggle the frontend invalidates the current query key, because the active filter (`actives`/`inactives`/`all`) changes which quotas are visible.
+
+## Ordering the seasons
+
+- `QuotaConfigResponseDTO.temporadesAplicada` is sorted **descending** (most recent season first), by the first year of each season.
 
 ## Creating quota configs
 

@@ -302,7 +302,7 @@ const options: swaggerJSDoc.Options = {
                         activa: { type: 'string', enum: ['actives', 'inactives', 'all'], description: 'Filtra per estat.' },
                         categoriaId: { type: 'string', format: 'uuid', description: 'Només quotes de la categoria indicada.' },
                         tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
-                        dataCreacioInici: { type: 'string', format: 'date', nullable: true },
+                        nom: { type: 'string', nullable: true, description: 'Text buscat dins del nom de la quota.' },
                         temporada: { type: 'string', example: '2024-2025', nullable: true },
                         preuMinim: { type: 'number', nullable: true },
                     },

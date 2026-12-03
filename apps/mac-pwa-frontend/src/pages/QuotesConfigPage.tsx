@@ -18,6 +18,7 @@ import {
   type ActivaFilter,
   type QuotaConfigFiltersState,
 } from '../lib/quota-config-filters';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { QuotaConfigsFilters } from '../components/quotaConfigs/QuotaConfigsFilters';
 import { QuotaConfigDialog } from '../components/quotaConfigs/QuotaConfigDialog';
 
@@ -61,7 +62,11 @@ export function QuotesConfigPage() {
   const filters = useMemo(() => parseQuotaConfigFilters(searchParams), [searchParams]);
   const activeFilterCount = countActiveQuotaConfigFilters(filters);
 
-  const quotaConfigsQueryKey = ['quotaConfigs', 'infinite', user?.id, filters] as const;
+  // El nom s'envia al backend amb retard per no fer una petició per cada tecla.
+  const nomDebounced = useDebouncedValue(filters.nom, 300);
+  const queryFilters = useMemo(() => ({ ...filters, nom: nomDebounced }), [filters, nomDebounced]);
+
+  const quotaConfigsQueryKey = ['quotaConfigs', 'infinite', user?.id, queryFilters] as const;
 
   // Clave base de la lista: cada combinación de filtros es una entrada distinta de
   // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
@@ -71,7 +76,7 @@ export function QuotesConfigPage() {
     queryKey: quotaConfigsQueryKey,
     queryFn: ({ pageParam }) =>
       apiGet<PaginatedQuotaConfigsResponseDTO>(
-        `/quotaConfigs/paginated${buildQuotaConfigsApiQuery(filters, QUOTA_CONFIGS_PAGE_SIZE)}` +
+        `/quotaConfigs/paginated${buildQuotaConfigsApiQuery(queryFilters, QUOTA_CONFIGS_PAGE_SIZE)}` +
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
       ),
     initialPageParam: undefined as string | undefined,

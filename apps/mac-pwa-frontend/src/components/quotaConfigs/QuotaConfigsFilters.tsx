@@ -66,16 +66,19 @@ export function QuotaConfigsFilters({
         </div>
 
         <div>
-          <label className={labelClasses} htmlFor="quotes-filtre-data-creacio">Data de creació</label>
+          <label className={labelClasses} htmlFor="quotes-filtre-nom">Nom</label>
           <input
-            id="quotes-filtre-data-creacio"
-            type="date"
+            id="quotes-filtre-nom"
+            type="search"
             className={inputClasses}
-            value={filters.dataCreacioInici}
-            onChange={(event) => update({ dataCreacioInici: event.target.value })}
+            value={filters.nom}
+            maxLength={100}
+            autoComplete="off"
+            placeholder="Configuració Quota…"
+            onChange={(event) => update({ nom: event.target.value })}
           />
           <p className="mt-1.5 text-xs text-text-secondary">
-            Mostra les creades en aquesta data o després.
+            Mostra les quotes el nom de les quals conté el text.
           </p>
         </div>
       </div>

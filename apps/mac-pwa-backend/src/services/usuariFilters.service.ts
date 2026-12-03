@@ -1,11 +1,8 @@
 import { Prisma } from '@prisma/client';
 import type { UsuarisPaginatsFiltersDTO } from 'shared';
 import { InvalidFilterError } from '../utils/errors.js';
-import { assertBoolean, assertDateOnly, assertUuid } from '../utils/filters.js';
+import { MAX_SEARCH_LENGTH, assertBoolean, assertDateOnly, assertUuid, escapeLike } from '../utils/filters.js';
 import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
-
-// Longitud màxima del text de cerca.
-export const MAX_SEARCH_LENGTH = 100;
 
 // Nombre màxim de paraules que es tenen en compte a la cerca.
 const MAX_SEARCH_TOKENS = 10;
@@ -54,11 +51,6 @@ const DATE_RANGE_FILTERS: {
         label: "la data d'alta a la prova",
     },
 ];
-
-// Escapa els comodins de LIKE/ILIKE perquè el text buscat es tracti de forma literal.
-function escapeLike(value: string): string {
-    return value.replace(/[\\%_]/g, '\\$&');
-}
 
 function buildCategoriaFilter(raw: string): Prisma.UsuariWhereInput {
     return { categoriaId: raw };
