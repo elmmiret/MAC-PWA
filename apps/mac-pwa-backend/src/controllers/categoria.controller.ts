@@ -29,6 +29,14 @@ export class CategoriaController {
         }
     }
 
+    async getAll(req: Request, res: Response): Promise<void> {
+        try {
+            res.status(200).json(await this.service.getAll());
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
+    }
+
     async getByType(req: Request, res: Response): Promise<void> {
         try {
             const result = await this.service.getByType(getRouteParam(req.params.type));
@@ -51,6 +59,24 @@ export class CategoriaController {
             res.status(200).json(result);
         } catch (error: any) {
             res.status(404).json({ message: error.message });
+        }
+    }
+
+    async updateAnyNaixementOficials(req: Request, res: Response): Promise<void> {
+        try {
+            const result = await this.service.updateAnyNaixementOficials();
+            res.status(200).json(result);
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
+    }
+
+    async assignCategoriesToUsers(req: Request, res: Response): Promise<void> {
+        try {
+            const result = await this.service.assignCategoriesToUsers();
+            res.status(200).json({ message: 'Categories assignades correctament.', ...result });
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
         }
     }
 

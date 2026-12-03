@@ -7,6 +7,9 @@ import usuariRoutes from './routes/usuari.routes.js'
 import categoriaRoutes from './routes/categoria.routes.js';
 import quotaConfigRoutes from './routes/quotaConfig.routes.js';
 import pagamentRoutes from './routes/pagament.routes.js';
+import provaRoutes from './routes/prova.routes.js';
+import rankingRoutes from './routes/ranking.routes.js';
+import atletaRankingRoutes from './routes/atletaRanking.routes.js';
 
 const app = express();
 app.use(cors());
@@ -15,12 +18,18 @@ app.use(express.json());
 // Ruta de la interfície de Swagger
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
+// La raíz apunta a la documentación de la API
+app.get('/', (_req, res) => res.redirect('/api-docs'));
+
 // Definició de les rutes de l'API
 app.use('/api/categories', categoriaRoutes);
 app.use('/api/quotaConfigs', quotaConfigRoutes);
 app.use('/api/pagaments', pagamentRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/usuaris', usuariRoutes);
+app.use('/api/provas', provaRoutes);
+app.use('/api/rankings', rankingRoutes);
+app.use('/api/atletaRankings', atletaRankingRoutes);
 
 
 app.listen(3000, () => {

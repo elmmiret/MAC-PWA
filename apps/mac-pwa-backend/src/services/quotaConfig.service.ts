@@ -3,17 +3,28 @@ import type {
     CreateQuotaConfigDTO,
     DeleteQuotaConfigsDTO,
     AddTemporadesQuotaConfigDTO,
+    PaginatedQuotaConfigsResponseDTO,
+    QuotaConfigsPaginatsFiltersDTO,
     QuotaConfigResponseDTO,
+    RemoveTemporadesQuotaConfigDTO,
     UpdateQuotaConfigDTO,
 } from 'shared';
 import type { IQuotaConfigService } from '../interfaces/quotaConfig.interface.js';
 import { QuotaConfigRepository, type QuotaConfigWithCategory } from '../repositories/quotaConfig.repository.js';
+import { buildQuotaConfigWhere } from './quotaConfigFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 
 export class QuotaConfigService implements IQuotaConfigService {
     private repository: QuotaConfigRepository;
 
     constructor() {
         this.repository = new QuotaConfigRepository();
+    }
+
+    // Comprova si l'error és un error de Prisma amb el codi indicat
+    // (P2002: unicitat, P2025: registre inexistent).
+    private isPrismaError(error: unknown, code: string): boolean {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
     }
 
     // Converteix el model Prisma en un DTO HTTP i serialitza les dates com ISO.
@@ -24,13 +35,15 @@ export class QuotaConfigService implements IQuotaConfigService {
             tipus: config.tipus,
             nom: config.nom,
             preuBase: config.preuBase,
+            // Les temporades es mostren de la més recent a la més antiga.
             temporadesAplicada: [...config.temporadesAplicada].sort((a, b) => {
                 const startA = Number(a.split('-')[0]);
                 const startB = Number(b.split('-')[0]);
-                return startA - startB;
+                return startB - startA;
             }),
             activa: config.activa,
             categoria: config.categoria?.id ?? null,
+            categoriaTipus: config.categoria?.tipus ?? null,
             createdAt: config.createdAt.toISOString(),
             updatedAt: config.updatedAt.toISOString(),
         };
@@ -104,9 +117,16 @@ export class QuotaConfigService implements IQuotaConfigService {
             throw new Error('La categoria no existeix.');
         }
 
-        const config = await this.repository.create(this.mapCreateDTOToPrisma(dto));
-
-        return this.mapToDTO(config);
+        try {
+            const config = await this.repository.create(this.mapCreateDTOToPrisma(dto));
+            return this.mapToDTO(config);
+        } catch (error: unknown) {
+            // P2002: el nom de la QuotaConfig ja existeix (és únic a la base de dades).
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix una quota amb el nom «${dto.nom}».`);
+            }
+            throw error;
+        }
     }
 
     async deleteMany(dto: DeleteQuotaConfigsDTO): Promise<void> {
@@ -122,8 +142,21 @@ export class QuotaConfigService implements IQuotaConfigService {
         if (dto.nom !== undefined && !dto.nom.trim()) {
             throw new Error('El nom no pot estar buit.');
         }
-        const config = await this.repository.update(id, this.mapUpdateDTOToPrisma(dto));
-        return this.mapToDTO(config);
+
+        try {
+            const config = await this.repository.update(id, this.mapUpdateDTOToPrisma(dto));
+            return this.mapToDTO(config);
+        } catch (error: unknown) {
+            // P2002: el nom de la QuotaConfig ja existeix (és únic a la base de dades).
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix una quota amb el nom «${dto.nom}».`);
+            }
+            // P2025: no hi ha cap QuotaConfig amb aquest id.
+            if (this.isPrismaError(error, 'P2025')) {
+                throw new Error('QuotaConfig no trobada.');
+            }
+            throw error;
+        }
     }
 
     async addTemporades(id: string, dto: AddTemporadesQuotaConfigDTO): Promise<QuotaConfigResponseDTO> {
@@ -138,8 +171,39 @@ export class QuotaConfigService implements IQuotaConfigService {
         return this.mapToDTO(await this.repository.addTemporades(id, dto.temporadesAplicada));
     }
 
-    async activate(id: string): Promise<QuotaConfigResponseDTO> {
-        return this.mapToDTO(await this.repository.activate(id));
+    async removeTemporades(
+        id: string,
+        dto: RemoveTemporadesQuotaConfigDTO,
+    ): Promise<{ quotaConfig: QuotaConfigResponseDTO; removed: string[]; notFound: string[] }> {
+        const current = await this.repository.findById(id);
+        if (!current) throw new Error('QuotaConfig no trobada.');
+        if (!dto.temporadesAplicada?.length) throw new Error('Cal indicar almenys una temporada.');
+
+        this.validateSeasons(dto.temporadesAplicada);
+
+        const currentSeasons = new Set(current.temporadesAplicada);
+        const removed: string[] = [];
+        const notFound: string[] = [];
+
+        for (const season of dto.temporadesAplicada) {
+            if (currentSeasons.has(season)) {
+                removed.push(season);
+            } else {
+                notFound.push(season);
+            }
+        }
+
+        const updated = await this.repository.removeTemporades(id, removed);
+        return { quotaConfig: this.mapToDTO(updated), removed, notFound };
+    }
+
+    async activate(id: string): Promise<{ quotaConfig: QuotaConfigResponseDTO; deactivated: QuotaConfigResponseDTO[] }> {
+        const { activated, deactivated } = await this.repository.activate(id);
+
+        return {
+            quotaConfig: this.mapToDTO(activated),
+            deactivated: deactivated.map((config) => this.mapToDTO(config)),
+        };
     }
 
     async deactivate(id: string): Promise<QuotaConfigResponseDTO> {
@@ -162,6 +226,39 @@ export class QuotaConfigService implements IQuotaConfigService {
         const parsedType = this.parseType(tipus);
         const configs = await this.repository.findByType(parsedType);
         return configs.map((config) => this.mapToDTO(config));
+    }
+
+    async getAll(): Promise<QuotaConfigResponseDTO[]> {
+        const configs = await this.repository.findAll();
+        return configs.map((c) => this.mapToDTO(c));
+    }
+
+    async obtenirQuotaConfigsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: QuotaConfigsPaginatsFiltersDTO;
+    }): Promise<PaginatedQuotaConfigsResponseDTO> {
+        const where = buildQuotaConfigWhere(params.filters);
+
+        // Prisma devuelve una página vacía si el cursor no existe; se valida explícitamente
+        // para poder avisar al cliente y reiniciar la lista en lugar de truncarla en silencio.
+        if (params.cursor && !(await this.repository.cursorExists(where, params.cursor))) {
+            throw new InvalidCursorError();
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor: params.cursor,
+            where,
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((config) => this.mapToDTO(config)),
+            nextCursor,
+            total,
+        };
     }
 
 }

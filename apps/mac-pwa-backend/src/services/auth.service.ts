@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
+import { CategoriaRepository } from '../repositories/categoria.repository.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
@@ -13,16 +14,19 @@ import type {
 
 export class AuthService implements IAuthService {
     private repository: UsuariRepository;
+    private categoriaRepository: CategoriaRepository;
 
     constructor() {
         this.repository = new UsuariRepository();
+        this.categoriaRepository = new CategoriaRepository();
     }
 
-    private mapToUsuariResponseDTO(usuari: UsuariWithPayments): UsuariResponseDTO {
+    private mapToUsuariResponseDTO(usuari: UsuariWithPayments, admin = false): UsuariResponseDTO {
         return {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
             entrenador: usuari.entrenador,
+            admin,
             usuariFamiliarId: usuari.usuariFamiliarId,
             emailPrincipal: usuari.emailPrincipal,
             imatgePerfil: usuari.imatgePerfil,
@@ -67,20 +71,48 @@ export class AuthService implements IAuthService {
         return {
             firebaseUid: null,
             emailPrincipal: dto.emailPrincipal,
-            nom: dto.nom ?? null,
-            cognom1: dto.cognom1 ?? null,
-            cognom2: dto.cognom2 ?? null,
+            dataNaixement: new Date(dto.dataNaixement),
+            nom: dto.nom,
+            cognom1: dto.cognom1,
+            cognom2: dto.cognom2,
         };
     }
 
+    private parseDataNaixement(value: string): Date {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            throw new Error('La data de naixement no té un format vàlid.');
+        }
+        return date;
+    }
+
     async registrarUsuari(dto: RegisterUsuariDTO): Promise<UsuariResponseDTO> {
+        if (!dto.emailPrincipal?.trim()) {
+            throw new Error('El correu electrònic és obligatori.');
+        }
+        if (!dto.dataNaixement) {
+            throw new Error('La data de naixement és obligatòria.');
+        }
+        if (!dto.nom?.trim() || !dto.cognom1?.trim() || !dto.cognom2?.trim()) {
+            throw new Error('El nom, el primer cognom i el segon cognom són obligatoris.');
+        }
+
+        const dataNaixement = this.parseDataNaixement(dto.dataNaixement);
         const existingUser = await this.repository.findByEmail(dto.emailPrincipal);
         if (existingUser) {
             throw new Error('Ja existeix un usuari amb aquest correu electrònic.');
         }
 
-        const usuariDB = await this.repository.create(this.mapRegisterDTOToPrisma(dto));
-        return this.mapToUsuariResponseDTO(usuariDB);
+        let usuariDB = await this.repository.create(this.mapRegisterDTOToPrisma(dto));
+
+        const categoria = await this.categoriaRepository.findByBirthYear(dataNaixement.getFullYear());
+        if (categoria) {
+            usuariDB = await this.repository.updateById(usuariDB.id, {
+                categoria: { connect: { id: categoria.id } },
+            });
+        }
+
+        return this.mapToUsuariResponseDTO(usuariDB, false);
     }
 
     async iniciarSessioGoogle(dto: GoogleLoginDTO): Promise<UsuariResponseDTO> {
@@ -97,7 +129,7 @@ export class AuthService implements IAuthService {
 
         const existingByFirebaseUid = await this.repository.findByFirebaseUid(decodedToken.uid);
         if (existingByFirebaseUid) {
-            return this.mapToUsuariResponseDTO(existingByFirebaseUid);
+            return this.mapToUsuariResponseDTO(existingByFirebaseUid, decodedToken.admin === true);
         }
 
         const preRegisteredUser = await this.repository.findByEmail(decodedToken.email);
@@ -110,7 +142,7 @@ export class AuthService implements IAuthService {
             decodedToken.uid,
         );
 
-        return this.mapToUsuariResponseDTO(usuariDB);
+        return this.mapToUsuariResponseDTO(usuariDB, decodedToken.admin === true);
     }
 
     async tancarSessio(firebaseUid: string): Promise<OperacioUsuariResponseDTO> {

@@ -1,8 +1,11 @@
+import type { PaginatedResponseDTO } from './pagination.dto.js';
+
 export interface RegisterUsuariDTO {
     emailPrincipal: string;
-    nom?: string;
-    cognom1?: string;
-    cognom2?: string;
+    dataNaixement: string;
+    nom: string;
+    cognom1: string;
+    cognom2: string;
 }
 
 export interface GoogleLoginDTO {
@@ -22,14 +25,10 @@ export interface SetFamiliarDTO {
     usuariIds: string[];
 }
 
-export interface UpdatePerfilDTO {
-    emailPrincipal?: string;
+export interface UpdateUsuariDTO {
     emailSecundari?: string | null;
     telefonPrincipal?: string | null;
     telefonSecundari?: string | null;
-    nom?: string | null;
-    cognom1?: string | null;
-    cognom2?: string | null;
     sexe?: 'M' | 'F' | null;
     dataNaixement?: string | null;
     LocalitatNaixement?: string | null;
@@ -55,6 +54,7 @@ export interface UsuariResponseDTO {
     id: string;
     firebaseUid: string | null;
     entrenador: boolean;
+    admin: boolean;
     usuariFamiliarId: string | null;
     emailPrincipal: string;
     imatgePerfil: string | null;
@@ -116,3 +116,33 @@ export interface MeUsuariResponseDTO {
     dataAltaProva: string | null;
     iban: string | null;
 }
+
+// Filtres aplicables al llistat paginat d'usuaris.
+// Els filtres no aplicats s'ometen; cada rang de dates és independent
+// (es pot filtrar només per l'inici, només pel fi o per tots dos).
+export interface UsuarisPaginatsFiltersDTO {
+    // Categoria exacta de l'usuari (Categoria.id).
+    categoriaId?: string;
+    // Text lliure: es cerca al nom, cognoms i correu principal.
+    cerca?: string;
+    // Només entrenadors. Si s'omet (o és false) no es filtra per aquest camp.
+    entrenador?: boolean;
+    dataInscripcioInici?: string;
+    dataInscripcioFi?: string;
+    dataBaixaInici?: string;
+    dataBaixaFi?: string;
+    dataAltaProvaInici?: string;
+    dataAltaProvaFi?: string;
+}
+
+// Paràmetres de consulta acceptats per la paginació d'usuaris.
+export interface UsuarisPaginatsQueryDTO extends UsuarisPaginatsFiltersDTO {
+    // Nombre màxim d'usuaris per pàgina (1-100).
+    limit?: number;
+    // Cursor de la pàgina anterior (emailPrincipal del darrer usuari retornat).
+    cursor?: string;
+}
+
+// Resposta paginada d'usuaris: permet continuar la càrrega amb scroll sense
+// tornar a demanar els usuaris ja carregats.
+export type PaginatedUsuarisResponseDTO = PaginatedResponseDTO<UsuariResponseDTO>;

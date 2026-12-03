@@ -1,8 +1,15 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { UsuariService } from '../services/usuari.service.js';
-import type { SetFamiliarDTO, UpdatePerfilDTO } from 'shared';
+import type { SetFamiliarDTO, UpdateUsuariDTO } from 'shared';
 import { getRouteParam } from '../utils/route-params.js';
+import { getQueryParam } from '../utils/query-params.js';
+import { parseLimitQuery, parseCursorQuery } from '../utils/pagination.js';
+import { InvalidCursorError, InvalidFilterError } from '../utils/errors.js';
+import { parseUsuariFilters } from '../services/usuariFilters.service.js';
+
+// El cursor és l'emailPrincipal de l'últim usuari de la pàgina anterior.
+const CURSOR_REGEX = /^[^\s@]+@[^\s@]+$/;
 
 export class UsuariController {
     private service: UsuariService;
@@ -15,7 +22,7 @@ export class UsuariController {
     async update(req: AuthenticatedRequest, res: Response): Promise<void> {
         try {
             const id = getRouteParam(req.params.id);
-            const dto = req.body as UpdatePerfilDTO;
+            const dto = req.body as UpdateUsuariDTO;
 
             if (!id) {
                 res.status(400).json({ message: "L'identificador d'usuari és obligatori." });
@@ -92,6 +99,27 @@ export class UsuariController {
             res.status(200).json(usuaris);
         } catch (error: any) {
             res.status(500).json({ message: error.message });
+        }
+    }
+
+    async getAllPaginated(req: AuthenticatedRequest, res: Response): Promise<void> {
+        try {
+            const limit = parseLimitQuery(getQueryParam(req.query.limit));
+            const cursor = parseCursorQuery(getQueryParam(req.query.cursor), CURSOR_REGEX);
+            const filters = parseUsuariFilters(req.query as Record<string, unknown>);
+
+            const result = await this.service.obtenirUsuarisPaginats({ limit, cursor, filters });
+            res.status(200).json(result);
+        } catch (error: unknown) {
+            if (error instanceof InvalidCursorError || error instanceof InvalidFilterError) {
+                res.status(400).json({ message: error.message });
+                return;
+            }
+
+            const message = error instanceof Error
+                ? error.message
+                : "S'ha produït un error en obtenir els usuaris.";
+            res.status(500).json({ message });
         }
     }
 

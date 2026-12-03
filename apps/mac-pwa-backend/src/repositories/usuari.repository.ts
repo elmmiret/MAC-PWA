@@ -1,5 +1,6 @@
 import { Prisma, type Usuari } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { InvalidCursorError } from '../utils/errors.js';
 
 const userInclude = {
     pagaments: { select: { id: true } },
@@ -15,6 +16,59 @@ export class UsuariRepository {
             orderBy: { emailPrincipal: 'asc' },
             include: userInclude,
         });
+    }
+
+    // Retorna una pàgina d'usuaris usant paginació per cursor.
+    // El cursor és l'emailPrincipal (únic i no nullable) del darrer usuari de la pàgina anterior,
+    // de manera que l'ordre és determinista i no hi ha empats entre files.
+    async findPaginated(args: {
+        limit: number;
+        cursor?: string | undefined;
+        where: Prisma.UsuariWhereInput;
+    }): Promise<{ items: UsuariWithPayments[]; nextCursor: string | null }> {
+        let rows: UsuariWithPayments[];
+
+        try {
+            rows = await prisma.usuari.findMany({
+                where: args.where,
+                orderBy: { emailPrincipal: 'asc' },
+                // Es demana una fila extra per saber si hi ha més pàgines sense fer un count extra.
+                take: args.limit + 1,
+                ...(args.cursor
+                    ? { cursor: { emailPrincipal: args.cursor }, skip: 1 }
+                    : {}),
+                include: userInclude,
+            });
+        } catch (error: unknown) {
+            // P2025: el cursor no correspon a cap usuari existent (p. ex. el correu ha canviat).
+            if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2025') {
+                throw new InvalidCursorError();
+            }
+            throw error;
+        }
+
+        const hasMore = rows.length > args.limit;
+        const items = hasMore ? rows.slice(0, args.limit) : rows;
+
+        return {
+            items,
+            nextCursor: hasMore ? items[items.length - 1]?.emailPrincipal ?? null : null,
+        };
+    }
+
+    // Compta els usuaris que compleixen el filtre (per obtenir el total independentment de la pàgina).
+    async count(where: Prisma.UsuariWhereInput): Promise<number> {
+        return await prisma.usuari.count({ where });
+    }
+
+    // Indica si el cursor correspon a un usuari que encara forma part delconjunt filtrat.
+    // Si l'usuari s'ha eliminat o ha canviat el correu, el cursor ja no és vàlid.
+    async cursorExists(where: Prisma.UsuariWhereInput, emailPrincipal: string): Promise<boolean> {
+        const row = await prisma.usuari.findFirst({
+            where: { AND: [{ emailPrincipal }, where] },
+            select: { id: true },
+        });
+        return row !== null;
     }
 
     async findByFirebaseUid(firebaseUid: string): Promise<UsuariWithPayments | null> {
@@ -107,5 +161,24 @@ export class UsuariRepository {
             data,
             include: userInclude,
         });
+    }
+
+    async findUsersForCategoriaAssignment(): Promise<{ id: string; dataNaixement: Date }[]> {
+        return await prisma.usuari.findMany({
+            select: { id: true, dataNaixement: true },
+        });
+    }
+
+    async updateCategoriaIds(updates: { id: string; categoriaId: string | null }[]): Promise<void> {
+        if (updates.length === 0) return;
+
+        await prisma.$transaction(
+            updates.map((update) =>
+                prisma.usuari.update({
+                    where: { id: update.id },
+                    data: { categoriaId: update.categoriaId },
+                }),
+            ),
+        );
     }
 }

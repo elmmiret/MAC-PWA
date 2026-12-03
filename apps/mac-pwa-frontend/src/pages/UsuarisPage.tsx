@@ -1,0 +1,370 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InfiniteData } from '@tanstack/react-query';
+import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
+import { ApiError, apiGet } from '../lib/api';
+import { useAuth } from '../hooks/useAuth';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { getUsuariDisplayName } from '../lib/usuari';
+import {
+  EMPTY_USUARIS_FILTERS,
+  buildUsuarisApiQuery,
+  countActiveUsuarisFilters,
+  hasActiveUsuarisFilters,
+  mergeUsuarisFilters,
+  parseUsuarisFilters,
+  todayInAppTimeZone,
+  type UsuarisFiltersState,
+} from '../lib/usuaris-filters';
+import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
+import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
+import { UsuariDialog } from '../components/usuaris/UsuariDialog';
+import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
+
+// Nombre d'usuaris que es demanen per pàgina.
+const USUARIS_PAGE_SIZE = 10;
+
+// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
+// quan l'usuari torna a fer scroll cap amunt.
+const USUARIS_STALE_TIME_MS = 5 * 60 * 1000;
+const USUARIS_GC_TIME_MS = 30 * 60 * 1000;
+
+interface SelectedUsuari {
+  usuari: UsuariResponseDTO;
+  mode: 'view' | 'edit';
+}
+
+export function UsuarisPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<SelectedUsuari | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
+  const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
+  const activeFilterCount = countActiveUsuarisFilters(filters);
+  const hasFilters = hasActiveUsuarisFilters(filters);
+
+  // La cerca s'envia al backend amb retard per no fer una petició per cada tecla.
+  const cercaDebounced = useDebouncedValue(filters.cerca, 300);
+  const queryFilters = useMemo(
+    () => ({ ...filters, cerca: cercaDebounced }),
+    [filters, cercaDebounced],
+  );
+
+  const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
+
+  const usuarisQuery = useInfiniteQuery({
+    queryKey: usuarisQueryKey,
+    queryFn: ({ pageParam }) =>
+      apiGet<PaginatedUsuarisResponseDTO>(
+        `/usuaris/allUsuaris/paginated${buildUsuarisApiQuery(queryFilters, USUARIS_PAGE_SIZE)}` +
+          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: user?.admin === true,
+    staleTime: USUARIS_STALE_TIME_MS,
+    gcTime: USUARIS_GC_TIME_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['categories', user?.id],
+    queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
+    enabled: user?.admin === true,
+  });
+
+  const usuaris = useMemo(
+    () => usuarisQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [usuarisQuery.data],
+  );
+  const total = usuarisQuery.data?.pages[0]?.total ?? 0;
+
+  const categoriesById = useMemo(
+    () => new Map((categoriesQuery.data ?? []).map((categoria) => [categoria.id, categoria.tipus])),
+    [categoriesQuery.data],
+  );
+
+  function getCategoryName(usuari: UsuariResponseDTO): string {
+    if (!usuari.categoriaId) return 'Sense categoria';
+    return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
+  }
+
+  function handleFiltersChange(next: UsuarisFiltersState) {
+    setSearchParams(mergeUsuarisFilters(searchParams, next), { preventScrollReset: true });
+  }
+
+  // La cerca s'escriu a la URL amb "replace" per no omplir l'historial amb cada tecla.
+  function handleCercaChange(cerca: string) {
+    setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, cerca }), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
+  function handleClearFilters() {
+    setSearchParams(mergeUsuarisFilters(searchParams, EMPTY_USUARIS_FILTERS), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = usuarisQuery;
+
+  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: '300px 0px' },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  function handleUpdated(updatedUsuari: UsuariResponseDTO) {
+    // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
+    // (invalidar tornaria a demanar totes les pàgines ja carregades).
+    queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
+      { queryKey: ['usuaris'] },
+      (current) =>
+        current
+          ? {
+              ...current,
+              pages: current.pages.map((page) => ({
+                ...page,
+                data: page.data.map((usuari) =>
+                  usuari.id === updatedUsuari.id ? updatedUsuari : usuari,
+                ),
+              })),
+            }
+          : current,
+    );
+    setSelected((current) => current?.usuari.id === updatedUsuari.id
+      ? { ...current, usuari: updatedUsuari }
+      : current,
+    );
+  }
+
+  const isLoading = usuarisQuery.isLoading || categoriesQuery.isLoading;
+  const isEmpty = usuarisQuery.isSuccess && usuaris.length === 0;
+  const usuarisErrorMessage = usuarisQuery.error instanceof ApiError
+    ? usuarisQuery.error.message
+    : 'No s’han pogut carregar els usuaris. Comprova la connexió i torna-ho a provar.';
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link
+          to="/"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+        >
+          <span aria-hidden="true" className="text-xl">←</span>
+          Torna a l’inici
+        </Link>
+      </div>
+
+      <header>
+        <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
+        <p className="mt-1 text-sm text-text-secondary">
+          {usuarisQuery.isSuccess
+            ? hasFilters
+              ? `${total} usuaris coincideixen amb els filtres`
+              : `${total} usuaris no administradors`
+            : 'Gestiona les dades dels usuaris del club.'}
+        </p>
+      </header>
+
+      <UsuarisFilters
+        filters={filters}
+        cercaInput={filters.cerca}
+        categories={categoriesQuery.data ?? []}
+        today={todayInAppTimeZone()}
+        activeCount={activeFilterCount}
+        onCercaInputChange={handleCercaChange}
+        onFiltersChange={handleFiltersChange}
+        onClear={handleClearFilters}
+      />
+
+      {isLoading ? <LoadingSkeleton rows={5} label="Carregant els usuaris i les categories…" /> : null}
+
+      {usuarisQuery.isError ? (
+        <QueryError
+          message={usuarisErrorMessage}
+          onRetry={() => void usuarisQuery.refetch()}
+          isRetrying={usuarisQuery.isRefetching}
+        />
+      ) : null}
+
+      {categoriesQuery.isError ? (
+        <QueryError
+          message="No s’han pogut carregar les categories, així que no es podrà mostrar la categoria dels usuaris."
+          onRetry={() => void categoriesQuery.refetch()}
+          isRetrying={categoriesQuery.isRefetching}
+        />
+      ) : null}
+
+      {isEmpty ? (
+        hasFilters ? (
+          <div className="space-y-4">
+            <EmptyState
+              title="Cap usuari coincideix amb els filtres"
+              description="Prova a canviar o netejar els filtres per veure altres usuaris del club."
+            />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+              >
+                Neteja els filtres
+              </button>
+            </div>
+          </div>
+        ) : (
+          <EmptyState title="No hi ha usuaris per mostrar" description="Els usuaris no administradors apareixeran aquí quan estiguin registrats." />
+        )
+      ) : null}
+
+      {usuaris.length > 0 ? (
+        <>
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Usuaris no administradors del club</caption>
+              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+                <tr>
+                  <th scope="col" className="px-5 py-3">Usuari</th>
+                  <th scope="col" className="px-5 py-3 text-right">Accions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-muted">
+                {usuaris.map((usuari) => {
+                  const displayName = getUsuariDisplayName(usuari);
+                  return (
+                    <tr key={usuari.id} className="hover:bg-brand-50/60">
+                      <th scope="row" className="p-0 font-normal">
+                        <button
+                          type="button"
+                          onClick={() => setSelected({ usuari, mode: 'view' })}
+                          aria-label={`Mostra totes les dades de ${displayName}`}
+                          className="flex min-h-20 w-full items-center gap-4 px-5 py-3 text-left"
+                        >
+                          <UsuariAvatar usuari={usuari} />
+                          <span className="min-w-0">
+                            <span className="block break-words font-semibold text-text">{displayName}</span>
+                            <span className="mt-1 block break-words text-xs font-normal text-text-secondary">{getCategoryName(usuari)}</span>
+                          </span>
+                        </button>
+                      </th>
+                      <td className="w-32 px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setSelected({ usuari, mode: 'edit' })}
+                          aria-label={`Edita ${displayName}`}
+                          className="min-h-11 rounded-xl border border-brand-200 px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+                        >
+                          Edita
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="space-y-3 md:hidden">
+            {usuaris.map((usuari) => {
+              const displayName = getUsuariDisplayName(usuari);
+              return (
+                <li key={usuari.id} className="rounded-2xl border border-brand-100 bg-surface p-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelected({ usuari, mode: 'view' })}
+                      aria-label={`Mostra totes les dades de ${displayName}`}
+                      className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-2 text-left hover:bg-brand-50"
+                    >
+                      <UsuariAvatar usuari={usuari} />
+                      <span className="min-w-0">
+                        <span className="block break-words font-semibold text-text">{displayName}</span>
+                        <span className="block break-words text-xs text-text-secondary">{getCategoryName(usuari)}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelected({ usuari, mode: 'edit' })}
+                      aria-label={`Edita ${displayName}`}
+                      className="min-h-11 shrink-0 rounded-xl border border-brand-200 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+                    >
+                      Edita
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="space-y-3">
+            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
+            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+
+            <p role="status" aria-live="polite" className="sr-only">
+              {isFetchingNextPage ? 'S’estan carregant més usuaris…' : ''}
+            </p>
+
+            {isFetchingNextPage ? (
+              <LoadingSkeleton rows={2} label="Carregant més usuaris…" />
+            ) : null}
+
+            {usuarisQuery.isFetchNextPageError ? (
+              <QueryError
+                message="No s’han pogut carregar més usuaris. Torna-ho a provar per continuar la llista."
+                onRetry={() => void fetchNextPage()}
+                isRetrying={isFetchingNextPage}
+              />
+            ) : null}
+
+            {hasNextPage && !usuarisQuery.isFetchNextPageError ? (
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
+              >
+                {isFetchingNextPage ? 'Carregant…' : 'Carrega més usuaris'}
+              </button>
+            ) : null}
+
+            {!hasNextPage ? (
+              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {selected ? (
+        <UsuariDialog
+          key={`${selected.usuari.id}-${selected.mode}`}
+          usuari={selected.usuari}
+          categoryName={getCategoryName(selected.usuari)}
+          initialMode={selected.mode}
+          onClose={() => setSelected(null)}
+          onUpdated={handleUpdated}
+        />
+      ) : null}
+    </div>
+  );
+}

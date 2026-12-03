@@ -27,6 +27,24 @@ router.post('/create', ...adminOnly, (req, res) => controller.create(req, res));
 
 /**
  * @swagger
+ * /api/categories:
+ *   get:
+ *     summary: Obté totes les categories
+ *     tags: [Categories]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Llista de categories
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/CategoriaResponseDTO' }
+ */
+router.get('/', ...adminOnly, (req, res) => controller.getAll(req, res));
+
+/**
+ * @swagger
  * /api/categories/byId/{id}:
  *   get:
  *     summary: Obté una categoria pel seu id PostgreSQL
@@ -79,6 +97,34 @@ router.get('/byType/:type', ...adminOnly, (req, res) => controller.getByType(req
  *       404: { description: Categoria no trobada }
  */
 router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res));
+
+/**
+ * @swagger
+ * /api/categories/updateAnyNaixement:
+ *   post:
+ *     summary: Actualitza els anys de naixement de totes les categories oficials
+ *     tags: [Categories]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Categories oficials actualitzades
+ *       403: { description: Es requereixen permisos d'administrador }
+ */
+router.post('/updateAnyNaixement', ...adminOnly, (req, res) => controller.updateAnyNaixementOficials(req, res));
+
+/**
+ * @swagger
+ * /api/categories/assignCategoriesToUsers:
+ *   post:
+ *     summary: Assigna la categoria oficial a tots els usuaris segons la seva data de naixement
+ *     tags: [Categories]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Categories assignades correctament
+ *       403: { description: Es requereixen permisos d'administrador }
+ */
+router.post('/assignCategoriesToUsers', ...adminOnly, (req, res) => controller.assignCategoriesToUsers(req, res));
 
 /**
  * @swagger

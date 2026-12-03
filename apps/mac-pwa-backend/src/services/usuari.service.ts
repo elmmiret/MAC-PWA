@@ -1,20 +1,27 @@
 import { Prisma, TDocument, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
+import { AdminClaimsService } from './adminClaims.service.js';
+import { buildUsuariWhere } from './usuariFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 import { firebaseAdmin } from '../config/firebase.js';
 import type {
     MeUsuariResponseDTO,
     OperacioUsuariResponseDTO,
+    PaginatedUsuarisResponseDTO,
     SetFamiliarDTO,
-    UpdatePerfilDTO,
+    UpdateUsuariDTO,
+    UsuarisPaginatsFiltersDTO,
     UsuariResponseDTO,
 } from 'shared';
 import type { IUsuariService } from '../interfaces/usuari.interface.js';
 
 export class UsuariService implements IUsuariService {
     private repository: UsuariRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new UsuariRepository();
+        this.adminClaimsService = new AdminClaimsService();
     }
 
     // Exposa només els camps permesos per l'API i evita retornar directament
@@ -24,6 +31,7 @@ export class UsuariService implements IUsuariService {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
             entrenador: usuari.entrenador,
+            admin: false,
             usuariFamiliarId: usuari.usuariFamiliarId,
             emailPrincipal: usuari.emailPrincipal,
             imatgePerfil: usuari.imatgePerfil,
@@ -97,22 +105,91 @@ export class UsuariService implements IUsuariService {
         };
     }
 
-    // Converteix el DTO parcial d'actualització en l'input Prisma equivalent
-    // i adapta els enums compartits als enums generats per Prisma.
-    private mapUpdateDTOToPrisma(dto: UpdatePerfilDTO): Prisma.UsuariUpdateInput {
-        return {
-            ...dto,
-            ...(dto.sexe === undefined ? {} : { sexe: dto.sexe as TSexe | null }),
-            ...(dto.tipusDocument === undefined ? {} : { tipusDocument: dto.tipusDocument as TDocument | null }),
-            ...(dto.tipusDocumentTutor === undefined ? {} : { tipusDocumentTutor: dto.tipusDocumentTutor as TDocument | null }),
-        };
+    private parseDate(value: string | null | undefined): Date | null {
+        if (value === null || value === undefined) return null;
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            throw new Error('Format de data invàlid.');
+        }
+        return date;
     }
 
-    async actualitzarUsuari(id: string, dto: UpdatePerfilDTO): Promise<UsuariResponseDTO> {
+    // Converteix el DTO parcial d'actualització en l'input Prisma equivalent
+    // i adapta els enums compartits als enums generats per Prisma.
+    private mapUpdateDTOToPrisma(dto: UpdateUsuariDTO): Prisma.UsuariUpdateInput {
+        const {
+            dataNaixement,
+            dataInscripcio,
+            dataBaixa,
+            dataAltaProva,
+            sexe,
+            tipusDocument,
+            tipusDocumentTutor,
+            ...rest
+        } = dto;
+        const data: Prisma.UsuariUpdateInput = { ...rest };
+
+        if (sexe !== undefined) data.sexe = sexe as TSexe | null;
+        if (tipusDocument !== undefined) data.tipusDocument = tipusDocument as TDocument | null;
+        if (tipusDocumentTutor !== undefined) data.tipusDocumentTutor = tipusDocumentTutor as TDocument | null;
+        if (dataNaixement !== undefined) {
+            if (dataNaixement === null) {
+                throw new Error('La data de naixement no pot ser buida.');
+            }
+            data.dataNaixement = new Date(dataNaixement);
+        }
+        if (dataInscripcio !== undefined) data.dataInscripcio = { set: this.parseDate(dataInscripcio) };
+        if (dataBaixa !== undefined) data.dataBaixa = { set: this.parseDate(dataBaixa) };
+        if (dataAltaProva !== undefined) data.dataAltaProva = { set: this.parseDate(dataAltaProva) };
+
+        return data;
+    }
+
+    private validateUpdateUsuari(existing: UsuariWithPayments, dto: UpdateUsuariDTO): void {
+        const finalTipusDocument = dto.tipusDocument !== undefined ? dto.tipusDocument : existing.tipusDocument;
+        const finalNumeroDocument = dto.numeroDocument !== undefined ? dto.numeroDocument : existing.numeroDocument;
+        if ((finalTipusDocument !== null) !== (finalNumeroDocument !== null)) {
+            throw new Error('tipusDocument i numeroDocument han d\'anar junts.');
+        }
+
+        const finalNomTutor = dto.nomTutor !== undefined ? dto.nomTutor : existing.nomTutor;
+        const finalTipusDocumentTutor = dto.tipusDocumentTutor !== undefined
+            ? dto.tipusDocumentTutor
+            : existing.tipusDocumentTutor;
+        const finalNumeroDocumentTutor = dto.numeroDocumentTutor !== undefined
+            ? dto.numeroDocumentTutor
+            : existing.numeroDocumentTutor;
+        const tutorFields = [finalNomTutor, finalTipusDocumentTutor, finalNumeroDocumentTutor];
+        if (tutorFields.some((value) => value !== null) && !tutorFields.every((value) => value !== null)) {
+            throw new Error('nomTutor, tipusDocumentTutor i numeroDocumentTutor han d\'anar junts.');
+        }
+
+        const finalDataInscripcio = dto.dataInscripcio !== undefined
+            ? this.parseDate(dto.dataInscripcio)
+            : existing.dataInscripcio;
+        const finalDataBaixa = dto.dataBaixa !== undefined ? this.parseDate(dto.dataBaixa) : existing.dataBaixa;
+        const finalDataAltaProva = dto.dataAltaProva !== undefined
+            ? this.parseDate(dto.dataAltaProva)
+            : existing.dataAltaProva;
+
+        if (finalDataBaixa && finalDataInscripcio && finalDataBaixa <= finalDataInscripcio) {
+            throw new Error('dataBaixa ha de ser posterior a dataInscripcio.');
+        }
+        if (finalDataBaixa && finalDataAltaProva && finalDataBaixa <= finalDataAltaProva) {
+            throw new Error('dataBaixa ha de ser posterior a dataAltaProva.');
+        }
+        if (finalDataInscripcio && finalDataAltaProva && finalDataInscripcio < finalDataAltaProva) {
+            throw new Error('dataInscripcio ha de ser igual o posterior a dataAltaProva.');
+        }
+    }
+
+    async actualitzarUsuari(id: string, dto: UpdateUsuariDTO): Promise<UsuariResponseDTO> {
         const usuariExistent = await this.repository.findById(id);
         if (!usuariExistent) {
             throw new Error("L'usuari no existeix a la base de dades.");
         }
+
+        this.validateUpdateUsuari(usuariExistent, dto);
 
         const usuariActualitzat = await this.repository.updateById(
             id,
@@ -146,24 +223,66 @@ export class UsuariService implements IUsuariService {
         return this.mapToMeUsuariResponseDTO(usuariDB);
     }
 
-    async obtenirTotsElsUsuaris(): Promise<UsuariResponseDTO[]> {
-        const adminUids = new Set<string>();
-        let pageToken: string | undefined;
+    // Construeix el filtre que exclou els administradors.
+    // firebaseUid és nullable: en SQL, NULL NOT IN (...) és NULL, per això els usuaris
+    // que encara no han iniciat sessió amb Google s'inclouen explícitament.
+    private buildWhereExcludingAdmins(adminUids: Set<string>): Prisma.UsuariWhereInput {
+        if (adminUids.size === 0) {
+            return {};
+        }
 
-        do {
-            const page = await firebaseAdmin.auth().listUsers(1000, pageToken);
-            for (const firebaseUser of page.users) {
-                if (firebaseUser.customClaims?.admin === true) {
-                    adminUids.add(firebaseUser.uid);
-                }
-            }
-            pageToken = page.pageToken;
-        } while (pageToken);
+        return {
+            OR: [
+                { firebaseUid: null },
+                { firebaseUid: { notIn: [...adminUids] } },
+            ],
+        };
+    }
+
+    async obtenirTotsElsUsuaris(): Promise<UsuariResponseDTO[]> {
+        const adminUids = await this.adminClaimsService.getAdminUids();
 
         const usuaris = await this.repository.findAll();
         return usuaris
             .filter((usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid))
             .map((usuari) => this.mapToUsuariResponseDTO(usuari));
+    }
+
+    async obtenirUsuarisPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: UsuarisPaginatsFiltersDTO;
+    }): Promise<PaginatedUsuarisResponseDTO> {
+        const adminUids = await this.adminClaimsService.getAdminUids();
+
+        // El filtre d'administradors i els filtres de l'usuari s'han de combinar amb AND:
+        // no es poden fusionar amb un spread perquè el filtre d'administradors és un OR.
+        const where: Prisma.UsuariWhereInput = {
+            AND: [
+                this.buildWhereExcludingAdmins(adminUids),
+                buildUsuariWhere(params.filters),
+            ],
+        };
+
+        // Prisma devuelve una página vacía si el cursor no existe; se valida explícitamente
+        // para poder avisar al cliente y reiniciar la lista en lugar de truncarla en silencio.
+        if (params.cursor && !(await this.repository.cursorExists(where, params.cursor))) {
+            throw new InvalidCursorError();
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor: params.cursor,
+            where,
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((usuari) => this.mapToUsuariResponseDTO(usuari)),
+            nextCursor,
+            total,
+        };
     }
 
     async setEntrenador(id: string, entrenador: boolean): Promise<UsuariResponseDTO> {

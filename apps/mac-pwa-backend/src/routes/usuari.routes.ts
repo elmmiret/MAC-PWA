@@ -61,6 +61,115 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
 
 /**
  * @swagger
+ * /api/usuaris/allUsuaris/paginated:
+ *   get:
+ *     summary: Obté els usuaris no administradors de manera paginada
+ *     description: >
+ *       Retorna una pàgina d'usuaris no administradors per carregar-los progressivament
+ *       amb scroll. La resposta inclou el cursor de la pàgina següent per continuar la càrrega
+ *       sense tornar a demanar els usuaris ja carregats.
+ *     tags: [Usuaris]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre màxim d'usuaris per pàgina
+ *       - in: query
+ *         name: cursor
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+ *           Si s'omet, es retorna la primera pàgina.
+ *       - in: query
+ *         name: categoriaId
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Només usuaris de la categoria indicada
+ *       - in: query
+ *         name: cerca
+ *         required: false
+ *         schema:
+ *           type: string
+ *           maxLength: 100
+ *         description: >
+ *           Text lliure. Totes les paraules han d'aparèixer al nom, als cognoms
+ *           o al correu principal (cerca no sensible a majúscules i minúscules).
+ *       - in: query
+ *         name: entrenador
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *         description: >
+ *           true només retorna entrenadors. Si s'omet o és false no es filtra per aquest camp.
+ *       - in: query
+ *         name: dataInscripcioInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima d'inscripció (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataInscripcioFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima d'inscripció (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: dataBaixaInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima de baixa (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataBaixaFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima de baixa (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: dataAltaProvaInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima d'alta a la prova (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataAltaProvaFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima d'alta a la prova (AAAA-MM-DD, inclosa; no pot ser futura)
+ *     responses:
+ *       200:
+ *         description: Pàgina d'usuaris en format PaginatedUsuarisResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PaginatedUsuarisResponseDTO'
+ *       400:
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
+ *       403:
+ *         description: Es requereixen permisos d'administrador
+ */
+router.get('/allUsuaris/paginated', ...adminOnly, (req, res) => usuariController.getAllPaginated(req, res));
+
+/**
+ * @swagger
  * /api/usuaris/setEntrenador/{id}:
  *   patch:
  *     summary: Marca un usuari com a entrenador
