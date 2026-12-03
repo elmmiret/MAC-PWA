@@ -5,6 +5,8 @@ import type { CategoriaResponseDTO, PaginatedQuotaConfigsResponseDTO, QuotaConfi
 import { ApiError, apiGet, apiPatch } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
+import { QuotaStateIcon } from '../components/quotaConfigs/QuotaStateIcon';
 import { formatCurrency } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -124,7 +126,7 @@ export function QuotesConfigPage() {
     setSuccess({
       message: isHiddenByFilter
         ? `La quota «${quota.nom}» s’ha creat, però està desactivada i el filtre «Actives» no la mostra.`
-        : `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb el botó «Activa» de la llista.`,
+        : `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb l’interruptor de la columna «Activació».`,
       action: isHiddenByFilter ? 'show-inactives' : undefined,
     });
 
@@ -392,8 +394,8 @@ export function QuotesConfigPage() {
                   <th scope="col" className="px-5 py-3">Categoria</th>
                   <th scope="col" className="px-5 py-3">Import</th>
                   <th scope="col" className="px-5 py-3">Temporades</th>
-                  <th scope="col" className="px-5 py-3">Estat</th>
-                  <th scope="col" className="px-5 py-3 text-right">Accions</th>
+                  <th scope="col" className="px-5 py-3 text-center">Estat</th>
+                  <th scope="col" className="px-5 py-3 text-center">Activació</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted">
@@ -405,25 +407,22 @@ export function QuotesConfigPage() {
                     <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(quota.preuBase)}</td>
                     <td className="max-w-xs break-words px-5 py-4 text-text-secondary">{quota.temporadesAplicada.join(', ') || '—'}</td>
                     <td className="px-5 py-4">
-                      <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold ${quota.activa ? 'bg-green-100 text-green-800' : 'bg-muted text-text-secondary'}`}>
-                        {quota.activa ? 'Activa' : 'Inactiva'}
+                      <span className="flex justify-center">
+                        <QuotaStateIcon activa={quota.activa} />
+                        <span className="sr-only">{quota.activa ? 'Activa' : 'Inactiva'}</span>
                       </span>
                     </td>
-                    <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => requestToggle(quota)}
-                        aria-label={quota.activa
-                          ? `Desactiva la quota ${quota.nom}`
-                          : `Activa la quota ${quota.nom}`}
-                        className={`min-h-11 rounded-xl border px-4 text-sm font-semibold transition-colors ${
-                          quota.activa
-                            ? 'border-brand-200 text-brand-700 hover:bg-brand-50'
-                            : 'border-green-300 bg-green-100 text-green-900 hover:bg-green-200'
-                        }`}
-                      >
-                        {quota.activa ? 'Desactiva' : 'Activa'}
-                      </button>
+                    <td className="px-5 py-4">
+                      <span className="flex justify-center">
+                        <ToggleSwitch
+                          checked={quota.activa}
+                          onToggle={() => requestToggle(quota)}
+                          label={quota.activa
+                            ? `Desactiva la quota ${quota.nom}`
+                            : `Activa la quota ${quota.nom}`}
+                          isPending={isToggling && pendingToggle?.quota.id === quota.id}
+                        />
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -441,9 +440,7 @@ export function QuotesConfigPage() {
                       {getTipusLabel(quota.tipus)} · {quota.categoriaTipus ?? 'Sense categoria'}
                     </p>
                   </div>
-                  <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${quota.activa ? 'bg-green-100 text-green-800' : 'bg-muted text-text-secondary'}`}>
-                    {quota.activa ? 'Activa' : 'Inactiva'}
-                  </span>
+                  <QuotaStateIcon activa={quota.activa} />
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
@@ -455,20 +452,19 @@ export function QuotesConfigPage() {
                     <dd className="mt-1 break-words text-text">{quota.temporadesAplicada.join(', ') || '—'}</dd>
                   </div>
                 </dl>
-                <button
-                  type="button"
-                  onClick={() => requestToggle(quota)}
-                  aria-label={quota.activa
-                    ? `Desactiva la quota ${quota.nom}`
-                    : `Activa la quota ${quota.nom}`}
-                  className={`mt-4 min-h-11 w-full rounded-xl border px-4 text-sm font-semibold transition-colors ${
-                    quota.activa
-                      ? 'border-brand-200 text-brand-700 hover:bg-brand-50'
-                      : 'border-green-300 bg-green-100 text-green-900 hover:bg-green-200'
-                  }`}
-                >
-                  {quota.activa ? 'Desactiva' : 'Activa'}
-                </button>
+                <div className="mt-4 flex items-center justify-center gap-3 pt-4">
+                  <ToggleSwitch
+                    checked={quota.activa}
+                    onToggle={() => requestToggle(quota)}
+                    label={quota.activa
+                      ? `Desactiva la quota ${quota.nom}`
+                      : `Activa la quota ${quota.nom}`}
+                    isPending={isToggling && pendingToggle?.quota.id === quota.id}
+                  />
+                  <span className="text-sm font-medium text-text-secondary">
+                    {quota.activa ? 'Activa' : 'Desactivada'}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
