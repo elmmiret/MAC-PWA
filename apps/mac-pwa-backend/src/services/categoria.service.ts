@@ -42,6 +42,14 @@ export class CategoriaService implements ICategoriaService {
         return new Date(Date.UTC(1970, 0, 1, Number(hours), Number(minutes), seconds));
     }
 
+    // L'hora d'entrada ha de ser anterior o igual a la de sortida, sempre que hi siguin
+    // totes dues. S'aplica tant en crear com en editar.
+    private assertHoresValides(entrada: Date | null, sortida: Date | null): void {
+        if (entrada !== null && sortida !== null && entrada > sortida) {
+            throw new Error('L\'hora d\'entrada ha de ser anterior o igual a l\'hora de sortida.');
+        }
+    }
+
     // Converteix el model Prisma amb relacions en un DTO HTTP, serialitzant dates i
     // adaptant enums i relacions a identificadors.
     private mapToDTO(category: CategoriaWithRelations): CategoriaResponseDTO {
@@ -133,11 +141,33 @@ export class CategoriaService implements ICategoriaService {
         return [...new Set(normalitzats)].sort((a, b) => valors.indexOf(a) - valors.indexOf(b));
     }
 
+    // Comprova si l'error és un error de Prisma amb el codi indicat
+    // (P2002: unicitat, P2025: registre inexistent).
+    private isPrismaError(error: unknown, code: string): boolean {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
+    }
+
+    // Valida que el tipus rebut sigui una categoria de l'enum TCategoria.
+    // Accepta espais i qualsevol capitalització, i rebutja amb un missatge clar
+    // els valors que no existeixen (fins ara arribaven a Prisma i donaven un error tècnic).
+    private validateTipus(tipus: string): TCategoria {
+        const valors = Object.values(TCategoria) as string[];
+        const valor = typeof tipus === 'string' ? tipus.trim().toUpperCase() : '';
+
+        if (!valors.includes(valor)) {
+            throw new Error(
+                `El tipus «${tipus}» no és una categoria vàlida. Els tipus vàlids són: ${valors.join(', ')}.`,
+            );
+        }
+
+        return valor as TCategoria;
+    }
+
     // Converteix el DTO rebut per HTTP en l'input Prisma de creació. 
     // Aquí s'adapten especialment enums, dates i valors nuls.
-    private mapCreateDTOToPrisma(dto: CreateCategoriaDTO): Prisma.CategoriaCreateInput {
+    private mapCreateDTOToPrisma(dto: CreateCategoriaDTO, tipus: TCategoria): Prisma.CategoriaCreateInput {
         return {
-            tipus: dto.tipus as TCategoria,
+            tipus,
             anyNaixement: [],
             diesActivitat: this.normalizeDiesActivitat(dto.diesActivitat),
             horaEntrada: this.parseTime(dto.horaEntrada),
@@ -162,14 +192,24 @@ export class CategoriaService implements ICategoriaService {
     }
 
     async create(dto: CreateCategoriaDTO): Promise<CategoriaResponseDTO> {
-        const input = this.mapCreateDTOToPrisma(dto);
-        const tipus = dto.tipus as TCategoria;
+        const tipus = this.validateTipus(dto.tipus);
+        const input = this.mapCreateDTOToPrisma(dto, tipus);
+
+        this.assertHoresValides(this.parseTime(dto.horaEntrada), this.parseTime(dto.horaSortida));
 
         if (CATEGORIES_OFICIALS.includes(tipus)) {
             input.anyNaixement = this.computeAnyNaixement(tipus);
         }
 
-        return this.mapToDTO(await this.repository.create(input));
+        try {
+            return this.mapToDTO(await this.repository.create(input));
+        } catch (error: unknown) {
+            // P2002: el tipus de la categoria ja existeix (és únic a la base de dades).
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix una categoria amb el tipus «${tipus}».`);
+            }
+            throw error;
+        }
     }
 
     async getById(id: string): Promise<CategoriaResponseDTO> {
@@ -178,9 +218,18 @@ export class CategoriaService implements ICategoriaService {
         return this.mapToDTO(category);
     }
 
+    // Ordena les categories segons l'ordre lògic de l'enum TCategoria
+    // (SUB_8, SUB_10, SUB_12, …). No es pot delegar a l'ORDER BY de PostgreSQL perquè
+    // l'ordre intern de l'enum a la base de dades no coincideix amb l'ordre lògic:
+    // SUB_18 s'hi va afegir al final i la base de dades la retorna la darrera.
+    private sortByTipus<T extends { tipus: TCategoria }>(categories: T[]): T[] {
+        const ordre = Object.values(TCategoria) as string[];
+        return [...categories].sort((a, b) => ordre.indexOf(a.tipus) - ordre.indexOf(b.tipus));
+    }
+
     async getAll(): Promise<CategoriaResponseDTO[]> {
         const categories = await this.repository.findAll();
-        return categories.map((c) => this.mapToDTO(c));
+        return this.sortByTipus(categories).map((c) => this.mapToDTO(c));
     }
 
     async getByType(type: string): Promise<CategoriaResponseDTO> {
@@ -200,9 +249,8 @@ export class CategoriaService implements ICategoriaService {
         const finalEntrada = dto.horaEntrada !== undefined ? dto.horaEntrada : current.horaEntrada;
         const finalSortida = dto.horaSortida !== undefined ? dto.horaSortida : current.horaSortida;
 
-        if (finalEntrada !== null && finalSortida !== null && finalEntrada > finalSortida) {
-            throw new Error('L\'hora d\'entrada ha de ser anterior o igual a l\'hora de sortida.');
-        }
+        // Es comparen les hores ja parsejades: així el format (HH:mm o HH:mm:ss) no influeix.
+        this.assertHoresValides(this.parseTime(finalEntrada), this.parseTime(finalSortida));
 
         return this.mapToDTO(await this.repository.update(id, this.mapUpdateDTOToPrisma(dto)));
     }
@@ -248,9 +296,14 @@ export class CategoriaService implements ICategoriaService {
             return { updated: false, message: 'No hi ha categories oficials.', categories: [] };
         }
 
-        const firstCategory = categories[0]!;
-        const firstComputed = this.computeAnyNaixement(firstCategory.tipus);
-        if (this.arraysEqual(firstCategory.anyNaixement, firstComputed)) {
+        // Només s'actualitzen les categories que realment tenen els anys desfasats.
+        // Abans es comprovava només la primera categoria de la llista: si aquella ja era
+        // correcta, l'endpoint responia que ho eren totes i no arreglava les altres.
+        const pendents = categories.filter(
+            (category) => !this.arraysEqual(category.anyNaixement, this.computeAnyNaixement(category.tipus)),
+        );
+
+        if (pendents.length === 0) {
             return {
                 updated: false,
                 message: 'Les categories ja tenen els anys de naixement correctes.',
@@ -258,7 +311,7 @@ export class CategoriaService implements ICategoriaService {
             };
         }
 
-        const updates = categories.map((category) => ({
+        const updates = pendents.map((category) => ({
             id: category.id,
             anyNaixement: this.computeAnyNaixement(category.tipus),
         }));
@@ -271,6 +324,12 @@ export class CategoriaService implements ICategoriaService {
         };
     }
 
+    // Assigna a cada usuari la categoria oficial que li correspon per edat.
+    // Els usuaris d'una categoria no oficial (G_A_S, INDIVIDUAL, NO_ATLETA) s'assignen
+    // a mà i no es toquen: ho filtra el repositori.
+    // Si cap categoria oficial coincideix amb l'any de naixement, l'usuari es queda sense
+    // categoria (categoriaId = null) perquè l'administrador el vegi i l'assigni a mà.
+    // Només s'escriuen els usuaris que realment canvien de categoria.
     async assignCategoriesToUsers(): Promise<{ updated: number }> {
         const categories = await this.repository.findOficials();
         const users = await this.usuariRepository.findUsersForCategoriaAssignment();
@@ -279,7 +338,10 @@ export class CategoriaService implements ICategoriaService {
         for (const user of users) {
             const birthYear = user.dataNaixement.getFullYear();
             const category = categories.find((c) => c.anyNaixement.includes(birthYear));
-            updates.push({ id: user.id, categoriaId: category?.id ?? null });
+            const categoriaId = category?.id ?? null;
+
+            if (categoriaId === user.categoriaId) continue;
+            updates.push({ id: user.id, categoriaId });
         }
 
         await this.usuariRepository.updateCategoriaIds(updates);

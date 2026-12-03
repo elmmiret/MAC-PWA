@@ -1,3 +1,22 @@
+// Tipus de categoria disponibles. Han de coincidir amb l'enum TCategoria de Prisma.
+export type CategoriaTipus =
+    | 'SUB_8'
+    | 'SUB_10'
+    | 'SUB_12'
+    | 'SUB_14'
+    | 'SUB_16'
+    | 'SUB_18'
+    | 'SUB_20'
+    | 'SUB_23'
+    | 'SENIOR'
+    | 'MASTER'
+    | 'G_A_S'
+    | 'INDIVIDUAL'
+    | 'NO_ATLETA';
+
+// Dies d'activitat. Han de coincidir amb l'enum DiesSetmana de Prisma.
+export type DiesSetmana = 'DILLUNS' | 'DIMARTS' | 'DIMECRES' | 'DIJOUS' | 'DIVENDRES';
+
 export interface CreateCategoriaDTO {
     tipus: string;
     diesActivitat: string[];

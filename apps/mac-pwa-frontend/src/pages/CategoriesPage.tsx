@@ -1,24 +1,66 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CategoriaResponseDTO } from 'shared';
 import { apiGet } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
+import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 
 export function CategoriesPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
   const { data, isLoading, isError, isRefetching, refetch } = useQuery({
     queryKey: ['categories', user?.id],
     queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
     enabled: Boolean(user),
   });
 
+  function handleCreated(categoria: CategoriaResponseDTO) {
+    setIsCreateOpen(false);
+    setSuccess(`La categoria «${categoria.tipus}» s’ha creat.`);
+
+    // La misma clave usa la página de quotes para su desplegable de categorías,
+    // así que invalidarla también lo refresca allí.
+    void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+  }
+
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Categories</h1>
-        <p className="mt-1 text-sm text-text-secondary">Consulta les categories i els seus horaris d’activitat.</p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Categories</h1>
+          <p className="mt-1 text-sm text-text-secondary">Consulta les categories i els seus horaris d’activitat.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsCreateOpen(true)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">+</span>
+          Nova Categoria
+        </button>
       </header>
+
+      {success ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900"
+        >
+          <span className="min-w-0 flex-1">{success}</span>
+          <button
+            type="button"
+            onClick={() => setSuccess(null)}
+            aria-label="Tanca el missatge"
+            className="min-h-11 min-w-11 rounded-lg text-xl leading-none text-green-800 transition-colors hover:bg-green-100"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
 
       {isLoading && <LoadingSkeleton label="Carregant les categories…" />}
       {isError && (
@@ -89,6 +131,14 @@ export function CategoriesPage() {
           </ul>
         </>
       )}
+
+      {isCreateOpen ? (
+        <CategoriaDialog
+          existingTipus={data?.map((categoria) => categoria.tipus) ?? []}
+          onClose={() => setIsCreateOpen(false)}
+          onCreated={handleCreated}
+        />
+      ) : null}
     </div>
   );
 }

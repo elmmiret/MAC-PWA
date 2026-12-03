@@ -123,6 +123,28 @@ From `mac-pwa-backend/`:
 - `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
 - After any change the frontend invalidates the base query key, so the list is refetched.
 
+## Creating and editing categories
+
+- `POST /api/categories/create` validates `tipus` against the `TCategoria` enum (case-insensitive, trimmed): an unknown value returns HTTP 400 with `El tipus «X» no és una categoria vàlida. Els tipus vàlids són: …`. A duplicated `tipus` returns 400 with `Ja existeix una categoria amb el tipus «X».` (the service translates the Prisma `P2002` error).
+- `anyNaixement` is **never sent by the client**: `CategoriaService.computeAnyNaixement()` fills it for the 10 official categories (`CATEGORIES_OFICIALS`: `SUB_8` … `MASTER`) and leaves it empty for `G_A_S`, `INDIVIDUAL` and `NO_ATLETA`.
+- `PATCH /api/categories/edit/{id}` only accepts `diesActivitat`, `horaEntrada`, `horaSortida` and `detalls`. **`tipus` is not editable** (it is unique and part of the identity of the category), so a mistake when creating means deleting and recreating the category.
+- Runtime constants for the frontend live in `src/lib/categorias.ts` (`CATEGORIA_TIPUS`, `CATEGORIA_TIPUS_LABELS`, `CATEGORIES_OFICIALS`, `DIES_SETMANA` with the `Dl`/`Dt`/`Dc`/`Dj`/`Dv` abbreviations). The `shared` package only exports the `CategoriaTipus` and `DiesSetmana` **types**; the backend validates against the Prisma enums.
+
+## Assigning categories to users
+
+- `POST /api/categories/assignCategoriesToUsers` **only touches users that can be assigned by age**:
+  - `UsuariRepository.findUsersForCategoriaAssignment()` only returns users whose `categoriaId` is `null` **or** belongs to an official category. Users in a non-official category (`G_A_S`, `INDIVIDUAL`, `NO_ATLETA`) are assigned by hand and are **never touched**.
+  - The category is recomputed from the birth year: if no official category matches, the user is left with `categoriaId = null` so the admin can see them and assign a category by hand.
+  - Only the users whose category actually changes are written, and `updated` counts those users.
+- `POST /api/categories/updateAnyNaixement` recomputes `anyNaixement` for the 10 **official** categories only (`SUB_8` → `MASTER`); the three non-official ones are not touched.
+  - It compares **every** official category against `computeAnyNaixement()` and only writes the ones that differ, so it is idempotent (a second call returns `updated: false`). It used to check only the first category of the list, which made it answer "ja tenen els anys correctes" even when another category was wrong.
+
+## Ordering the categories
+
+- `GET /api/categories` returns the categories in the **logical order of the `TCategoria` enum** (`SUB_8`, `SUB_10`, `SUB_12`, `SUB_14`, `SUB_16`, `SUB_18`, `SUB_20`, `SUB_23`, `SENIOR`, `MASTER`, `G_A_S`, `INDIVIDUAL`, `NO_ATLETA`).
+- The order is applied in `CategoriaService.sortByTipus()` (in memory, with `Object.values(TCategoria)`), **not** with `ORDER BY tipus`: the internal order of the PostgreSQL enum is not the logical one, because `SUB_18` was appended at the end with `ALTER TYPE` and comes back last.
+
+
 ## Activity days in categories
 
 - `Categoria.diesActivitat` is a `DiesSetmana[]` (PostgreSQL array of enums) and is **always stored in the canonical order**: `DILLUNS, DIMARTS, DIMECRES, DIJOUS, DIVENDRES`.
