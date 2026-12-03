@@ -107,13 +107,39 @@ export class CategoriaService implements ICategoriaService {
         return a.length === b.length && a.every((value, index) => value === b[index]);
     }
 
+    // Normalitza els dies d'activitat rebuts per HTTP:
+    //  - accepta qualsevol capitalització (p. ex. «DimeCres» o «dilluns»),
+    //  - rebutja amb un missatge clar els valors que no són dies de la setmana,
+    //  - elimina duplicats i deixa sempre l'ordre canònic de la setmana
+    //    (dilluns, dimarts, dimecres, dijous, divendres).
+    private normalizeDiesActivitat(dies: string[]): DiesSetmana[] {
+        if (!Array.isArray(dies)) {
+            throw new Error('Cal indicar els dies d\'activitat.');
+        }
+
+        // L'ordre de l'enum de Prisma ja és l'ordre canònic de la setmana.
+        const valors = Object.values(DiesSetmana) as string[];
+
+        const normalitzats = dies.map((dia) => {
+            const valor = String(dia).trim().toUpperCase();
+            if (!valors.includes(valor)) {
+                throw new Error(
+                    `El valor «${dia}» no és un dia entre setmana. Els dies d'activitat han de ser: ${valors.join(', ')}.`,
+                );
+            }
+            return valor as DiesSetmana;
+        });
+
+        return [...new Set(normalitzats)].sort((a, b) => valors.indexOf(a) - valors.indexOf(b));
+    }
+
     // Converteix el DTO rebut per HTTP en l'input Prisma de creació. 
     // Aquí s'adapten especialment enums, dates i valors nuls.
     private mapCreateDTOToPrisma(dto: CreateCategoriaDTO): Prisma.CategoriaCreateInput {
         return {
             tipus: dto.tipus as TCategoria,
             anyNaixement: [],
-            diesActivitat: dto.diesActivitat as DiesSetmana[],
+            diesActivitat: this.normalizeDiesActivitat(dto.diesActivitat),
             horaEntrada: this.parseTime(dto.horaEntrada),
             horaSortida: this.parseTime(dto.horaSortida),
             detalls: dto.detalls ?? null,
@@ -125,7 +151,9 @@ export class CategoriaService implements ICategoriaService {
     private mapUpdateDTOToPrisma(dto: UpdateCategoriaDTO): Prisma.CategoriaUpdateInput {
         const data: Prisma.CategoriaUpdateInput = {};
 
-        if (dto.diesActivitat !== undefined) data.diesActivitat = dto.diesActivitat as DiesSetmana[];
+        if (dto.diesActivitat !== undefined) {
+            data.diesActivitat = this.normalizeDiesActivitat(dto.diesActivitat);
+        }
         if (dto.horaEntrada !== undefined) data.horaEntrada = this.parseTime(dto.horaEntrada);
         if (dto.horaSortida !== undefined) data.horaSortida = this.parseTime(dto.horaSortida);
         if (dto.detalls !== undefined) data.detalls = dto.detalls;

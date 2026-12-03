@@ -123,6 +123,15 @@ From `mac-pwa-backend/`:
 - `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
 - After any change the frontend invalidates the base query key, so the list is refetched.
 
+## Activity days in categories
+
+- `Categoria.diesActivitat` is a `DiesSetmana[]` (PostgreSQL array of enums) and is **always stored in the canonical order**: `DILLUNS, DIMARTS, DIMECRES, DIJOUS, DIVENDRES`.
+- `CategoriaService.normalizeDiesActivitat()` (used by `POST /api/categories/create` and by `PATCH /api/categories/edit/{id}`) does three things:
+  - **Case-insensitive**: `DimeCres`, `dimecres` and `DIMECRES` are all accepted and stored as `DIMECRES`.
+  - **Validation**: a value that is not a weekday (`SABAT`, `DILLUN`, …) returns HTTP 400 with `El valor «X» no és un dia entre setmana. Els dies d'activitat han de ser: …`. A `diesActivitat` that is not an array returns 400 with `Cal indicar els dies d'activitat.`
+  - **Canonical order**: the received days are deduplicated and sorted by the order of the `DiesSetmana` enum, so the client does not have to send them sorted.
+- The canonical order comes from `Object.values(DiesSetmana)`, which follows the declaration order in `prisma/schema.prisma`; changing that order in the schema changes the stored order.
+
 ## Creating quota configs
 
 - `POST /api/quotaConfigs/create` takes `CreateQuotaConfigDTO` (`nom`, `tipus`, `preuBase`, `categoriaId`). The service always creates the quota **inactive** and with an empty `temporadesAplicada` list; seasons are added later with `PATCH /api/quotaConfigs/addTemporades/{id}`.
