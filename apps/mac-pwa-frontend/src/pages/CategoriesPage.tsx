@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CategoriaResponseDTO } from 'shared';
 import { apiGet } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
+import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
+import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialog';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 
@@ -11,6 +13,7 @@ export function CategoriesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingCategoria, setEditingCategoria] = useState<CategoriaResponseDTO | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const { data, isLoading, isError, isRefetching, refetch } = useQuery({
     queryKey: ['categories', user?.id],
@@ -24,6 +27,12 @@ export function CategoriesPage() {
 
     // La misma clave usa la página de quotes para su desplegable de categorías,
     // así que invalidarla también lo refresca allí.
+    void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+  }
+
+  function handleUpdated(categoria: CategoriaResponseDTO) {
+    setEditingCategoria(null);
+    setSuccess(`La categoria «${categoria.tipus}» s’ha actualitzat.`);
     void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
   }
 
@@ -78,10 +87,13 @@ export function CategoriesPage() {
       {data && data.length > 0 && (
         <>
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
-            <table className="w-full min-w-[44rem] text-left text-sm">
+            <table className="w-full min-w-[48rem] text-left text-sm">
               <caption className="sr-only">Categories del club</caption>
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Edita</span>
+                  </th>
                   <th scope="col" className="px-5 py-3">Categoria</th>
                   <th scope="col" className="px-5 py-3">Anys de naixement</th>
                   <th scope="col" className="px-5 py-3">Dies</th>
@@ -92,6 +104,12 @@ export function CategoriesPage() {
               <tbody className="divide-y divide-muted">
                 {data.map((categoria) => (
                   <tr key={categoria.id} className="hover:bg-brand-50/60">
+                    <td className="px-2 py-4">
+                      <EditIconButton
+                        label={`Edita la categoria ${categoria.tipus}`}
+                        onClick={() => setEditingCategoria(categoria)}
+                      />
+                    </td>
                     <th scope="row" className="px-5 py-4 font-semibold text-text">{categoria.tipus}</th>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.anyNaixement.join(', ') || '—'}</td>
                     <td className="px-5 py-4 text-text-secondary">{categoria.diesActivitat.join(', ') || '—'}</td>
@@ -108,7 +126,13 @@ export function CategoriesPage() {
           <ul className="space-y-3 md:hidden">
             {data.map((categoria) => (
               <li key={categoria.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
-                <h2 className="break-words font-semibold text-text">{categoria.tipus}</h2>
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 break-words font-semibold text-text">{categoria.tipus}</h2>
+                  <EditIconButton
+                    label={`Edita la categoria ${categoria.tipus}`}
+                    onClick={() => setEditingCategoria(categoria)}
+                  />
+                </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Anys de naixement</dt>
@@ -137,6 +161,14 @@ export function CategoriesPage() {
           existingTipus={data?.map((categoria) => categoria.tipus) ?? []}
           onClose={() => setIsCreateOpen(false)}
           onCreated={handleCreated}
+        />
+      ) : null}
+
+      {editingCategoria ? (
+        <CategoriaEditDialog
+          categoria={editingCategoria}
+          onClose={() => setEditingCategoria(null)}
+          onUpdated={handleUpdated}
         />
       ) : null}
     </div>

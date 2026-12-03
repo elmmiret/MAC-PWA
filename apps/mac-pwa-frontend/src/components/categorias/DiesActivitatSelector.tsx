@@ -17,7 +17,7 @@ export function DiesActivitatSelector({ value, onChange, labelId }: DiesActivita
   }
 
   return (
-    <div role="group" aria-labelledby={labelId} className="mt-1.5 flex flex-wrap gap-2">
+    <div role="group" aria-labelledby={labelId} className="mt-1.5 flex flex-wrap justify-center gap-2">
       {DIES_SETMANA.map((dia) => {
         const isSelected = value.includes(dia.value);
         return (
