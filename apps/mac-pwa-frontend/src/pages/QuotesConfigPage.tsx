@@ -22,6 +22,7 @@ import {
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { QuotaConfigsFilters } from '../components/quotaConfigs/QuotaConfigsFilters';
 import { QuotaConfigDialog } from '../components/quotaConfigs/QuotaConfigDialog';
+import { QuotaConfigEditDialog } from '../components/quotaConfigs/QuotaConfigEditDialog';
 
 // Nombre de quotes que es demanen per pàgina.
 const QUOTA_CONFIGS_PAGE_SIZE = 10;
@@ -49,6 +50,33 @@ function getTipusLabel(tipus: string): string {
   return QUOTA_TIPUS_LABELS[tipus as keyof typeof QUOTA_TIPUS_LABELS] ?? tipus;
 }
 
+// Botón de icono para editar una quota (lápiz). El icono va en SVG inline para
+// no añadir dependencias al proyecto.
+function EditIconButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+      >
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    </button>
+  );
+}
+
 export function QuotesConfigPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -58,6 +86,7 @@ export function QuotesConfigPage() {
   const [success, setSuccess] = useState<SuccessNotice | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingQuota, setEditingQuota] = useState<QuotaConfigResponseDTO | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseQuotaConfigFilters(searchParams), [searchParams]);
@@ -132,6 +161,13 @@ export function QuotesConfigPage() {
     // Se invalidan todas las combinaciones de filtros: la quota nueva no tiene por qué
     // coincidir con el filtro abierto, y las combinaciones ya visitadas guardan datos
     // viejos en caché (staleTime) que si no, no se volverían a pedir.
+    void queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
+  }
+
+  function handleQuotaUpdated(quota: QuotaConfigResponseDTO) {
+    setSuccess({ message: `La quota «${quota.nom}» s’ha actualitzat.` });
+
+    // La llista es torna a demanar perquè el nom i les temporades canvien el contingut.
     void queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
   }
 
@@ -388,6 +424,9 @@ export function QuotesConfigPage() {
               <caption className="sr-only">Configuració de quotes</caption>
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Edita</span>
+                  </th>
                   <th scope="col" className="px-5 py-3">Quota</th>
                   <th scope="col" className="px-5 py-3">Tipus</th>
                   <th scope="col" className="px-5 py-3">Categoria</th>
@@ -399,6 +438,12 @@ export function QuotesConfigPage() {
               <tbody className="divide-y divide-muted">
                 {quotaConfigs.map((quota) => (
                   <tr key={quota.id} className="hover:bg-brand-50/60">
+                    <td className="px-2 py-4">
+                      <EditIconButton
+                        label={`Edita la quota ${quota.nom}`}
+                        onClick={() => setEditingQuota(quota)}
+                      />
+                    </td>
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">{quota.nom}</th>
                     <td className="px-5 py-4 text-text-secondary">{getTipusLabel(quota.tipus)}</td>
                     <td className="px-5 py-4 text-text-secondary">{quota.categoriaTipus ?? '—'}</td>
@@ -432,6 +477,10 @@ export function QuotesConfigPage() {
                       {getTipusLabel(quota.tipus)} · {quota.categoriaTipus ?? 'Sense categoria'}
                     </p>
                   </div>
+                  <EditIconButton
+                    label={`Edita la quota ${quota.nom}`}
+                    onClick={() => setEditingQuota(quota)}
+                  />
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
@@ -503,6 +552,14 @@ export function QuotesConfigPage() {
           categories={categoriesQuery.data ?? []}
           onClose={() => setIsCreateOpen(false)}
           onCreated={handleCreated}
+        />
+      ) : null}
+
+      {editingQuota ? (
+        <QuotaConfigEditDialog
+          quota={editingQuota}
+          onClose={() => setEditingQuota(null)}
+          onUpdated={handleQuotaUpdated}
         />
       ) : null}
 

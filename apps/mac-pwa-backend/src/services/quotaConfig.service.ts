@@ -21,6 +21,12 @@ export class QuotaConfigService implements IQuotaConfigService {
         this.repository = new QuotaConfigRepository();
     }
 
+    // Comprova si l'error és un error de Prisma amb el codi indicat
+    // (P2002: unicitat, P2025: registre inexistent).
+    private isPrismaError(error: unknown, code: string): boolean {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
+    }
+
     // Converteix el model Prisma en un DTO HTTP i serialitza les dates com ISO.
     // El DTO evita exposar directament l'estructura interna de Prisma.
     private mapToDTO(config: QuotaConfigWithCategory): QuotaConfigResponseDTO {
@@ -116,7 +122,7 @@ export class QuotaConfigService implements IQuotaConfigService {
             return this.mapToDTO(config);
         } catch (error: unknown) {
             // P2002: el nom de la QuotaConfig ja existeix (és únic a la base de dades).
-            if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+            if (this.isPrismaError(error, 'P2002')) {
                 throw new Error(`Ja existeix una quota amb el nom «${dto.nom}».`);
             }
             throw error;
@@ -136,8 +142,21 @@ export class QuotaConfigService implements IQuotaConfigService {
         if (dto.nom !== undefined && !dto.nom.trim()) {
             throw new Error('El nom no pot estar buit.');
         }
-        const config = await this.repository.update(id, this.mapUpdateDTOToPrisma(dto));
-        return this.mapToDTO(config);
+
+        try {
+            const config = await this.repository.update(id, this.mapUpdateDTOToPrisma(dto));
+            return this.mapToDTO(config);
+        } catch (error: unknown) {
+            // P2002: el nom de la QuotaConfig ja existeix (és únic a la base de dades).
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix una quota amb el nom «${dto.nom}».`);
+            }
+            // P2025: no hi ha cap QuotaConfig amb aquest id.
+            if (this.isPrismaError(error, 'P2025')) {
+                throw new Error('QuotaConfig no trobada.');
+            }
+            throw error;
+        }
     }
 
     async addTemporades(id: string, dto: AddTemporadesQuotaConfigDTO): Promise<QuotaConfigResponseDTO> {
