@@ -61,9 +61,10 @@ From `mac-pwa-backend/`:
 
 - `packages/shared/src/dtos/pagination.dto.ts` defines `PaginatedResponseDTO<T>` (`{ data, nextCursor, total }`); every paginated endpoint reuses it (`PaginatedUsuarisResponseDTO`, `PaginatedQuotaConfigsResponseDTO`).
 - `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
-- `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference).
+- `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference). It also holds `MAX_SEARCH_LENGTH` (100) and `escapeLike()`, shared by the text searches of users and quota configs.
 - `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
 - Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`) and `src/components/filters/CollapsibleFiltersPanel.tsx` (collapsible panel shell) are shared by every entity with filters.
+- Frontend: `src/lib/quota-config-filters.ts` also holds the season helpers `sanitizeYear()` (digits only, max 4) and `isValidTemporada()` (complete season, end year = start year + 1). The year inputs are `type="text"` with `inputMode="numeric"`, not `type="number"`, so the browser does not impose its own numeric constraints while the user types.
 - The `shared` package compiles as CommonJS, so it may only export **types**; runtime constants (e.g. the quota types) live in the frontend and the backend validates against the Prisma enums.
 
 ## Filters for the paginated users endpoint
@@ -88,29 +89,55 @@ From `mac-pwa-backend/`:
 - Optional query params (combined with `AND`):
   - `activa` — `actives` | `inactives` | `all` (`all`/omitted = no filter). The frontend defaults to `actives`.
   - `categoriaId` — UUID of the category.
+  - `nom` — free text, max 100 chars. It is a **partial, case-insensitive** match on the quota name (`contains`), so `SUB_2` finds every quota whose name contains `SUB_20`. The SQL wildcards `%` and `_` are escaped (`escapeLike`), so they are matched literally.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
-  - `dataCreacioInici` — inclusive `YYYY-MM-DD`; it is a **lower bound** (`createdAt >=`).
   - `temporada` — `AAAA-AAAA`; the quota must contain that season in `temporadesAplicada`.
+    The frontend **only sends it when the season is complete and valid** (both years and the end year = start year + 1, see `isValidTemporada()`). While the user is typing, the filter is omitted instead of sending a half-typed season, which the backend rejects with HTTP 400. The backend stays strict on purpose (defence in depth).
   - `preuMinim` — number `>= 0`; the quota must cost that amount or more.
 - Invalid values return HTTP 400. `QuotaConfigResponseDTO` now includes `categoriaTipus` (the readable category, e.g. `SUB_20`) next to `categoria` (its id).
-- The frontend keeps the filters in the URL (`/quotes-config?activa=actives&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
+- The frontend keeps the filters in the URL (`/quotes-config?activa=actives&nom=SUB_20&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.
+  - The `nom` search is debounced (300 ms) before hitting the API, like the `cerca` filter of the users page: the input shows the text right away, but the query key and the request use the debounced value (`queryFilters`).
   - `actives` is the default and is therefore **not** written to the URL; `inactives` and `all` are. If `all` were omitted, the default would silently become `actives`.
 
 ## Activating and deactivating quota configs
 
 - `PATCH /api/quotaConfigs/activate/{id}` returns `{ quotaConfig, deactivated }`: the activated quota plus the quotas that were switched off (same `tipus` and `categoriaId`). The `deactivated` entries already carry `activa: false` because they are read after the update.
 - `PATCH /api/quotaConfigs/deactivate/{id}` returns the updated quota.
+- The frontend toggles with a switch (`src/components/ui/ToggleSwitch.tsx`, `role="switch"` + `aria-checked`, green when active and red when off) in the "Estat" column: the switch is the only state indicator, so there is no separate icon column.
 - The frontend asks for confirmation before toggling (`src/components/ui/ConfirmDialog.tsx`):
   - Activating warns that the sibling quota of the same type and category will be switched off.
   - Deactivating warns that the category will be left without an active quota of that type.
 - After a successful toggle the frontend invalidates the current query key, because the active filter (`actives`/`inactives`/`all`) changes which quotas are visible.
+
+## Ordering the seasons
+
+- `QuotaConfigResponseDTO.temporadesAplicada` is sorted **descending** (most recent season first), by the first year of each season.
+
+## Editing quota configs
+
+- The edit button (a pencil icon, inline SVG) sits in a narrow column at the far left of the table, without a visible header (`<th scope="col">` with only `sr-only` text, for screen readers).
+- `src/components/quotaConfigs/QuotaConfigEditDialog.tsx` opens the edit panel (native `<dialog>`, blurred backdrop, ESC to close) and allows changing:
+  - The **name** → `PATCH /api/quotaConfigs/edit/{id}` with `{ nom }`.
+  - The **seasons** → each one is a chip with a ✕ that calls `PATCH /api/quotaConfigs/removeTemporades/{id}`, and a form with the two years adds one with `PATCH /api/quotaConfigs/addTemporades/{id}`. The year inputs reuse `sanitizeYear()`.
+- The name is unique: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error), and an unknown id returns `QuotaConfig no trobada.` (Prisma `P2025`).
+- `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
+- After any change the frontend invalidates the base query key, so the list is refetched.
 
 ## Creating quota configs
 
 - `POST /api/quotaConfigs/create` takes `CreateQuotaConfigDTO` (`nom`, `tipus`, `preuBase`, `categoriaId`). The service always creates the quota **inactive** and with an empty `temporadesAplicada` list; seasons are added later with `PATCH /api/quotaConfigs/addTemporades/{id}`.
 - `nom` is unique in the database: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error).
 - The frontend opens the creation form in `src/components/quotaConfigs/QuotaConfigDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close) from the "Nova quota" button in the page header.
-- After creating, the frontend invalidates the current query key and explains that the new quota is inactive; with the default `actives` filter it will not appear in the list until it is activated.
+- After creating, the frontend invalidates the list and explains that the new quota is inactive. With the default `actives` filter it does not appear in the list at all, so the message offers a "Veure les inactives" button that switches the filter.
+- After creating or toggling, the frontend invalidates the **base** query key (`['quotaConfigs', 'infinite', userId]`), never the key that includes the filters. See "Invalidating the filter combinations" below.
+
+## Invalidating the filter combinations
+
+- Each combination of filters is a **separate cache entry** (`['quotaConfigs', 'infinite', userId, filters]`), and the cache is deliberately long-lived (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`) so that going back to a visited filter does not re-request anything.
+- Because of that, a mutation must invalidate **all** the combinations, not only the one that is open. The frontend therefore invalidates the base key (`['quotaConfigs', 'infinite', userId]`), which matches every combination by prefix.
+- **Never invalidate with a key that includes the filters** (`['quotaConfigs', 'infinite', userId, filters]`): React Query compares the filter object *structurally*, and the filter values have to match exactly. Invalidating with `categoriaId: ''` does **not** touch the cached entry of `categoriaId: 'cat-X'`, so the new quota would not show up when the user filters by that category (the list would keep the data cached from the previous visit).
+- An invalidated combination that is not active is only marked as invalidated; the request happens when the user switches to it, because changing the query key refetches the queries that are stale (and an invalidated query is always stale).
+- `UsuarisPage` already follows this rule (`invalidateQueries({ queryKey: ['usuaris'] })`).
 
 ## Frontend specifics
 

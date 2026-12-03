@@ -3,6 +3,15 @@ import { isValidDateOnly } from './zoned-date.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Longitud màxima del text de cerca.
+export const MAX_SEARCH_LENGTH = 100;
+
+// Escapa els comodins de LIKE/ILIKE perquè el text buscat es tracti de forma literal
+// (el '_' i el '%' són comodins en SQL i no han de ser-ho en la cerca).
+export function escapeLike(value: string): string {
+    return value.replace(/[\\%_]/g, '\\$&');
+}
+
 // Valida que el valor sigui un UUID (per exemple, el id d'una Categoria).
 export function assertUuid(raw: string, label: string): string {
     if (!UUID_REGEX.test(raw)) {

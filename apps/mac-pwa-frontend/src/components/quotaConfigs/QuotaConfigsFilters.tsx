@@ -1,6 +1,6 @@
 import type { CategoriaResponseDTO } from 'shared';
 import type { QuotaConfigFiltersState } from '../../lib/quota-config-filters';
-import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS } from '../../lib/quota-config-filters';
+import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS, isValidTemporada, sanitizeYear } from '../../lib/quota-config-filters';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
 
 interface QuotaConfigsFiltersProps {
@@ -25,12 +25,10 @@ export function QuotaConfigsFilters({
     onFiltersChange({ ...filters, ...patch });
   }
 
-  // L'any final ha de ser exactament l'inicial + 1.
-  const anyInici = filters.temporadaAnyInici ? Number(filters.temporadaAnyInici) : null;
-  const anyFiMinim = anyInici !== null && !Number.isNaN(anyInici) ? anyInici + 1 : undefined;
-  const temporadaInvalida = anyInici !== null
-    && filters.temporadaAnyFi !== ''
-    && Number(filters.temporadaAnyFi) !== anyInici + 1;
+  // El año final tiene que ser exactamente el inicial + 1.
+  const temporadaCompleta = filters.temporadaAnyInici !== '' && filters.temporadaAnyFi !== '';
+  const temporadaInvalida = temporadaCompleta
+    && !isValidTemporada(filters.temporadaAnyInici, filters.temporadaAnyFi);
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
@@ -66,16 +64,19 @@ export function QuotaConfigsFilters({
         </div>
 
         <div>
-          <label className={labelClasses} htmlFor="quotes-filtre-data-creacio">Data de creació</label>
+          <label className={labelClasses} htmlFor="quotes-filtre-nom">Nom</label>
           <input
-            id="quotes-filtre-data-creacio"
-            type="date"
+            id="quotes-filtre-nom"
+            type="search"
             className={inputClasses}
-            value={filters.dataCreacioInici}
-            onChange={(event) => update({ dataCreacioInici: event.target.value })}
+            value={filters.nom}
+            maxLength={100}
+            autoComplete="off"
+            placeholder="Configuració Quota…"
+            onChange={(event) => update({ nom: event.target.value })}
           />
           <p className="mt-1.5 text-xs text-text-secondary">
-            Mostra les creades en aquesta data o després.
+            Mostra les quotes el nom de les quals conté el text.
           </p>
         </div>
       </div>
@@ -88,36 +89,36 @@ export function QuotaConfigsFilters({
               <label className={labelClasses} htmlFor="quotes-filtre-temporada-inici">Any inicial</label>
               <input
                 id="quotes-filtre-temporada-inici"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={2000}
-                max={2100}
-                step={1}
+                pattern="[0-9]*"
+                maxLength={4}
+                autoComplete="off"
                 className={inputClasses}
                 value={filters.temporadaAnyInici}
-                onChange={(event) => update({ temporadaAnyInici: event.target.value })}
+                onChange={(event) => update({ temporadaAnyInici: sanitizeYear(event.target.value) })}
               />
             </div>
             <div>
               <label className={labelClasses} htmlFor="quotes-filtre-temporada-fi">Any final</label>
               <input
                 id="quotes-filtre-temporada-fi"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={anyFiMinim}
-                max={2100}
-                step={1}
+                pattern="[0-9]*"
+                maxLength={4}
+                autoComplete="off"
                 className={inputClasses}
                 value={filters.temporadaAnyFi}
                 aria-invalid={temporadaInvalida}
-                onChange={(event) => update({ temporadaAnyFi: event.target.value })}
+                onChange={(event) => update({ temporadaAnyFi: sanitizeYear(event.target.value) })}
               />
             </div>
           </div>
           <p className={`mt-1.5 text-xs ${temporadaInvalida ? 'text-red-700' : 'text-text-secondary'}`}>
             {temporadaInvalida
               ? 'L’any final ha de ser l’inicial + 1.'
-              : 'L’any final ha de ser l’inicial + 1 (per exemple, 2024 i 2025).'}
+              : 'L’any final ha de ser l’inicial + 1 (per exemple, 2024 i 2025). El filtre s’aplica quan els dos anys són vàlids.'}
           </p>
         </fieldset>
 

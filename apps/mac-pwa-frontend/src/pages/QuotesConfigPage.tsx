@@ -5,6 +5,7 @@ import type { CategoriaResponseDTO, PaginatedQuotaConfigsResponseDTO, QuotaConfi
 import { ApiError, apiGet, apiPatch } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 import { formatCurrency } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -18,8 +19,10 @@ import {
   type ActivaFilter,
   type QuotaConfigFiltersState,
 } from '../lib/quota-config-filters';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { QuotaConfigsFilters } from '../components/quotaConfigs/QuotaConfigsFilters';
 import { QuotaConfigDialog } from '../components/quotaConfigs/QuotaConfigDialog';
+import { QuotaConfigEditDialog } from '../components/quotaConfigs/QuotaConfigEditDialog';
 
 // Nombre de quotes que es demanen per pàgina.
 const QUOTA_CONFIGS_PAGE_SIZE = 10;
@@ -31,6 +34,13 @@ const QUOTA_CONFIGS_GC_TIME_MS = 30 * 60 * 1000;
 
 type ToggleAction = 'activate' | 'deactivate';
 
+// Avís de l'acció feta, amb una acció opcional (per exemple, canviar el filtre
+// per veure les quotes que el filtre actiu amaga).
+interface SuccessNotice {
+  message: string;
+  action?: 'show-inactives';
+}
+
 interface PendingToggle {
   quota: QuotaConfigResponseDTO;
   action: ToggleAction;
@@ -40,27 +50,63 @@ function getTipusLabel(tipus: string): string {
   return QUOTA_TIPUS_LABELS[tipus as keyof typeof QUOTA_TIPUS_LABELS] ?? tipus;
 }
 
+// Botón de icono para editar una quota (lápiz). El icono va en SVG inline para
+// no añadir dependencias al proyecto.
+function EditIconButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-5 w-5"
+      >
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    </button>
+  );
+}
+
 export function QuotesConfigPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [pendingToggle, setPendingToggle] = useState<PendingToggle | null>(null);
   const [isToggling, setIsToggling] = useState(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [success, setSuccess] = useState<SuccessNotice | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingQuota, setEditingQuota] = useState<QuotaConfigResponseDTO | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseQuotaConfigFilters(searchParams), [searchParams]);
   const activeFilterCount = countActiveQuotaConfigFilters(filters);
 
-  const quotaConfigsQueryKey = ['quotaConfigs', 'infinite', user?.id, filters] as const;
+  // El nom s'envia al backend amb retard per no fer una petició per cada tecla.
+  const nomDebounced = useDebouncedValue(filters.nom, 300);
+  const queryFilters = useMemo(() => ({ ...filters, nom: nomDebounced }), [filters, nomDebounced]);
+
+  const quotaConfigsQueryKey = ['quotaConfigs', 'infinite', user?.id, queryFilters] as const;
+
+  // Clave base de la lista: cada combinación de filtros es una entrada distinta de
+  // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
+  const quotaConfigsBaseQueryKey = ['quotaConfigs', 'infinite', user?.id] as const;
 
   const quotaConfigsQuery = useInfiniteQuery({
     queryKey: quotaConfigsQueryKey,
     queryFn: ({ pageParam }) =>
       apiGet<PaginatedQuotaConfigsResponseDTO>(
-        `/quotaConfigs/paginated${buildQuotaConfigsApiQuery(filters, QUOTA_CONFIGS_PAGE_SIZE)}` +
+        `/quotaConfigs/paginated${buildQuotaConfigsApiQuery(queryFilters, QUOTA_CONFIGS_PAGE_SIZE)}` +
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
       ),
     initialPageParam: undefined as string | undefined,
@@ -101,12 +147,33 @@ export function QuotesConfigPage() {
 
   function handleCreated(quota: QuotaConfigResponseDTO) {
     setIsCreateOpen(false);
-    setSuccessMessage(
-      `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb el botó «Activa» de la llista.`,
-    );
 
-    // La llista es torna a demanar perquè la quota nova pot no coincidir amb el filtre actiu.
-    void queryClient.invalidateQueries({ queryKey: quotaConfigsQueryKey });
+    // La quota es crea desactivada: amb el filtre «Actives» no apareix a la llista.
+    const isHiddenByFilter = filters.activa === 'actives';
+
+    setSuccess({
+      message: isHiddenByFilter
+        ? `La quota «${quota.nom}» s’ha creat, però està desactivada i el filtre «Actives» no la mostra.`
+        : `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb l’interruptor de la columna «Activació».`,
+      action: isHiddenByFilter ? 'show-inactives' : undefined,
+    });
+
+    // Se invalidan todas las combinaciones de filtros: la quota nueva no tiene por qué
+    // coincidir con el filtro abierto, y las combinaciones ya visitadas guardan datos
+    // viejos en caché (staleTime) que si no, no se volverían a pedir.
+    void queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
+  }
+
+  function handleQuotaUpdated(quota: QuotaConfigResponseDTO) {
+    setSuccess({ message: `La quota «${quota.nom}» s’ha actualitzat.` });
+
+    // La llista es torna a demanar perquè el nom i les temporades canvien el contingut.
+    void queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
+  }
+
+  function handleShowInactives() {
+    handleFiltersChange({ ...filters, activa: 'inactives' });
+    setSuccess(null);
   }
 
   // La germela és la quota activa del mateix tipus i categoria que s'activarà.
@@ -137,17 +204,18 @@ export function QuotesConfigPage() {
           `/quotaConfigs/activate/${quota.id}`,
           {},
         );
-        setSuccessMessage(`La quota «${quota.nom}» s’ha activat.`);
+        setSuccess({ message: `La quota «${quota.nom}» s’ha activat.` });
       } else {
         await apiPatch<QuotaConfigResponseDTO>(`/quotaConfigs/deactivate/${quota.id}`, {});
-        setSuccessMessage(`La quota «${quota.nom}» s’ha desactivat.`);
+        setSuccess({ message: `La quota «${quota.nom}» s’ha desactivat.` });
       }
 
       setPendingToggle(null);
 
       // La llista es torna a demanar perquè el filtre actiu (actives/inactives/totes)
-      // pot canviar quines quotes hi ha visibles.
-      await queryClient.invalidateQueries({ queryKey: quotaConfigsQueryKey });
+      // pot canviar quines quotes hi ha visibles. S'invaliden totes les combinacions
+      // de filtres perquè les que ja s'haien visitat no mostrin dades obsoletes.
+      await queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut actualitzar la quota.');
     } finally {
@@ -242,18 +310,33 @@ export function QuotesConfigPage() {
         </button>
       </header>
 
-      {successMessage ? (
-        <p role="status" aria-live="polite" className="flex items-start justify-between gap-3 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMessage(null)}
-            aria-label="Tanca el missatge"
-            className="min-h-11 min-w-11 shrink-0 rounded-lg text-xl leading-none text-green-800 transition-colors hover:bg-green-100"
-          >
-            ×
-          </button>
-        </p>
+      {success ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900"
+        >
+          <span className="min-w-0 flex-1">{success.message}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {success.action === 'show-inactives' ? (
+              <button
+                type="button"
+                onClick={handleShowInactives}
+                className="min-h-11 rounded-lg border border-green-300 bg-white px-3 text-sm font-semibold text-green-900 transition-colors hover:bg-green-100"
+              >
+                Veure les inactives
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSuccess(null)}
+              aria-label="Tanca el missatge"
+              className="min-h-11 min-w-11 rounded-lg text-xl leading-none text-green-800 transition-colors hover:bg-green-100"
+            >
+              ×
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {actionError ? (
@@ -341,43 +424,42 @@ export function QuotesConfigPage() {
               <caption className="sr-only">Configuració de quotes</caption>
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Edita</span>
+                  </th>
                   <th scope="col" className="px-5 py-3">Quota</th>
                   <th scope="col" className="px-5 py-3">Tipus</th>
                   <th scope="col" className="px-5 py-3">Categoria</th>
                   <th scope="col" className="px-5 py-3">Import</th>
                   <th scope="col" className="px-5 py-3">Temporades</th>
-                  <th scope="col" className="px-5 py-3">Estat</th>
-                  <th scope="col" className="px-5 py-3 text-right">Accions</th>
+                  <th scope="col" className="px-5 py-3 text-center">Estat</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted">
                 {quotaConfigs.map((quota) => (
                   <tr key={quota.id} className="hover:bg-brand-50/60">
+                    <td className="px-2 py-4">
+                      <EditIconButton
+                        label={`Edita la quota ${quota.nom}`}
+                        onClick={() => setEditingQuota(quota)}
+                      />
+                    </td>
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">{quota.nom}</th>
                     <td className="px-5 py-4 text-text-secondary">{getTipusLabel(quota.tipus)}</td>
                     <td className="px-5 py-4 text-text-secondary">{quota.categoriaTipus ?? '—'}</td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(quota.preuBase)}</td>
                     <td className="max-w-xs break-words px-5 py-4 text-text-secondary">{quota.temporadesAplicada.join(', ') || '—'}</td>
                     <td className="px-5 py-4">
-                      <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold ${quota.activa ? 'bg-green-100 text-green-800' : 'bg-muted text-text-secondary'}`}>
-                        {quota.activa ? 'Activa' : 'Inactiva'}
+                      <span className="flex justify-center">
+                        <ToggleSwitch
+                          checked={quota.activa}
+                          onToggle={() => requestToggle(quota)}
+                          label={quota.activa
+                            ? `Desactiva la quota ${quota.nom}`
+                            : `Activa la quota ${quota.nom}`}
+                          isPending={isToggling && pendingToggle?.quota.id === quota.id}
+                        />
                       </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => requestToggle(quota)}
-                        aria-label={quota.activa
-                          ? `Desactiva la quota ${quota.nom}`
-                          : `Activa la quota ${quota.nom}`}
-                        className={`min-h-11 rounded-xl border px-4 text-sm font-semibold transition-colors ${
-                          quota.activa
-                            ? 'border-brand-200 text-brand-700 hover:bg-brand-50'
-                            : 'border-green-300 bg-green-100 text-green-900 hover:bg-green-200'
-                        }`}
-                      >
-                        {quota.activa ? 'Desactiva' : 'Activa'}
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -395,9 +477,10 @@ export function QuotesConfigPage() {
                       {getTipusLabel(quota.tipus)} · {quota.categoriaTipus ?? 'Sense categoria'}
                     </p>
                   </div>
-                  <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${quota.activa ? 'bg-green-100 text-green-800' : 'bg-muted text-text-secondary'}`}>
-                    {quota.activa ? 'Activa' : 'Inactiva'}
-                  </span>
+                  <EditIconButton
+                    label={`Edita la quota ${quota.nom}`}
+                    onClick={() => setEditingQuota(quota)}
+                  />
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
@@ -409,20 +492,19 @@ export function QuotesConfigPage() {
                     <dd className="mt-1 break-words text-text">{quota.temporadesAplicada.join(', ') || '—'}</dd>
                   </div>
                 </dl>
-                <button
-                  type="button"
-                  onClick={() => requestToggle(quota)}
-                  aria-label={quota.activa
-                    ? `Desactiva la quota ${quota.nom}`
-                    : `Activa la quota ${quota.nom}`}
-                  className={`mt-4 min-h-11 w-full rounded-xl border px-4 text-sm font-semibold transition-colors ${
-                    quota.activa
-                      ? 'border-brand-200 text-brand-700 hover:bg-brand-50'
-                      : 'border-green-300 bg-green-100 text-green-900 hover:bg-green-200'
-                  }`}
-                >
-                  {quota.activa ? 'Desactiva' : 'Activa'}
-                </button>
+                <div className="mt-4 flex items-center justify-center gap-3 pt-4">
+                  <ToggleSwitch
+                    checked={quota.activa}
+                    onToggle={() => requestToggle(quota)}
+                    label={quota.activa
+                      ? `Desactiva la quota ${quota.nom}`
+                      : `Activa la quota ${quota.nom}`}
+                    isPending={isToggling && pendingToggle?.quota.id === quota.id}
+                  />
+                  <span className="text-sm font-medium text-text-secondary">
+                    {quota.activa ? 'Activa' : 'Desactivada'}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
@@ -470,6 +552,14 @@ export function QuotesConfigPage() {
           categories={categoriesQuery.data ?? []}
           onClose={() => setIsCreateOpen(false)}
           onCreated={handleCreated}
+        />
+      ) : null}
+
+      {editingQuota ? (
+        <QuotaConfigEditDialog
+          quota={editingQuota}
+          onClose={() => setEditingQuota(null)}
+          onUpdated={handleQuotaUpdated}
         />
       ) : null}
 
