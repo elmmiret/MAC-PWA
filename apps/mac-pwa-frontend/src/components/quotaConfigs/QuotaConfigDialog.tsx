@@ -182,10 +182,6 @@ export function QuotaConfigDialog({ categories, onClose, onCreated }: QuotaConfi
               ))}
             </select>
           </div>
-
-          <p className="text-xs leading-5 text-text-secondary">
-            La quota es crea desactivada. Les temporades aplicades s’hi poden afegir després des de l’API.
-          </p>
         </div>
 
         <div className="flex flex-wrap justify-end gap-3 border-t border-muted p-5 sm:px-6">

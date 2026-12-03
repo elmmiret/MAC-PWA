@@ -31,6 +31,13 @@ const QUOTA_CONFIGS_GC_TIME_MS = 30 * 60 * 1000;
 
 type ToggleAction = 'activate' | 'deactivate';
 
+// Avís de l'acció feta, amb una acció opcional (per exemple, canviar el filtre
+// per veure les quotes que el filtre actiu amaga).
+interface SuccessNotice {
+  message: string;
+  action?: 'show-inactives';
+}
+
 interface PendingToggle {
   quota: QuotaConfigResponseDTO;
   action: ToggleAction;
@@ -46,7 +53,7 @@ export function QuotesConfigPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pendingToggle, setPendingToggle] = useState<PendingToggle | null>(null);
   const [isToggling, setIsToggling] = useState(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [success, setSuccess] = useState<SuccessNotice | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -55,6 +62,10 @@ export function QuotesConfigPage() {
   const activeFilterCount = countActiveQuotaConfigFilters(filters);
 
   const quotaConfigsQueryKey = ['quotaConfigs', 'infinite', user?.id, filters] as const;
+
+  // Clave base de la lista: cada combinación de filtros es una entrada distinta de
+  // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
+  const quotaConfigsBaseQueryKey = ['quotaConfigs', 'infinite', user?.id] as const;
 
   const quotaConfigsQuery = useInfiniteQuery({
     queryKey: quotaConfigsQueryKey,
@@ -101,12 +112,26 @@ export function QuotesConfigPage() {
 
   function handleCreated(quota: QuotaConfigResponseDTO) {
     setIsCreateOpen(false);
-    setSuccessMessage(
-      `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb el botó «Activa» de la llista.`,
-    );
 
-    // La llista es torna a demanar perquè la quota nova pot no coincidir amb el filtre actiu.
-    void queryClient.invalidateQueries({ queryKey: quotaConfigsQueryKey });
+    // La quota es crea desactivada: amb el filtre «Actives» no apareix a la llista.
+    const isHiddenByFilter = filters.activa === 'actives';
+
+    setSuccess({
+      message: isHiddenByFilter
+        ? `La quota «${quota.nom}» s’ha creat, però està desactivada i el filtre «Actives» no la mostra.`
+        : `La quota «${quota.nom}» s’ha creat, però queda desactivada. Activa-la amb el botó «Activa» de la llista.`,
+      action: isHiddenByFilter ? 'show-inactives' : undefined,
+    });
+
+    // Se invalidan todas las combinaciones de filtros: la quota nueva no tiene por qué
+    // coincidir con el filtro abierto, y las combinaciones ya visitadas guardan datos
+    // viejos en caché (staleTime) que si no, no se volverían a pedir.
+    void queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
+  }
+
+  function handleShowInactives() {
+    handleFiltersChange({ ...filters, activa: 'inactives' });
+    setSuccess(null);
   }
 
   // La germela és la quota activa del mateix tipus i categoria que s'activarà.
@@ -137,17 +162,18 @@ export function QuotesConfigPage() {
           `/quotaConfigs/activate/${quota.id}`,
           {},
         );
-        setSuccessMessage(`La quota «${quota.nom}» s’ha activat.`);
+        setSuccess({ message: `La quota «${quota.nom}» s’ha activat.` });
       } else {
         await apiPatch<QuotaConfigResponseDTO>(`/quotaConfigs/deactivate/${quota.id}`, {});
-        setSuccessMessage(`La quota «${quota.nom}» s’ha desactivat.`);
+        setSuccess({ message: `La quota «${quota.nom}» s’ha desactivat.` });
       }
 
       setPendingToggle(null);
 
       // La llista es torna a demanar perquè el filtre actiu (actives/inactives/totes)
-      // pot canviar quines quotes hi ha visibles.
-      await queryClient.invalidateQueries({ queryKey: quotaConfigsQueryKey });
+      // pot canviar quines quotes hi ha visibles. S'invaliden totes les combinacions
+      // de filtres perquè les que ja s'haien visitat no mostrin dades obsoletes.
+      await queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut actualitzar la quota.');
     } finally {
@@ -242,18 +268,33 @@ export function QuotesConfigPage() {
         </button>
       </header>
 
-      {successMessage ? (
-        <p role="status" aria-live="polite" className="flex items-start justify-between gap-3 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMessage(null)}
-            aria-label="Tanca el missatge"
-            className="min-h-11 min-w-11 shrink-0 rounded-lg text-xl leading-none text-green-800 transition-colors hover:bg-green-100"
-          >
-            ×
-          </button>
-        </p>
+      {success ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900"
+        >
+          <span className="min-w-0 flex-1">{success.message}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {success.action === 'show-inactives' ? (
+              <button
+                type="button"
+                onClick={handleShowInactives}
+                className="min-h-11 rounded-lg border border-green-300 bg-white px-3 text-sm font-semibold text-green-900 transition-colors hover:bg-green-100"
+              >
+                Veure les inactives
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSuccess(null)}
+              aria-label="Tanca el missatge"
+              className="min-h-11 min-w-11 rounded-lg text-xl leading-none text-green-800 transition-colors hover:bg-green-100"
+            >
+              ×
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {actionError ? (

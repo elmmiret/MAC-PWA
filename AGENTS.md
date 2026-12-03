@@ -110,7 +110,16 @@ From `mac-pwa-backend/`:
 - `POST /api/quotaConfigs/create` takes `CreateQuotaConfigDTO` (`nom`, `tipus`, `preuBase`, `categoriaId`). The service always creates the quota **inactive** and with an empty `temporadesAplicada` list; seasons are added later with `PATCH /api/quotaConfigs/addTemporades/{id}`.
 - `nom` is unique in the database: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error).
 - The frontend opens the creation form in `src/components/quotaConfigs/QuotaConfigDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close) from the "Nova quota" button in the page header.
-- After creating, the frontend invalidates the current query key and explains that the new quota is inactive; with the default `actives` filter it will not appear in the list until it is activated.
+- After creating, the frontend invalidates the list and explains that the new quota is inactive. With the default `actives` filter it does not appear in the list at all, so the message offers a "Veure les inactives" button that switches the filter.
+- After creating or toggling, the frontend invalidates the **base** query key (`['quotaConfigs', 'infinite', userId]`), never the key that includes the filters. See "Invalidating the filter combinations" below.
+
+## Invalidating the filter combinations
+
+- Each combination of filters is a **separate cache entry** (`['quotaConfigs', 'infinite', userId, filters]`), and the cache is deliberately long-lived (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`) so that going back to a visited filter does not re-request anything.
+- Because of that, a mutation must invalidate **all** the combinations, not only the one that is open. The frontend therefore invalidates the base key (`['quotaConfigs', 'infinite', userId]`), which matches every combination by prefix.
+- **Never invalidate with a key that includes the filters** (`['quotaConfigs', 'infinite', userId, filters]`): React Query compares the filter object *structurally*, and the filter values have to match exactly. Invalidating with `categoriaId: ''` does **not** touch the cached entry of `categoriaId: 'cat-X'`, so the new quota would not show up when the user filters by that category (the list would keep the data cached from the previous visit).
+- An invalidated combination that is not active is only marked as invalidated; the request happens when the user switches to it, because changing the query key refetches the queries that are stale (and an invalidated query is always stale).
+- `UsuarisPage` already follows this rule (`invalidateQueries({ queryKey: ['usuaris'] })`).
 
 ## Frontend specifics
 

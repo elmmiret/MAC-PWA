@@ -63,6 +63,13 @@
         -Rang de dates per a Data de baixa
         -Rang de dates per a Data d'alta a la prova
 
+- QuotaConfig li falta implementar:
+    - FILTER: treure el filtre 'Data de creació' i afegir filtre 'Nom' (filtrar per nom)
+    - DELETE de més d'una QuotaConfig sense pagaments associats
+    - ADD temporades
+    - REMOVE temproades                 ---> panell EDIT de la QuotaConfig
+    - EDIT el nom de la QuotaConfig
+
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
 - Repassar el pach de temporadesAplicada de QuotaConfig (que es puguin afegir i eliminar temporades, i que apareguin en ordre descendent (crec que ja passa))
