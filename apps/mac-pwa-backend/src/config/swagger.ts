@@ -130,7 +130,11 @@ const options: swaggerJSDoc.Options = {
                     required: ['tipus', 'diesActivitat'],
                     properties: {
                         tipus: { type: 'string', enum: ['SUB_8', 'SUB_10', 'SUB_12', 'SUB_14', 'SUB_16', 'SUB_18', 'SUB_20', 'SUB_23', 'SENIOR', 'MASTER', 'G_A_S', 'INDIVIDUAL', 'NO_ATLETA'] },
-                        diesActivitat: { type: 'array', items: { type: 'string', enum: ['DILLUNS', 'DIMARTS', 'DIMECRES', 'DIJOUS', 'DIVENDRES'] } },
+                        diesActivitat: {
+                            type: 'array',
+                            description: "Dies de la setmana. No distingeix majuscules ni minuscules (p. ex. «DimeCres» és valid) i sempre es desen en ordre canonical (dilluns, dimarts, dimecres, dijous, divendres).",
+                            items: { type: 'string', enum: ['DILLUNS', 'DIMARTS', 'DIMECRES', 'DIJOUS', 'DIVENDRES'] },
+                        },
                         horaEntrada: { type: 'string', format: 'date-time', nullable: true },
                         horaSortida: { type: 'string', format: 'date-time', nullable: true },
                         detalls: { type: 'string', nullable: true },
@@ -139,7 +143,11 @@ const options: swaggerJSDoc.Options = {
                 UpdateCategoriaDTO: {
                     type: 'object',
                     properties: {
-                        diesActivitat: { type: 'array', items: { type: 'string', enum: ['DILLUNS', 'DIMARTS', 'DIMECRES', 'DIJOUS', 'DIVENDRES'] } },
+                        diesActivitat: {
+                            type: 'array',
+                            description: "Dies de la setmana. No distingeix majuscules ni minuscules (p. ex. «DimeCres» és valid) i sempre es desen en ordre canonical (dilluns, dimarts, dimecres, dijous, divendres).",
+                            items: { type: 'string', enum: ['DILLUNS', 'DIMARTS', 'DIMECRES', 'DIJOUS', 'DIVENDRES'] },
+                        },
                         horaEntrada: { type: 'string', format: 'date-time', nullable: true },
                         horaSortida: { type: 'string', format: 'date-time', nullable: true },
                         detalls: { type: 'string', nullable: true },
