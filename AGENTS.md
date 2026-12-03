@@ -64,6 +64,7 @@ From `mac-pwa-backend/`:
 - `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference). It also holds `MAX_SEARCH_LENGTH` (100) and `escapeLike()`, shared by the text searches of users and quota configs.
 - `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
 - Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`) and `src/components/filters/CollapsibleFiltersPanel.tsx` (collapsible panel shell) are shared by every entity with filters.
+- Frontend: `src/lib/quota-config-filters.ts` also holds the season helpers `sanitizeYear()` (digits only, max 4) and `isValidTemporada()` (complete season, end year = start year + 1). The year inputs are `type="text"` with `inputMode="numeric"`, not `type="number"`, so the browser does not impose its own numeric constraints while the user types.
 - The `shared` package compiles as CommonJS, so it may only export **types**; runtime constants (e.g. the quota types) live in the frontend and the backend validates against the Prisma enums.
 
 ## Filters for the paginated users endpoint
@@ -91,6 +92,7 @@ From `mac-pwa-backend/`:
   - `nom` — free text, max 100 chars. It is a **partial, case-insensitive** match on the quota name (`contains`), so `SUB_2` finds every quota whose name contains `SUB_20`. The SQL wildcards `%` and `_` are escaped (`escapeLike`), so they are matched literally.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
   - `temporada` — `AAAA-AAAA`; the quota must contain that season in `temporadesAplicada`.
+    The frontend **only sends it when the season is complete and valid** (both years and the end year = start year + 1, see `isValidTemporada()`). While the user is typing, the filter is omitted instead of sending a half-typed season, which the backend rejects with HTTP 400. The backend stays strict on purpose (defence in depth).
   - `preuMinim` — number `>= 0`; the quota must cost that amount or more.
 - Invalid values return HTTP 400. `QuotaConfigResponseDTO` now includes `categoriaTipus` (the readable category, e.g. `SUB_20`) next to `categoria` (its id).
 - The frontend keeps the filters in the URL (`/quotes-config?activa=actives&nom=SUB_20&temporada=2024-2025`) and shows the "Actives · Inactives · Totes" selector above the table.

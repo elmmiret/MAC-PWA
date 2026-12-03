@@ -70,10 +70,28 @@ export function parseQuotaConfigFilters(searchParams: URLSearchParams): QuotaCon
   };
 }
 
-// Compone la temporada (AAAA-AAAA) a partir dels dos anys.
+// Compone la temporada (AAAA-AAAA) a partir de los dos años.
+// Si solo hay un año, se compone igualmente (por ejemplo "2024-") para que la URL
+// conserve lo que el usuario está escribiendo y el input no se vacíe al teclear.
+// La temporada solo llega a la API cuando es completa y válida.
 export function composeTemporada(anyInici: string, anyFi: string): string {
-  if (!anyInici || !anyFi) return '';
+  if (!anyInici && !anyFi) return '';
   return `${anyInici}-${anyFi}`;
+}
+
+// Deja pasar solo los dígitos de un año (máximo 4). Se usa en los campos de año,
+// donde el input es de texto para poder escribir libremente sin las restricciones
+// del input type="number" del navegador.
+export function sanitizeYear(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 4);
+}
+
+// Una temporada es válida cuando tiene los dos años y el final es el inicial + 1.
+// El backend aplica la misma regla, pero el cliente no debe enviar temporadas a medias:
+// el backend las rechaza con un error 400.
+export function isValidTemporada(anyInici: string, anyFi: string): boolean {
+  if (!/^\d{4}$/.test(anyInici) || !/^\d{4}$/.test(anyFi)) return false;
+  return Number(anyFi) === Number(anyInici) + 1;
 }
 
 // Aplica els filtres als paràmetres de la URL conservant la resta de paràmetres.
@@ -104,8 +122,11 @@ export function buildQuotaConfigsApiQuery(filters: QuotaConfigFiltersState, limi
   if (filters.nom) params.set('nom', filters.nom);
   if (filters.tipus) params.set('tipus', filters.tipus);
 
-  const temporada = composeTemporada(filters.temporadaAnyInici, filters.temporadaAnyFi);
-  if (temporada) params.set('temporada', temporada);
+  // La temporada solo se envía cuando es completa y válida. Mientras el usuario
+  // escribe los años, el filtro se omite en lugar de provocar un error 400.
+  if (isValidTemporada(filters.temporadaAnyInici, filters.temporadaAnyFi)) {
+    params.set('temporada', composeTemporada(filters.temporadaAnyInici, filters.temporadaAnyFi));
+  }
 
   if (filters.preuMinim) params.set('preuMinim', filters.preuMinim);
 
