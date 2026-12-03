@@ -103,7 +103,7 @@ From `mac-pwa-backend/`:
 
 - `PATCH /api/quotaConfigs/activate/{id}` returns `{ quotaConfig, deactivated }`: the activated quota plus the quotas that were switched off (same `tipus` and `categoriaId`). The `deactivated` entries already carry `activa: false` because they are read after the update.
 - `PATCH /api/quotaConfigs/deactivate/{id}` returns the updated quota.
-- The frontend toggles with a switch (`src/components/ui/ToggleSwitch.tsx`, `role="switch"` + `aria-checked`, green when active and red when off) in the "Activació" column, and shows the state as an icon (`src/components/quotaConfigs/QuotaStateIcon.tsx`) in the "Estat" column.
+- The frontend toggles with a switch (`src/components/ui/ToggleSwitch.tsx`, `role="switch"` + `aria-checked`, green when active and red when off) in the "Estat" column: the switch is the only state indicator, so there is no separate icon column.
 - The frontend asks for confirmation before toggling (`src/components/ui/ConfirmDialog.tsx`):
   - Activating warns that the sibling quota of the same type and category will be switched off.
   - Deactivating warns that the category will be left without an active quota of that type.

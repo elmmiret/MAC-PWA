@@ -6,7 +6,6 @@ import { ApiError, apiGet, apiPatch } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ToggleSwitch } from '../components/ui/ToggleSwitch';
-import { QuotaStateIcon } from '../components/quotaConfigs/QuotaStateIcon';
 import { formatCurrency } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -395,7 +394,6 @@ export function QuotesConfigPage() {
                   <th scope="col" className="px-5 py-3">Import</th>
                   <th scope="col" className="px-5 py-3">Temporades</th>
                   <th scope="col" className="px-5 py-3 text-center">Estat</th>
-                  <th scope="col" className="px-5 py-3 text-center">Activació</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted">
@@ -406,12 +404,6 @@ export function QuotesConfigPage() {
                     <td className="px-5 py-4 text-text-secondary">{quota.categoriaTipus ?? '—'}</td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(quota.preuBase)}</td>
                     <td className="max-w-xs break-words px-5 py-4 text-text-secondary">{quota.temporadesAplicada.join(', ') || '—'}</td>
-                    <td className="px-5 py-4">
-                      <span className="flex justify-center">
-                        <QuotaStateIcon activa={quota.activa} />
-                        <span className="sr-only">{quota.activa ? 'Activa' : 'Inactiva'}</span>
-                      </span>
-                    </td>
                     <td className="px-5 py-4">
                       <span className="flex justify-center">
                         <ToggleSwitch
@@ -440,7 +432,6 @@ export function QuotesConfigPage() {
                       {getTipusLabel(quota.tipus)} · {quota.categoriaTipus ?? 'Sense categoria'}
                     </p>
                   </div>
-                  <QuotaStateIcon activa={quota.activa} />
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>

@@ -10,9 +10,11 @@ interface ToggleSwitchProps {
 }
 
 // Interruptor reutilizable con el patrón role="switch" y aria-checked.
+// El botón es el área táctil (44px, el mínimo táctil del proyecto) y el óvalo
+// interior es solo el control visual. No pueden ser el mismo elemento: el
+// proyecto aplica min-height: 44px a todos los botones, así que un botón con
+// h-6 seguiría midiendo 44px y la knob blanca quedaría desligada del borde.
 // La pista es verde cuando está activo y roja cuando está apagado.
-// El área táctil se amplía con un pseudo-elemento para alcanzar los 44px
-// sin alterar el diseño.
 export function ToggleSwitch({
   checked,
   onToggle,
@@ -29,16 +31,20 @@ export function ToggleSwitch({
       aria-busy={isPending || undefined}
       disabled={disabled || isPending}
       onClick={onToggle}
-      className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full px-1 transition-colors focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 after:absolute after:-inset-2 after:content-[''] disabled:cursor-wait disabled:opacity-60 ${
-        checked ? 'bg-green-600' : 'bg-red-500'
-      }`}
+      className="inline-flex min-h-11 items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-0'
+        className={`inline-flex h-6 w-13 shrink-0 items-center rounded-full px-1 transition-colors ${
+          checked ? 'bg-green-600' : 'bg-red-500'
         }`}
-      />
+      >
+        <span
+          className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-7' : 'translate-x-0'
+          }`}
+        />
+      </span>
     </button>
   );
 }
