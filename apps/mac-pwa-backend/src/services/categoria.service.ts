@@ -286,8 +286,30 @@ export class CategoriaService implements ICategoriaService {
         return this.updateUsers(id, dto.usuariIds, false);
     }
 
+    // Elimina la categoria. Els usuaris que hi tenen assignada es queden amb
+    // categoriaId = null (la clau forana de Usuari és ON DELETE SET NULL), de manera
+    // que l'administrador els pot veure i assignar-los una categoria a mà.
+    // Les quotes configurades i els rankings, en canvi, ho impedeixen (ON DELETE RESTRICT):
+    // es comprova abans perquè l'error de la base de dades no arribi a l'usuari.
     async delete(id: string): Promise<void> {
-        await this.getById(id);
+        const category = await this.getById(id);
+
+        const dependents: string[] = [];
+        if (category.quotaConfigs.length > 0) {
+            const n = category.quotaConfigs.length;
+            dependents.push(`${n} ${n === 1 ? 'quota configurada' : 'quotes configurades'}`);
+        }
+        if (category.rankings.length > 0) {
+            const n = category.rankings.length;
+            dependents.push(`${n} ${n === 1 ? 'ranking associat' : 'rankings associats'}`);
+        }
+
+        if (dependents.length > 0) {
+            throw new Error(
+                `No es pot eliminar la categoria «${category.tipus}» perquè té ${dependents.join(' i ')}. Cal eliminar-los primer.`,
+            );
+        }
+
         await this.repository.delete(id);
     }
 

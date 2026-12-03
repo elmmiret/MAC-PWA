@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CategoriaResponseDTO } from 'shared';
-import { ApiError, apiGet, apiPost } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPost } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
 import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialog';
@@ -17,6 +19,8 @@ export function CategoriesPage() {
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingCategoria, setEditingCategoria] = useState<CategoriaResponseDTO | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CategoriaResponseDTO | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isUpdatingYears, setIsUpdatingYears] = useState(false);
@@ -40,6 +44,66 @@ export function CategoriesPage() {
     setEditingCategoria(null);
     setSuccess(`La categoria «${categoria.tipus}» s’ha actualitzat.`);
     void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+
+    const categoria = pendingDelete;
+    setIsDeleting(true);
+    setActionError(null);
+
+    try {
+      await apiDelete<void>(`/categories/${categoria.id}`);
+      setPendingDelete(null);
+      setSuccess(
+        categoria.usuaris.length > 0
+          ? `La categoria «${categoria.tipus}» s’ha eliminat. Els seus ${categoria.usuaris.length} usuaris s’han quedat sense categoria.`
+          : `La categoria «${categoria.tipus}» s’ha eliminat.`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+    } catch (reason) {
+      setPendingDelete(null);
+      setActionError(reason instanceof ApiError ? reason.message : 'No s’ha pogut eliminar la categoria.');
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
+  // El borrado se bloquea si la categoría tiene cuotas configuradas o rankings
+  // (las claves foráneas son ON DELETE RESTRICT).
+  function renderDeleteMessage(categoria: CategoriaResponseDTO) {
+    const usuaris = categoria.usuaris.length;
+    const quotes = categoria.quotaConfigs.length;
+    const rankings = categoria.rankings.length;
+
+    return (
+      <>
+        <p>
+          La categoria <strong className="text-text">«{categoria.tipus}»</strong> s’eliminarà permanentment.
+          Aquesta acció no es pot desfer.
+        </p>
+
+        {usuaris > 0 ? (
+          <p className="mt-2">
+            Els <strong className="text-text">{usuaris} {usuaris === 1 ? 'usuari' : 'usuaris'}</strong> que tenen
+            aquesta categoria <strong className="text-text">es quedaran sense categoria</strong>. Si prems «Assigna
+            les categories als usuaris», només se’ls assignarà una categoria oficial si la seva edat hi encaixa; els
+            que no encaixin en cap es quedaran sense categoria i els hauràs d’assignar a mà.
+          </p>
+        ) : null}
+
+        {quotes > 0 || rankings > 0 ? (
+          <p className="mt-2 font-medium text-red-700">
+            Aquesta categoria no es pot eliminar perquè té{' '}
+            {[
+              quotes > 0 ? `${quotes} ${quotes === 1 ? 'quota configurada' : 'quotes configurades'}` : null,
+              rankings > 0 ? `${rankings} ${rankings === 1 ? 'ranking associat' : 'rankings associats'}` : null,
+            ].filter(Boolean).join(' i ')}. Cal eliminar-los primer.
+          </p>
+        ) : null}
+      </>
+    );
   }
 
   // Recalcula los años de nacimiento de las categorías oficiales según el año actual.
@@ -171,6 +235,9 @@ export function CategoriesPage() {
                   <th scope="col" className="px-5 py-3">Dies</th>
                   <th scope="col" className="px-5 py-3">Horari</th>
                   <th scope="col" className="px-5 py-3">Usuaris</th>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Elimina</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted">
@@ -189,6 +256,12 @@ export function CategoriesPage() {
                       {categoria.horaEntrada && categoria.horaSortida ? `${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : '—'}
                     </td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.usuaris.length}</td>
+                    <td className="px-2 py-4">
+                      <DeleteIconButton
+                        label={`Elimina la categoria ${categoria.tipus}`}
+                        onClick={() => setPendingDelete(categoria)}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -200,10 +273,16 @@ export function CategoriesPage() {
               <li key={categoria.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">{categoria.tipus}</h2>
-                  <EditIconButton
-                    label={`Edita la categoria ${categoria.tipus}`}
-                    onClick={() => setEditingCategoria(categoria)}
-                  />
+                  <div className="flex shrink-0 items-center gap-1">
+                    <EditIconButton
+                      label={`Edita la categoria ${categoria.tipus}`}
+                      onClick={() => setEditingCategoria(categoria)}
+                    />
+                    <DeleteIconButton
+                      label={`Elimina la categoria ${categoria.tipus}`}
+                      onClick={() => setPendingDelete(categoria)}
+                    />
+                  </div>
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div>
@@ -241,6 +320,20 @@ export function CategoriesPage() {
           categoria={editingCategoria}
           onClose={() => setEditingCategoria(null)}
           onUpdated={handleUpdated}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Eliminar la categoria"
+          message={renderDeleteMessage(pendingDelete)}
+          confirmLabel="Elimina la categoria"
+          cancelLabel="Cancel·la"
+          isPending={isDeleting}
+          destructive
+          confirmDisabled={pendingDelete.quotaConfigs.length > 0 || pendingDelete.rankings.length > 0}
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setPendingDelete(null)}
         />
       ) : null}
     </div>
