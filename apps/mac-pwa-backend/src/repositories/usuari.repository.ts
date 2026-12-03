@@ -1,6 +1,7 @@
 import { Prisma, type Usuari } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { InvalidCursorError } from '../utils/errors.js';
+import { CATEGORIES_OFICIALS } from './categoria.repository.js';
 
 const userInclude = {
     pagaments: { select: { id: true } },
@@ -163,12 +164,23 @@ export class UsuariRepository {
         });
     }
 
-    async findUsersForCategoriaAssignment(): Promise<{ id: string; dataNaixement: Date }[]> {
+    // Retorna els usuaris que es poden reassignar per edat: els que no tenen categoria
+    // i els que en tenen una d'oficial. Els usuaris d'una categoria no oficial
+    // (G_A_S, INDIVIDUAL, NO_ATLETA) s'assignen a mà i no s'han de tocar.
+    async findUsersForCategoriaAssignment(): Promise<{ id: string; dataNaixement: Date; categoriaId: string | null }[]> {
         return await prisma.usuari.findMany({
-            select: { id: true, dataNaixement: true },
+            where: {
+                OR: [
+                    { categoriaId: null },
+                    { categoria: { tipus: { in: CATEGORIES_OFICIALS } } },
+                ],
+            },
+            select: { id: true, dataNaixement: true, categoriaId: true },
         });
     }
 
+    // Actualitza la categoria d'un grup d'usuaris en una sola transacció.
+    // Un categoriaId null deixa l'usuari sense categoria.
     async updateCategoriaIds(updates: { id: string; categoriaId: string | null }[]): Promise<void> {
         if (updates.length === 0) return;
 

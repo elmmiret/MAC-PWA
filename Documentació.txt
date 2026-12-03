@@ -70,6 +70,11 @@
     - DONE ---> REMOVE temporades                 ---> panell EDIT de la QuotaConfig
     - DONE ---> EDIT el nom de la QuotaConfig
 
+- Categoria li falta implementar:
+    - CREATE Categoria: Tipus (nom), dies activitat,
+
+    Antes has hecho que si un atleta SUB_23 se salia de su Categoria, no se quedaba con categoria = null, sino que seguia en SUB_23. Quiero que no sea asi, sino que se quede en null, ya que el atleta debe dejar de ser SUB_23 y quedarse en null para que el admin lo pueda ver y le pueda asignar una Categoria.
+
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
 - Repassar el pach de temporadesAplicada de QuotaConfig (que es puguin afegir i eliminar temporades, i que apareguin en ordre descendent (crec que ja passa))
