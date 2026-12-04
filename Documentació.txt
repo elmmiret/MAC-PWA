@@ -71,9 +71,21 @@
     - DONE ---> EDIT el nom de la QuotaConfig
 
 - Categoria li falta implementar:
-    - CREATE Categoria: Tipus (nom), dies activitat,
+    - CREATE Categoria: Tipus (nom), dies activitat
+    - ASSIGAR, DESASSIGNAR Usuaris a mà (per si es vol cambiar un atleta en concret o per a gestionar els atletes de Categories NO OFICIALS)
+    - Al CREAR una Categoria i no refrescar la pagina, no es pot borrar, diu 'Categoria no trobada' (treure botó 'tornar-ho a provar')
+        Al ELIMINAR una Categoria, primer diu 'No s'ha pogut eliminar la categoria', pero al refrescar, la categoria eliminada ja no apareix. Al donarli a eliminar, hauria de desapareixer de la llista i mostrar el missatge de que la Categoria X s'ha pogut eliminar correctament.
 
-    Antes has hecho que si un atleta SUB_23 se salia de su Categoria, no se quedaba con categoria = null, sino que seguia en SUB_23. Quiero que no sea asi, sino que se quede en null, ya que el atleta debe dejar de ser SUB_23 y quedarse en null para que el admin lo pueda ver y le pueda asignar una Categoria.
+    - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
+
+
+- Redireccions:
+    - Pagina de CATEGORIA: Al fer click al número d'Usuaris de la Categoria redirigeixi (o aparegui un modal), amb la llista d'Usuaris amb el filtre de Categoria corresponent.
+    - Pagina de USUARIS:
+        - Al fer click a la fila d'un Usuari, ara mateix apareixen les seves dades personals. Afegir a la fila un boton per a viatjar als seus Pagaments (cambi de ruta o aparició d'un modal)
+        - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
+        - Afegir a la fila un boto per a assignar Usuaris a una Categoria (poden ser caselles a l'esquerra del tot per a seleccionar més d'un)
+        - Reutilitzar les caselles anteriors per a poder eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)
 
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
