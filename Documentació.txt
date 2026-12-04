@@ -33,6 +33,10 @@
 - DONE ---> Treure anyNaixement de la creacio d'una Categoria, ja que s'assigna automaticament
 - DONE ---> En l'endpoint per a actualizar anyNaixement de TOTES les Categories oficials, si en la primera Categoria revisada no hi ha inconsistències entre els anyNaixement anteriors i els que es volen assignar, no fer res més ja que llavors tots els anyNaixement de totes les altres Categories també son correctes
 - DONE ---> !!!!! Afegir la Categoria SUB-18 a les Categories oficials !!!!!!!
+- DONE ---> Categoria li falta implementar:
+    - CREATE Categoria: Tipus (nom), dies activitat
+    - Al CREAR una Categoria i no refrescar la pagina, no es pot borrar, diu 'Categoria no trobada' (treure botó 'tornar-ho a provar')
+        Al ELIMINAR una Categoria, primer diu 'No s'ha pogut eliminar la categoria', pero al refrescar, la categoria eliminada ja no apareix. Al donarli a eliminar, hauria de desapareixer de la llista i mostrar el missatge de que la Categoria X s'ha pogut eliminar correctament.
 
 -------------------------------------------- COSES PER FER: ------------------------------------------------
 
@@ -70,20 +74,13 @@
     - DONE ---> REMOVE temporades                 ---> panell EDIT de la QuotaConfig
     - DONE ---> EDIT el nom de la QuotaConfig
 
-- Categoria li falta implementar:
-    - CREATE Categoria: Tipus (nom), dies activitat
-    - ASSIGAR, DESASSIGNAR Usuaris a mà (per si es vol cambiar un atleta en concret o per a gestionar els atletes de Categories NO OFICIALS)
-    - Al CREAR una Categoria i no refrescar la pagina, no es pot borrar, diu 'Categoria no trobada' (treure botó 'tornar-ho a provar')
-        Al ELIMINAR una Categoria, primer diu 'No s'ha pogut eliminar la categoria', pero al refrescar, la categoria eliminada ja no apareix. Al donarli a eliminar, hauria de desapareixer de la llista i mostrar el missatge de que la Categoria X s'ha pogut eliminar correctament.
-
-    - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
-    - Treure el 'botò' que hi ha a la columna Usuaris de la pagina Categoria ja que tota la fila de la Categoria ja fa la mateixa feina
-
-
-- Redireccions:
-    - Pagina de CATEGORIA: Al fer click al número d'Usuaris de la Categoria redirigeixi (o aparegui un modal), amb la llista d'Usuaris amb el filtre de Categoria corresponent.
+- A FER:
+    - Pagina de CATEGORIA:
+        - Al fer click a la fila d'una Categoria redirigeixi (o aparegui un modal), amb la llista d'Usuaris amb el filtre de Categoria corresponent.
+         - Treure el 'botò' que hi ha a la columna Usuaris de la pagina Categoria ja que tota la fila de la Categoria ja fa la mateixa feina
+        - A la columna Usuaris de la taula de Categoria apareix el nombre real d'Usuaris dintre de la Categoria, pero jo solament vull que es mostri el nombre d'Usuaris NO admin de la Categoria.
     - Pagina de USUARIS:
-        - Al fer click a la fila d'un Usuari, ara mateix apareixen les seves dades personals. Afegir a la fila un boton per a viatjar als seus Pagaments (cambi de ruta o aparició d'un modal)
+        - Al fer click a la fila d'un Usuari, ara mateix apareixen les seves dades personals. Afegir a la fila un boto per a viatjar als seus Pagaments (cambi de ruta o aparició d'un modal)
         - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
         - Afegir a la fila un boto per a assignar Usuaris a una Categoria (poden ser caselles a l'esquerra del tot per a seleccionar més d'un)
         - Reutilitzar les caselles anteriors per a poder eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)

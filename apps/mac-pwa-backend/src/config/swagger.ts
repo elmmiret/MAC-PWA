@@ -217,6 +217,7 @@ const options: swaggerJSDoc.Options = {
                         horaSortida: { type: 'string', format: 'date-time', nullable: true },
                         detalls: { type: 'string', nullable: true },
                         usuaris: { type: 'array', items: { type: 'object' } },
+                        numUsuarisNoAdmin: { type: 'integer', description: "Nombre d'usuaris de la categoria que no són administradors." },
                         rankings: { type: 'array', items: { type: 'object' } },
                         quotaConfigs: { type: 'array', items: { type: 'object' } },
                         createdAt: { type: 'string', format: 'date-time' },

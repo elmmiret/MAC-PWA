@@ -13,15 +13,18 @@ import {
     type CategoriaWithRelations,
 } from '../repositories/categoria.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
+import { AdminClaimsService } from './adminClaims.service.js';
 import { NotFoundError } from '../utils/errors.js';
 
 export class CategoriaService implements ICategoriaService {
     private repository: CategoriaRepository;
     private usuariRepository: UsuariRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new CategoriaRepository();
         this.usuariRepository = new UsuariRepository();
+        this.adminClaimsService = new AdminClaimsService();
     }
 
     // Converteix un valor Date a una cadena de temps en format HH:mm:ss,
@@ -53,7 +56,9 @@ export class CategoriaService implements ICategoriaService {
 
     // Converteix el model Prisma amb relacions en un DTO HTTP, serialitzant dates i
     // adaptant enums i relacions a identificadors.
-    private mapToDTO(category: CategoriaWithRelations): CategoriaResponseDTO {
+    // Rep la llista d'UIDs administradors per poder comptar els usuaris que no ho són:
+    // l'estat d'administrador viu al claim de Firebase, no a la base de dades.
+    private buildDTO(category: CategoriaWithRelations, adminUids: Set<string>): CategoriaResponseDTO {
         return {
             id: category.id,
             tipus: category.tipus,
@@ -63,11 +68,18 @@ export class CategoriaService implements ICategoriaService {
             horaSortida: this.toTime(category.horaSortida),
             detalls: category.detalls,
             usuaris: category.usuaris.map((user) => user.id),
+            numUsuarisNoAdmin: category.usuaris.filter(
+                (usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid),
+            ).length,
             rankings: category.rankings.map((ranking) => ranking.id),
             quotaConfigs: category.quotaConfigs.map((quota) => quota.id),
             createdAt: category.createdAt.toISOString(),
             updatedAt: category.updatedAt.toISOString(),
         };
+    }
+
+    private async mapToDTO(category: CategoriaWithRelations): Promise<CategoriaResponseDTO> {
+        return this.buildDTO(category, await this.adminClaimsService.getAdminUids());
     }
 
     private mapToMeDTO(category: CategoriaWithRelations): MeCategoriaResponseDTO {
@@ -203,7 +215,8 @@ export class CategoriaService implements ICategoriaService {
         }
 
         try {
-            return this.mapToDTO(await this.repository.create(input));
+            const created = await this.repository.create(input);
+            return this.mapToDTO(created);
         } catch (error: unknown) {
             // P2002: el tipus de la categoria ja existeix (és únic a la base de dades).
             if (this.isPrismaError(error, 'P2002')) {
@@ -229,8 +242,10 @@ export class CategoriaService implements ICategoriaService {
     }
 
     async getAll(): Promise<CategoriaResponseDTO[]> {
+        // La llista d'administradors es Demana una sola vegada per a totes les categories.
+        const adminUids = await this.adminClaimsService.getAdminUids();
         const categories = await this.repository.findAll();
-        return this.sortByTipus(categories).map((c) => this.mapToDTO(c));
+        return this.sortByTipus(categories).map((c) => this.buildDTO(c, adminUids));
     }
 
     async getByType(type: string): Promise<CategoriaResponseDTO> {
@@ -253,7 +268,8 @@ export class CategoriaService implements ICategoriaService {
         // Es comparen les hores ja parsejades: així el format (HH:mm o HH:mm:ss) no influeix.
         this.assertHoresValides(this.parseTime(finalEntrada), this.parseTime(finalSortida));
 
-        return this.mapToDTO(await this.repository.update(id, this.mapUpdateDTOToPrisma(dto)));
+        const updated = await this.repository.update(id, this.mapUpdateDTOToPrisma(dto));
+        return this.mapToDTO(updated);
     }
 
     private async updateUsers(id: string, userIds: string[], set: boolean): Promise<CategoriaResponseDTO> {
@@ -343,7 +359,7 @@ export class CategoriaService implements ICategoriaService {
         return {
             updated: true,
             message: 'Categories oficials actualitzades correctament.',
-            categories: updated.map((category) => this.mapToDTO(category)),
+            categories: await Promise.all(updated.map((category) => this.mapToDTO(category))),
         };
     }
 

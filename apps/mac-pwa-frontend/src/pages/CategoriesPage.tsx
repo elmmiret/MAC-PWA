@@ -266,7 +266,14 @@ export function CategoriesPage() {
                     // Toda la fila abre el modal de atletas. Los botones de editar y
                     // eliminar detienen la propagación para no abrirlo por error.
                     onClick={() => setAtletesCategoria(categoria)}
-                    className="cursor-pointer hover:bg-brand-50/60"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setAtletesCategoria(categoria);
+                      }
+                    }}
+                    tabIndex={0}
+                    className="cursor-pointer hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
                   >
                     <td className="px-2 py-4" onClick={(event) => event.stopPropagation()}>
                       <EditIconButton
@@ -282,21 +289,7 @@ export function CategoriesPage() {
                     <td className="px-5 py-4 tabular-nums text-text-secondary">
                       {categoria.horaEntrada && categoria.horaSortida ? `${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : '—'}
                     </td>
-                    <td className="px-5 py-4 tabular-nums text-text-secondary">
-                      {/* Botón real (accesible con teclado) para la misma acción que la fila. */}
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setAtletesCategoria(categoria);
-                        }}
-                        aria-label={`Mostra els atletes de ${categoria.tipus}`}
-                        title={`Mostra els atletes de ${categoria.tipus}`}
-                        className="min-h-11 w-full rounded-xl px-2 text-left tabular-nums transition-colors hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-accent-500"
-                      >
-                        {categoria.usuaris.length}
-                      </button>
-                    </td>
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.numUsuarisNoAdmin}</td>
                     <td className="px-2 py-4" onClick={(event) => event.stopPropagation()}>
                       <DeleteIconButton
                         label={`Elimina la categoria ${categoria.tipus}`}
@@ -314,7 +307,14 @@ export function CategoriesPage() {
               <li
                 key={categoria.id}
                 onClick={() => setAtletesCategoria(categoria)}
-                className="cursor-pointer rounded-2xl border border-brand-100 bg-surface p-4"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setAtletesCategoria(categoria);
+                  }
+                }}
+                tabIndex={0}
+                className="cursor-pointer rounded-2xl border border-brand-100 bg-surface p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
               >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">{categoria.tipus}</h2>
@@ -336,20 +336,7 @@ export function CategoriesPage() {
                   </div>
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Usuaris</dt>
-                    <dd className="mt-1 tabular-nums text-text">
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setAtletesCategoria(categoria);
-                        }}
-                        aria-label={`Mostra els atletes de ${categoria.tipus}`}
-                        title={`Mostra els atletes de ${categoria.tipus}`}
-                        className="min-h-11 w-full rounded-xl px-2 text-left tabular-nums transition-colors hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-accent-500"
-                      >
-                        {categoria.usuaris.length}
-                      </button>
-                    </dd>
+                    <dd className="mt-1 tabular-nums text-text">{categoria.numUsuarisNoAdmin}</dd>
                   </div>
                   <div className="col-span-2">
                     <dt className="text-xs font-medium text-text-secondary">Dies i horari</dt>

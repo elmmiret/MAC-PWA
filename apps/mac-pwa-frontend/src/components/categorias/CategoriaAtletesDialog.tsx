@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
 import { ApiError, apiGet } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
+import { getUsuariDisplayName } from '../../lib/usuari';
 import { EMPTY_USUARIS_FILTERS, buildUsuarisApiQuery } from '../../lib/usuaris-filters';
 import { EmptyState, LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 
@@ -209,10 +210,8 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                     <th scope="col" className="w-12 px-2 py-3">
                       <span className="sr-only">Pagaments de l’usuari</span>
                     </th>
-                    <th scope="col" className="px-4 py-3">Nom</th>
-                    <th scope="col" className="px-4 py-3">Primer cognom</th>
-                    <th scope="col" className="px-4 py-3">Segon cognom</th>
-                    <th scope="col" className="px-4 py-3 text-right">Pagaments pendents</th>
+                    <th scope="col" className="px-4 py-3">Nom Complet</th>
+                    <th scope="col" className="px-4 py-3 text-center">Pagaments pendents</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-muted">
@@ -230,20 +229,18 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                           onClick={() => goTo('/pagaments', atleta.emailPrincipal)}
                         />
                       </td>
-                      <td className="px-4 py-3 text-text">{atleta.nom ?? '—'}</td>
-                      <td className="px-4 py-3 text-text-secondary">{atleta.cognom1 ?? '—'}</td>
-                      <td className="px-4 py-3 text-text-secondary">{atleta.cognom2 ?? '—'}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-text">{getUsuariDisplayName(atleta)}</td>
+                      <td className="px-4 py-3 text-center">
                         {atleta.pagamentsPendents > 0 ? (
                           <span
                             title={`${atleta.pagamentsPendents} ${atleta.pagamentsPendents === 1 ? 'pagament pendent' : 'pagaments pendents'}`}
                             aria-label={`${atleta.pagamentsPendents} ${atleta.pagamentsPendents === 1 ? 'pagament pendent' : 'pagaments pendents'}`}
-                            className="inline-flex justify-end"
+                            className="inline-flex justify-center"
                           >
                             <PendingIcon count={atleta.pagamentsPendents} />
                           </span>
                         ) : (
-                          <span title="Cap pagament pendent" aria-label="Cap pagament pendent" className="inline-flex justify-end">
+                          <span title="Cap pagament pendent" aria-label="Cap pagament pendent" className="inline-flex justify-center">
                             <PaidIcon />
                           </span>
                         )}
