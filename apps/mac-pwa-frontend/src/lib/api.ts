@@ -78,8 +78,17 @@ async function parseJson<T>(response: Response): Promise<T> {
       : `Error ${response.status}`;
     throw new ApiError(message, response.status, body);
   }
-  const body: unknown = await response.json();
-  return body as T;
+
+  // Una respuesta sin cuerpo (por ejemplo, un 204 No Content de los endpoints DELETE)
+  // no tiene JSON que parsear. Si se intentara, response.json() lanzaría un error de
+  // sintaxis y el llamante creería que la operación ha fallado cuando en realidad
+  // ha ido bien. Se devuelve undefined en su lugar.
+  if (response.status === 204) return undefined as T;
+
+  const text = await response.text();
+  if (text.trim() === '') return undefined as T;
+
+  return JSON.parse(text) as T;
 }
 
 export async function apiGet<T>(input: RequestInfo | URL): Promise<T> {

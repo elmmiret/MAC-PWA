@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, TEstat } from '@prisma/client';
 import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
@@ -55,6 +55,7 @@ export class AuthService implements IAuthService {
             iban: usuari.iban,
             categoriaId: usuari.categoriaId,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
+            pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
             createdAt: usuari.createdAt.toISOString(),
             updatedAt: usuari.updatedAt.toISOString(),
         };

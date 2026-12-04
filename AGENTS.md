@@ -139,6 +139,47 @@ From `mac-pwa-backend/`:
 - `POST /api/categories/updateAnyNaixement` recomputes `anyNaixement` for the 10 **official** categories only (`SUB_8` → `MASTER`); the three non-official ones are not touched.
   - It compares **every** official category against `computeAnyNaixement()` and only writes the ones that differ, so it is idempotent (a second call returns `updated: false`). It used to check only the first category of the list, which made it answer "ja tenen els anys correctes" even when another category was wrong.
 
+## Managing categories from the frontend
+
+- `CategoriesPage` (`/categories`, admin only) has a **Nova Categoria** button in the header (same style as *Nova Quota*) and a pencil button per row.
+- The pencil sits in a narrow column at the far left of the table, without a visible header (`<th scope="col">` with only `sr-only` text), and in the header of the mobile cards. It uses the shared `src/components/ui/EditIconButton.tsx` (inline SVG, 44×44 px), also used by `QuotesConfigPage`.
+- `src/components/categorias/DiesActivitatSelector.tsx` is the selector of the five day "balls" (`Dl`, `Dt`, `Dc`, `Dj`, `Dv`), shared by the create and the edit dialogs:
+  - Always rendered in canonical order and centered (`justify-center`).
+  - Each ball is `aria-pressed`, 44×44 px, and its accessible name includes the visible abbreviation (`"Dilluns (Dl)"`, WCAG 2.5.3).
+- `src/components/categorias/DiesActivitatBadges.tsx` is the **read-only** version used in the *Dies* column of the table and in the mobile cards: the five balls are always shown, with the days of the category filled in. They are `<span>`, not buttons, so they cannot be selected; the balls are `aria-hidden` and an `sr-only` text carries the full day names (or `Sense dies definits`).
+- `src/components/categorias/CategoriaDialog.tsx` (create) disables in the `tipus` select the categories that already exist, and never sends `anyNaixement`. `src/components/categorias/CategoriaEditDialog.tsx` (edit) only sends `diesActivitat`, `horaEntrada`, `horaSortida` and `detalls`; the `tipus` is shown as read-only because the backend does not allow changing it.
+- Both dialogs require the two hours or none, and `horaEntrada <= horaSortida` (the backend validates it too).
+- After creating or editing, the page invalidates `['categories', user?.id]`, which is the same key `QuotesConfigPage` uses for its category dropdown, so both are refreshed.
+- Two maintenance buttons sit to the left of *Nova Categoria*:
+  - **Actualitza els anys de naixement** → `POST /api/categories/updateAnyNaixement`, shows the `message` of the response.
+  - **Assigna les categories als usuaris** → `POST /api/categories/assignCategoriesToUsers`, shows how many users changed category (`updated`).
+  - Both disable themselves while running, show the error in a `QueryError`, and invalidate `['categories', user?.id]` (the *Usuaris* counter of each category changes).
+
+## Pending payments in the users list
+
+- `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
+- `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
+
+## Athletes of a category
+
+- Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.
+- The modal lists the athletes of that category with `useInfiniteQuery` on `/usuaris/allUsuaris/paginated` and the `categoriaId` filter (same page size, stale time and gc time as `UsuarisPage`).
+- Columns: two titleless icon buttons, `Nom Complet` and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
+- The first button navigates to `/usuaris?cerca=<emailPrincipal>` (the *Nom complet / Correu* filter) and the second one to `/pagaments?cerca=<emailPrincipal>`; both close the modal first. `PagamentsPage` has no filters yet, so the second one only navigates for now.
+- The *Usuaris* counter of the table shows `CategoriaResponseDTO.numUsuarisNoAdmin`: the admin status lives only in the Firebase `admin` claim, so the service filters the category members with `AdminClaimsService.getAdminUids()`. The full list stays in `CategoriaResponseDTO.usuaris` (used by the delete confirmation, which affects every member).
+
+## Deleting categories
+
+- A trash button (`src/components/ui/DeleteIconButton.tsx`, red lines, inline SVG) sits in a second narrow column without a visible header, at the **far right** of the table, and next to the pencil in the mobile cards.
+- `ConfirmDialog` asks for confirmation and states explicitly that the users of the category will be left **without a category** (`Usuari.categoriaId` is `ON DELETE SET NULL`), and that `Assigna les categories als usuaris` will only give them an official category if their age fits one.
+- `QuotaConfig.categoriaId` and `Ranking.categoriaId` are `ON DELETE RESTRICT`, so a category with quota configs or rankings **cannot be deleted**: the service checks it before deleting and answers HTTP 400 with `No es pot eliminar la categoria «X» perquè té … Cal eliminar-los primer.`, and the frontend disables the confirm button in that case.
+
+## HTTP status codes in categories
+
+- `src/utils/errors.ts` exports `NotFoundError` (404), `InvalidFilterError` and `InvalidCursorError` (400).
+- `CategoriaService` throws `NotFoundError('Categoria no trobada.')` from `getById`, so `update`, `setUsers`, `unsetUsers` and `delete` inherit it.
+- `CategoriaController.sendError()` answers **404** for a `NotFoundError` and **400** for everything else (validation errors such as an invalid `tipus`, a non-weekday in `diesActivitat` or `horaEntrada > horaSortida`).
+
 ## Ordering the categories
 
 - `GET /api/categories` returns the categories in the **logical order of the `TCategoria` enum** (`SUB_8`, `SUB_10`, `SUB_12`, `SUB_14`, `SUB_16`, `SUB_18`, `SUB_20`, `SUB_23`, `SENIOR`, `MASTER`, `G_A_S`, `INDIVIDUAL`, `NO_ATLETA`).
@@ -182,6 +223,7 @@ From `mac-pwa-backend/`:
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
+  - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
 - The navigation differs by role:
   - Admin: Inici, Perfil, Pagaments, Rankings, Categories, QuotesConfig.
   - Non-admin: Perfil, Pagaments, Rankings.

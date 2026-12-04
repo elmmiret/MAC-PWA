@@ -4,7 +4,9 @@ import { InvalidCursorError } from '../utils/errors.js';
 import { CATEGORIES_OFICIALS } from './categoria.repository.js';
 
 const userInclude = {
-    pagaments: { select: { id: true } },
+    // Es porta l'estat dels pagaments per poder comptar els pendents (veure
+    // UsuariResponseDTO.pagamentsPendents) sense fer una consulta per usuari.
+    pagaments: { select: { id: true, estat: true } },
 } satisfies Prisma.UsuariInclude;
 
 export type UsuariWithPayments = Prisma.UsuariGetPayload<{

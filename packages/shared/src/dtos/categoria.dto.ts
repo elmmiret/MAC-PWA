@@ -67,6 +67,8 @@ export interface CategoriaResponseDTO {
     horaSortida: string | null;
     detalls: string | null;
     usuaris: string[];
+    // Nombre d'usuaris de la categoria que no són administradors.
+    numUsuarisNoAdmin: number;
     rankings: string[];
     quotaConfigs: string[];
     createdAt: string;

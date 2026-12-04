@@ -1,4 +1,4 @@
-import { Prisma, TDocument, TSexe } from '@prisma/client';
+import { Prisma, TDocument, TEstat, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildUsuariWhere } from './usuariFilters.service.js';
@@ -60,6 +60,7 @@ export class UsuariService implements IUsuariService {
             iban: usuari.iban,
             categoriaId: usuari.categoriaId,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
+            pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
             createdAt: usuari.createdAt.toISOString(),
             updatedAt: usuari.updatedAt.toISOString(),
         };

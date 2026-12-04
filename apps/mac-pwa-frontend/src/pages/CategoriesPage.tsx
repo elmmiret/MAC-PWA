@@ -8,6 +8,7 @@ import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
 import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialog';
+import { CategoriaAtletesDialog } from '../components/categorias/CategoriaAtletesDialog';
 import { DiesActivitatBadges } from '../components/categorias/DiesActivitatBadges';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
@@ -20,14 +21,19 @@ export function CategoriesPage() {
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingCategoria, setEditingCategoria] = useState<CategoriaResponseDTO | null>(null);
+  const [atletesCategoria, setAtletesCategoria] = useState<CategoriaResponseDTO | null>(null);
   const [pendingDelete, setPendingDelete] = useState<CategoriaResponseDTO | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isUpdatingYears, setIsUpdatingYears] = useState(false);
   const [isAssigning, setIsAssigning] = useState(false);
+  // Clave de la caché de categorías: la comparten esta página y el desplegable de
+  // categorías de QuotesConfigPage, así que invalidarla refresca las dos.
+  const categoriesQueryKey = ['categories', user?.id] as const;
+
   const { data, isLoading, isError, isRefetching, refetch } = useQuery({
-    queryKey: ['categories', user?.id],
+    queryKey: categoriesQueryKey,
     queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
     enabled: Boolean(user),
   });
@@ -38,13 +44,13 @@ export function CategoriesPage() {
 
     // La misma clave usa la página de quotes para su desplegable de categorías,
     // así que invalidarla también lo refresca allí.
-    void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+    void queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
   }
 
   function handleUpdated(categoria: CategoriaResponseDTO) {
     setEditingCategoria(null);
     setSuccess(`La categoria «${categoria.tipus}» s’ha actualitzat.`);
-    void queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+    void queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
   }
 
   async function confirmDelete() {
@@ -56,16 +62,28 @@ export function CategoriesPage() {
 
     try {
       await apiDelete<void>(`/categories/${categoria.id}`);
+
+      // La categoría desaparece de la lista al instante (actualización optimista de la
+      // caché) y después se vuelve a pedir al servidor para confirmar el cambio.
+      queryClient.setQueryData<CategoriaResponseDTO[]>(categoriesQueryKey, (current) =>
+        current?.filter((c) => c.id !== categoria.id),
+      );
+
       setPendingDelete(null);
       setSuccess(
         categoria.usuaris.length > 0
-          ? `La categoria «${categoria.tipus}» s’ha eliminat. Els seus ${categoria.usuaris.length} usuaris s’han quedat sense categoria.`
-          : `La categoria «${categoria.tipus}» s’ha eliminat.`,
+          ? `La categoria «${categoria.tipus}» s’ha eliminat correctament. Els seus ${categoria.usuaris.length} usuaris s’han quedat sense categoria.`
+          : `La categoria «${categoria.tipus}» s’ha eliminat correctament.`,
       );
-      await queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+
+      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
     } catch (reason) {
       setPendingDelete(null);
       setActionError(reason instanceof ApiError ? reason.message : 'No s’ha pogut eliminar la categoria.');
+
+      // Si el borrado no se ha hecho, la lista se vuelve a pedir para que la categoría
+      // siga visible (el borrado optimista solo se aplica cuando la petición va bien).
+      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
     } finally {
       setIsDeleting(false);
     }
@@ -119,7 +137,7 @@ export function CategoriesPage() {
         {},
       );
       setSuccess(response.message);
-      await queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
     } catch (reason) {
       setActionError(
         reason instanceof ApiError ? reason.message : 'No s’han pogut actualitzar els anys de naixement.',
@@ -143,7 +161,7 @@ export function CategoriesPage() {
           : `${response.updated} ${response.updated === 1 ? 'usuari ha canviat' : 'usuaris han canviat'} de categoria.`,
       );
       // El contador de usuarios de cada categoría cambia.
-      await queryClient.invalidateQueries({ queryKey: ['categories', user?.id] });
+      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
     } catch (reason) {
       setActionError(reason instanceof ApiError ? reason.message : 'No s’han pogut assignar les categories.');
     } finally {
@@ -243,8 +261,21 @@ export function CategoriesPage() {
               </thead>
               <tbody className="divide-y divide-muted">
                 {data.map((categoria) => (
-                  <tr key={categoria.id} className="hover:bg-brand-50/60">
-                    <td className="px-2 py-4">
+                  <tr
+                    key={categoria.id}
+                    // Toda la fila abre el modal de atletas. Los botones de editar y
+                    // eliminar detienen la propagación para no abrirlo por error.
+                    onClick={() => setAtletesCategoria(categoria)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setAtletesCategoria(categoria);
+                      }
+                    }}
+                    tabIndex={0}
+                    className="cursor-pointer hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
+                  >
+                    <td className="px-2 py-4" onClick={(event) => event.stopPropagation()}>
                       <EditIconButton
                         label={`Edita la categoria ${categoria.tipus}`}
                         onClick={() => setEditingCategoria(categoria)}
@@ -258,8 +289,8 @@ export function CategoriesPage() {
                     <td className="px-5 py-4 tabular-nums text-text-secondary">
                       {categoria.horaEntrada && categoria.horaSortida ? `${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : '—'}
                     </td>
-                    <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.usuaris.length}</td>
-                    <td className="px-2 py-4">
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.numUsuarisNoAdmin}</td>
+                    <td className="px-2 py-4" onClick={(event) => event.stopPropagation()}>
                       <DeleteIconButton
                         label={`Elimina la categoria ${categoria.tipus}`}
                         onClick={() => setPendingDelete(categoria)}
@@ -273,10 +304,21 @@ export function CategoriesPage() {
 
           <ul className="space-y-3 md:hidden">
             {data.map((categoria) => (
-              <li key={categoria.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+              <li
+                key={categoria.id}
+                onClick={() => setAtletesCategoria(categoria)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setAtletesCategoria(categoria);
+                  }
+                }}
+                tabIndex={0}
+                className="cursor-pointer rounded-2xl border border-brand-100 bg-surface p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">{categoria.tipus}</h2>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
                     <EditIconButton
                       label={`Edita la categoria ${categoria.tipus}`}
                       onClick={() => setEditingCategoria(categoria)}
@@ -294,7 +336,7 @@ export function CategoriesPage() {
                   </div>
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Usuaris</dt>
-                    <dd className="mt-1 tabular-nums text-text">{categoria.usuaris.length}</dd>
+                    <dd className="mt-1 tabular-nums text-text">{categoria.numUsuarisNoAdmin}</dd>
                   </div>
                   <div className="col-span-2">
                     <dt className="text-xs font-medium text-text-secondary">Dies i horari</dt>
@@ -339,6 +381,13 @@ export function CategoriesPage() {
           confirmDisabled={pendingDelete.quotaConfigs.length > 0 || pendingDelete.rankings.length > 0}
           onConfirm={() => void confirmDelete()}
           onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
+
+      {atletesCategoria ? (
+        <CategoriaAtletesDialog
+          categoria={atletesCategoria}
+          onClose={() => setAtletesCategoria(null)}
         />
       ) : null}
     </div>
