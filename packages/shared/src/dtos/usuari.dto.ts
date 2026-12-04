@@ -83,6 +83,8 @@ export interface UsuariResponseDTO {
     iban: string | null;
     categoriaId: string | null;
     pagamentIds: string[];
+    // Nombre de pagaments en estat PENDENT de l'usuari.
+    pagamentsPendents: number;
     createdAt: string;
     updatedAt: string;
 }

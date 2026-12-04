@@ -34,6 +34,7 @@ export const USUARI_FIELD_LABELS = {
   iban: 'IBAN',
   categoriaId: 'Categoria (ID)',
   pagamentIds: 'Pagaments (IDs)',
+  pagamentsPendents: 'Pagaments pendents',
   createdAt: 'Data de creació',
   updatedAt: 'Darrera actualització',
 } satisfies Record<keyof UsuariResponseDTO, string>;

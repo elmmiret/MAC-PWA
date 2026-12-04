@@ -77,6 +77,7 @@
         Al ELIMINAR una Categoria, primer diu 'No s'ha pogut eliminar la categoria', pero al refrescar, la categoria eliminada ja no apareix. Al donarli a eliminar, hauria de desapareixer de la llista i mostrar el missatge de que la Categoria X s'ha pogut eliminar correctament.
 
     - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
+    - Treure el 'botò' que hi ha a la columna Usuaris de la pagina Categoria ja que tota la fila de la Categoria ja fa la mateixa feina
 
 
 - Redireccions:

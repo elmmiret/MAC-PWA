@@ -269,6 +269,7 @@ const options: swaggerJSDoc.Options = {
                         iban: { type: 'string', nullable: true },
                         categoriaId: { type: 'string', nullable: true },
                         pagamentIds: { type: 'array', items: { type: 'string' } },
+                        pagamentsPendents: { type: 'integer', description: 'Nombre de pagaments en estat PENDENT.' },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
                     },

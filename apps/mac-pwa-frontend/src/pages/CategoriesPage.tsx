@@ -8,6 +8,7 @@ import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
 import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialog';
+import { CategoriaAtletesDialog } from '../components/categorias/CategoriaAtletesDialog';
 import { DiesActivitatBadges } from '../components/categorias/DiesActivitatBadges';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
@@ -20,6 +21,7 @@ export function CategoriesPage() {
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingCategoria, setEditingCategoria] = useState<CategoriaResponseDTO | null>(null);
+  const [atletesCategoria, setAtletesCategoria] = useState<CategoriaResponseDTO | null>(null);
   const [pendingDelete, setPendingDelete] = useState<CategoriaResponseDTO | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
@@ -259,8 +261,14 @@ export function CategoriesPage() {
               </thead>
               <tbody className="divide-y divide-muted">
                 {data.map((categoria) => (
-                  <tr key={categoria.id} className="hover:bg-brand-50/60">
-                    <td className="px-2 py-4">
+                  <tr
+                    key={categoria.id}
+                    // Toda la fila abre el modal de atletas. Los botones de editar y
+                    // eliminar detienen la propagación para no abrirlo por error.
+                    onClick={() => setAtletesCategoria(categoria)}
+                    className="cursor-pointer hover:bg-brand-50/60"
+                  >
+                    <td className="px-2 py-4" onClick={(event) => event.stopPropagation()}>
                       <EditIconButton
                         label={`Edita la categoria ${categoria.tipus}`}
                         onClick={() => setEditingCategoria(categoria)}
@@ -274,8 +282,22 @@ export function CategoriesPage() {
                     <td className="px-5 py-4 tabular-nums text-text-secondary">
                       {categoria.horaEntrada && categoria.horaSortida ? `${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : '—'}
                     </td>
-                    <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.usuaris.length}</td>
-                    <td className="px-2 py-4">
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">
+                      {/* Botón real (accesible con teclado) para la misma acción que la fila. */}
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setAtletesCategoria(categoria);
+                        }}
+                        aria-label={`Mostra els atletes de ${categoria.tipus}`}
+                        title={`Mostra els atletes de ${categoria.tipus}`}
+                        className="min-h-11 w-full rounded-xl px-2 text-left tabular-nums transition-colors hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      >
+                        {categoria.usuaris.length}
+                      </button>
+                    </td>
+                    <td className="px-2 py-4" onClick={(event) => event.stopPropagation()}>
                       <DeleteIconButton
                         label={`Elimina la categoria ${categoria.tipus}`}
                         onClick={() => setPendingDelete(categoria)}
@@ -289,10 +311,14 @@ export function CategoriesPage() {
 
           <ul className="space-y-3 md:hidden">
             {data.map((categoria) => (
-              <li key={categoria.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+              <li
+                key={categoria.id}
+                onClick={() => setAtletesCategoria(categoria)}
+                className="cursor-pointer rounded-2xl border border-brand-100 bg-surface p-4"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">{categoria.tipus}</h2>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
                     <EditIconButton
                       label={`Edita la categoria ${categoria.tipus}`}
                       onClick={() => setEditingCategoria(categoria)}
@@ -310,7 +336,20 @@ export function CategoriesPage() {
                   </div>
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Usuaris</dt>
-                    <dd className="mt-1 tabular-nums text-text">{categoria.usuaris.length}</dd>
+                    <dd className="mt-1 tabular-nums text-text">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setAtletesCategoria(categoria);
+                        }}
+                        aria-label={`Mostra els atletes de ${categoria.tipus}`}
+                        title={`Mostra els atletes de ${categoria.tipus}`}
+                        className="min-h-11 w-full rounded-xl px-2 text-left tabular-nums transition-colors hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      >
+                        {categoria.usuaris.length}
+                      </button>
+                    </dd>
                   </div>
                   <div className="col-span-2">
                     <dt className="text-xs font-medium text-text-secondary">Dies i horari</dt>
@@ -355,6 +394,13 @@ export function CategoriesPage() {
           confirmDisabled={pendingDelete.quotaConfigs.length > 0 || pendingDelete.rankings.length > 0}
           onConfirm={() => void confirmDelete()}
           onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
+
+      {atletesCategoria ? (
+        <CategoriaAtletesDialog
+          categoria={atletesCategoria}
+          onClose={() => setAtletesCategoria(null)}
         />
       ) : null}
     </div>
