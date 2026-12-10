@@ -1,12 +1,15 @@
 import { Prisma, TEstat, TQuota } from '@prisma/client';
 import type {
+    CombinacioFaltantDTO,
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
     MePagamentResponseDTO,
     PagamentListResponseDTO,
     PagamentResponseDTO,
     PagamentsPaginatsFiltersDTO,
+    PagamentsPreviewResponseDTO,
     PaginatedPagamentsResponseDTO,
+    ResumCategoriaDTO,
     UpdatePagamentsEstatDTO,
 } from 'shared';
 import type { IPagamentService } from '../interfaces/pagament.interface.js';
@@ -18,9 +21,18 @@ import {
 } from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
-import { buildPagamentWhere, parsePagamentFilters } from './pagamentFilters.service.js';
+import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
-import { InvalidCursorError } from '../utils/errors.js';
+import { InvalidCursorError, MissingQuotaConfigsError } from '../utils/errors.js';
+
+// Categoria preparada per generar pagaments: la quota config activa (si n'hi ha)
+// i els usuaris als que se'ls generarà un pagament.
+type PreparedCategory = {
+    id: string;
+    tipus: string;
+    quotaConfig: { id: string; nom: string; preuBase: number } | null;
+    usuaris: { id: string }[];
+};
 
 export class PagamentService implements IPagamentService {
     private pagamentRepository: PagamentRepository;
@@ -133,40 +145,27 @@ export class PagamentService implements IPagamentService {
             throw new Error('Cal indicar almenys una categoria.');
         }
 
-        const categories = await this.pagamentRepository.findCategoriesWithUsersAndConfigs(categoriaIds, tipus);
-        const foundIds = new Set(categories.map((c) => c.id));
-        const missingIds = categoriaIds.filter((id) => !foundIds.has(id));
-        if (missingIds.length > 0) {
-            throw new Error(`Categoria/s no trobada/s: ${missingIds.join(', ')}.`);
+        const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
+
+        // Si hi ha combinacions sense quota config activa, no es crea res i
+        // s'informen totes d'un cop, no només la primera.
+        if (faltants.length > 0) {
+            throw new MissingQuotaConfigsError(faltants, this.formatMissingMessage(faltants));
         }
 
         const dataLimit = this.computeDataLimit();
         const createInputs: { usuariId: string; quotaConfigId: string; preu: number; dataLimit: Date; motiu: string }[] = [];
 
-        // Els usuaris administradors no han de generar pagaments. L'estat d'admin només
-        // viu al claim `admin` de Firebase, així que es consulta la llista de UIDs admin
-        // (cachejada) i es descarten els usuaris que en formen part. Un usuari sense
-        // firebaseUid no ha iniciat mai sessió i, per tant, no pot ser administrador.
-        const adminUids = await this.adminClaimsService.getAdminUids();
-
         for (const categoria of categories) {
-            const activeConfig = categoria.quotaConfigs[0];
-            if (!activeConfig) {
-                throw new Error(
-                    `La categoria '${categoria.tipus}' no té una QuotaConfig de tipus '${tipus}' activa o configurada.`,
-                );
-            }
-
-            const usuaris = categoria.usuaris.filter(
-                (usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid),
-            );
-
+            // Aquí ja se sap que totes les categories tenen quota config activa.
+            const quotaConfig = categoria.quotaConfig!;
             const motiu = this.formatMotiu(tipus, categoria.tipus);
-            for (const usuari of usuaris) {
+
+            for (const usuari of categoria.usuaris) {
                 createInputs.push({
                     usuariId: usuari.id,
-                    quotaConfigId: activeConfig.id,
-                    preu: await this.computePreu(activeConfig.preuBase, usuari.id),
+                    quotaConfigId: quotaConfig.id,
+                    preu: await this.computePreu(quotaConfig.preuBase, usuari.id),
                     dataLimit,
                     motiu,
                 });
@@ -179,6 +178,94 @@ export class PagamentService implements IPagamentService {
 
         const pagaments = await this.pagamentRepository.createMany(createInputs);
         return pagaments.map((p) => this.mapToDTO(p));
+    }
+
+    // Previsualització de la generació: diu quines combinacions tipus + categoria
+    // no tenen quota config activa i quantos pagaments es crearien per categoria.
+    async previewByCategories(
+        type: string,
+        dto: CreatePagamentsByCategoriesDTO,
+    ): Promise<PagamentsPreviewResponseDTO> {
+        const tipus = this.parseType(type);
+        const categoriaIds = [...new Set(dto.categoriaIds ?? [])];
+
+        if (categoriaIds.length === 0) {
+            throw new Error('Cal indicar almenys una categoria.');
+        }
+
+        const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
+
+        const resum: ResumCategoriaDTO[] = categories
+            .filter((categoria) => categoria.quotaConfig !== null)
+            .map((categoria) => ({
+                categoriaId: categoria.id,
+                categoriaTipus: categoria.tipus,
+                quotaConfigId: categoria.quotaConfig!.id,
+                quotaConfigNom: categoria.quotaConfig!.nom,
+                preuBase: categoria.quotaConfig!.preuBase,
+                numUsuaris: categoria.usuaris.length,
+            }));
+
+        return {
+            tipus,
+            combinacionsFaltants: faltants,
+            resum,
+        };
+    }
+
+    // Prepara les categories per generar pagaments: comprova que existeixen, queda
+    // només la quota config activa del tipus demanat i descarta els usuaris
+    // administradors (que no es facturen).
+    private async prepareCategories(
+        categoriaIds: string[],
+        tipus: TQuota,
+    ): Promise<{ categories: PreparedCategory[]; faltants: CombinacioFaltantDTO[] }> {
+        const categories = await this.pagamentRepository.findCategoriesWithUsersAndConfigs(categoriaIds, tipus);
+        const foundIds = new Set(categories.map((c) => c.id));
+        const missingIds = categoriaIds.filter((id) => !foundIds.has(id));
+        if (missingIds.length > 0) {
+            throw new Error(`Categoria/s no trobada/s: ${missingIds.join(', ')}.`);
+        }
+
+        // Els usuaris administradors no han de generar pagaments. L'estat d'admin només
+        // viu al claim `admin` de Firebase, així que es consulta la llista de UIDs admin
+        // (cachejada) i es descarten els usuaris que en formen part. Un usuari sense
+        // firebaseUid no ha iniciat mai sessió i, per tant, no pot ser administrador.
+        const adminUids = await this.adminClaimsService.getAdminUids();
+
+        const prepared: PreparedCategory[] = [];
+        const faltants: CombinacioFaltantDTO[] = [];
+
+        for (const categoria of categories) {
+            const quotaConfig = categoria.quotaConfigs[0] ?? null;
+
+            if (!quotaConfig) {
+                faltants.push({
+                    categoriaId: categoria.id,
+                    categoriaTipus: categoria.tipus,
+                    tipus,
+                });
+            }
+
+            prepared.push({
+                id: categoria.id,
+                tipus: categoria.tipus,
+                quotaConfig,
+                usuaris: categoria.usuaris
+                    .filter((usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid))
+                    .map((usuari) => ({ id: usuari.id })),
+            });
+        }
+
+        return { categories: prepared, faltants };
+    }
+
+    // Missatge llegible amb la llista de combinacions que falten la quota config activa.
+    private formatMissingMessage(faltants: CombinacioFaltantDTO[]): string {
+        const llista = faltants
+            .map((combinacio) => `${combinacio.categoriaTipus} (${QUOTA_TIPUS_LABELS[combinacio.tipus]})`)
+            .join(', ');
+        return `Aquestes combinacions de tipus de quota i categoria no tenen cap quota config activa: ${llista}.`;
     }
 
     async markPaid(dto: UpdatePagamentsEstatDTO): Promise<number> {
@@ -201,7 +288,15 @@ export class PagamentService implements IPagamentService {
     }
 
     async deleteMany(dto: DeletePagamentsDTO): Promise<number> {
-        const { where } = await this.resolveSelection(dto);
+        const { where, ids, filters } = await this.resolveSelection(dto);
+
+        // Per seguretat no es permet esborrar tota la taula: si la selecció ve de
+        // filtres, com a mínim un ha de ser actiu. Una llista explícita d'ids sí que
+        // es pot esborrar sense filtres.
+        if (!ids && (!filters || !hasActivePagamentFilters(filters))) {
+            throw new Error('Cal filtrar la llista per poder eliminar els pagaments.');
+        }
+
         return this.pagamentRepository.deleteByWhere(where);
     }
 
@@ -211,7 +306,7 @@ export class PagamentService implements IPagamentService {
     private async resolveSelection(dto: {
         ids?: string[] | undefined;
         filtres?: PagamentsPaginatsFiltersDTO | undefined;
-    }): Promise<{ where: Prisma.PagamentWhereInput; ids?: string[] }> {
+    }): Promise<{ where: Prisma.PagamentWhereInput; ids?: string[]; filters?: PagamentsPaginatsFiltersDTO }> {
         const ids = [...new Set(dto.ids ?? [])];
         if (ids.length > 0) {
             return { where: { id: { in: ids } }, ids };
@@ -219,7 +314,7 @@ export class PagamentService implements IPagamentService {
 
         if (dto.filtres) {
             const filters = parsePagamentFilters(dto.filtres as Record<string, unknown>);
-            return { where: buildPagamentWhere(filters) };
+            return { where: buildPagamentWhere(filters), filters };
         }
 
         throw new Error('Cal indicar almenys un pagament.');

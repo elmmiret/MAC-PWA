@@ -9,6 +9,38 @@ const authenticated: RequestHandler[] = [verifyFirebaseToken];
 
 /**
  * @swagger
+ * /api/pagaments/preview/{type}:
+ *   post:
+ *     summary: Previsualitza la generació de pagaments per categories
+ *     description: >
+ *       No crea res: indica quines combinacions de tipus de quota i categoria no tenen
+ *       cap quota config activa (i, per tant, no es poden facturar) i quants pagaments
+ *       es crearien per cada categoria que sí que en té.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: type
+ *         required: true
+ *         schema: { type: string, enum: [LLICENCIA, ACTIVITAT, COMPETICIO, SOCI] }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/CreatePagamentsByCategoriesDTO' }
+ *     responses:
+ *       200:
+ *         description: Previsualització en format PagamentsPreviewResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PagamentsPreviewResponseDTO'
+ *       400: { description: Tipus de quota o categoria invàlids }
+ */
+router.post('/preview/:type', ...adminOnly, (req, res) => controller.previewByCategories(req, res));
+
+/**
+ * @swagger
  * /api/pagaments/byCategories/{type}:
  *   post:
  *     summary: Crea pagaments per cada usuari no administrador de les categories indicades
@@ -16,6 +48,8 @@ const authenticated: RequestHandler[] = [verifyFirebaseToken];
  *       Es crea un pagament per a cada usuari de les categories indicades que no sigui
  *       administrador. L'estat d'admin només viu al claim `admin` de Firebase, de manera
  *       que els usuaris administradors es descarten i no generen cap pagament.
+ *       Si alguna combinació de tipus i categoria no té quota config activa, no es crea
+ *       res i la resposta (HTTP 400) inclou la llista completa de combinacions que falten.
  *     tags: [Pagaments]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -83,6 +117,9 @@ router.patch('/canceled', ...adminOnly, (req, res) => controller.markCanceled(re
  * /api/pagaments:
  *   delete:
  *     summary: Elimina els pagaments indicats
+ *     description: >
+ *       Es pot enviar una llista d'ids o bé uns filtres. Si s'envien filtres, com a mínim
+ *       un ha de ser actiu: no es permet esborrar tota la taula sense filtrar-la.
  *     tags: [Pagaments]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -92,6 +129,7 @@ router.patch('/canceled', ...adminOnly, (req, res) => controller.markCanceled(re
  *           schema: { $ref: '#/components/schemas/DeletePagamentsDTO' }
  *     responses:
  *       200: { description: Pagaments eliminats }
+ *       400: { description: No s'ha indicat cap pagament o no hi ha cap filtre actiu }
  */
 router.delete('/', ...adminOnly, (req, res) => controller.deleteMany(req, res));
 

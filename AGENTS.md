@@ -171,6 +171,20 @@ From `mac-pwa-backend/`:
   - `MePagamentResponseDTO` therefore exposes `createdAt`, so the user's own list can show when the payment was created (column *Creat* of the "Els meus pagaments" table).
   - Payments created before this change keep the old motive (`Pagament de la quota '…', categoria '…', generada el dia '…'`): the frontend is the one that cleans them up for display.
 
+## Previewing the generation of payments
+
+- `POST /api/pagaments/preview/{type}` (admin only) **does not create anything**: it returns a `PagamentsPreviewResponseDTO` with:
+  - `combinacionsFaltants` — every type × category combination that has **no active `QuotaConfig`** (`{ categoriaId, categoriaTipus, tipus }`).
+  - `resum` — one entry per category that does have an active quota (`{ categoriaId, categoriaTipus, quotaConfigId, quotaConfigNom, preuBase, numUsuaris }`), where `numUsuaris` counts only the **non-admin** users.
+- The route is declared **before** `POST /byCategories/:type`, and the type travels in the path, like the creation endpoint.
+- `PagamentService.prepareCategories()` is the shared kernel: it validates the categories, keeps only the **active** quota config of the requested type and discards the admin users (`AdminClaimsService`).
+- `POST /api/pagaments/byCategories/{type}` **no longer fails on the first missing combination**: it collects them all and answers HTTP 400 with the readable message plus a `combinacionsFaltants` array, so the client can show every missing combination at once. **No payment is created** in that case.
+- The check only looks at `QuotaConfig.activa` (the season `temporadesAplicada` is not taken into account), and a category may have several quotas of the same type: the first **active** one is used.
+
+## Guard against deleting the whole table
+
+- `DELETE /api/pagaments` with `{ filtres: {...} }` requires **at least one active filter**: without them the request is rejected with HTTP 400 (`Cal filtrar la llista per poder eliminar els pagaments.`), so the "select all matching" mode can no longer wipe the table in one click. An explicit list of `ids` is still accepted without filters.
+
 ## Paginated list of payments
 
 - `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).

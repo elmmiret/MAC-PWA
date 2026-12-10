@@ -5,6 +5,35 @@ export interface CreatePagamentsByCategoriesDTO {
     categoriaIds: string[];
 }
 
+// Combinació de tipus de quota i categoria que no té cap QuotaConfig activa,
+// de manera que no es poden generar pagaments per a aquesta categoria.
+export interface CombinacioFaltantDTO {
+    categoriaId: string;
+    categoriaTipus: string;
+    tipus: QuotaTipus;
+}
+
+// Resum d'una categoria que sí que té QuotaConfig activa: quants usuaris es
+// facturaran i amb quina quota.
+export interface ResumCategoriaDTO {
+    categoriaId: string;
+    categoriaTipus: string;
+    quotaConfigId: string;
+    quotaConfigNom: string;
+    preuBase: number;
+    // Nombre d'usuaris no administradors als que se'ls generarà un pagament.
+    numUsuaris: number;
+}
+
+// Resposta de la previsualització de la generació de pagaments per categories.
+export interface PagamentsPreviewResponseDTO {
+    tipus: QuotaTipus;
+    // Combinacions tipus + categoria que no tenen QuotaConfig activa.
+    combinacionsFaltants: CombinacioFaltantDTO[];
+    // Resum per categoria amb QuotaConfig activa.
+    resum: ResumCategoriaDTO[];
+}
+
 export interface UpdatePagamentsEstatDTO {
     // Ids concrets dels pagaments a modificar.
     ids?: string[];

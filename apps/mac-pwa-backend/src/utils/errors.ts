@@ -1,3 +1,5 @@
+import type { CombinacioFaltantDTO } from 'shared';
+
 // Error de domini per a cursors de paginació que ja no existeixen
 // (p. ex. si el correu de l'usuari ha canviat entre pàgines).
 export class InvalidCursorError extends Error {
@@ -20,5 +22,18 @@ export class NotFoundError extends Error {
     constructor(message: string) {
         super(message);
         this.name = 'NotFoundError';
+    }
+}
+
+// Error de domini per a les combinacions tipus de quota + categoria que no tenen
+// cap QuotaConfig activa. Les combinacions que falten s'acompanyen al costat del
+// missatge, perquè el client les pugui mostrar totes d'un cop.
+export class MissingQuotaConfigsError extends Error {
+    combinacionsFaltants: CombinacioFaltantDTO[];
+
+    constructor(combinacionsFaltants: CombinacioFaltantDTO[], message: string) {
+        super(message);
+        this.name = 'MissingQuotaConfigsError';
+        this.combinacionsFaltants = combinacionsFaltants;
     }
 }

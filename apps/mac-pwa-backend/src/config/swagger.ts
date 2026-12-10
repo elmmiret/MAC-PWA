@@ -164,7 +164,36 @@ const options: swaggerJSDoc.Options = {
                     type: 'object',
                     required: ['categoriaIds'],
                     properties: {
-                        categoriaIds: { type: 'array', items: { type: 'string' }, minItems: 1 },
+                        categoriaIds: { type: 'array', items: { type: 'string' } },
+                    },
+                },
+                CombinacioFaltantDTO: {
+                    type: 'object',
+                    description: 'Combinació de tipus de quota i categoria sense quota config activa.',
+                    properties: {
+                        categoriaId: { type: 'string', format: 'uuid' },
+                        categoriaTipus: { type: 'string', example: 'SUB_20' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                    },
+                },
+                ResumCategoriaDTO: {
+                    type: 'object',
+                    description: 'Resum d\'una categoria amb quota config activa.',
+                    properties: {
+                        categoriaId: { type: 'string', format: 'uuid' },
+                        categoriaTipus: { type: 'string', example: 'SUB_20' },
+                        quotaConfigId: { type: 'string', format: 'uuid' },
+                        quotaConfigNom: { type: 'string' },
+                        preuBase: { type: 'number', format: 'float' },
+                        numUsuaris: { type: 'integer', description: 'Usuaris no administradors als que se\'ls generarà un pagament.' },
+                    },
+                },
+                PagamentsPreviewResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        combinacionsFaltants: { type: 'array', items: { $ref: '#/components/schemas/CombinacioFaltantDTO' } },
+                        resum: { type: 'array', items: { $ref: '#/components/schemas/ResumCategoriaDTO' } },
                     },
                 },
                 UpdatePagamentsEstatDTO: {

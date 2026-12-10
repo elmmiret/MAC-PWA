@@ -199,6 +199,14 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
 }
 
 /**
+ * Indica si hi ha algun filtre actiu. Serveix per evitar les accions massives
+ * sense cap filtre (que afectarien tota la taula).
+ */
+export function hasActivePagamentFilters(filters: PagamentsPaginatsFiltersDTO): boolean {
+    return Object.values(filters).some((value) => value !== undefined && value !== '');
+}
+
+/**
  * Converteix els filtres validats en un filtre de Prisma.
  * Retorna {} quan no hi ha cap filtre actiu.
  */

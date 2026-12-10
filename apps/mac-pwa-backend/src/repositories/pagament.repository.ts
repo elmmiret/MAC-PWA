@@ -65,7 +65,8 @@ export type CategoryWithUsersAndConfig = {
     // Es porta el firebaseUid per poder descartar els usuaris administradors
     // (l'estat d'admin només viu al claim `admin` de Firebase, no a la base de dades).
     usuaris: { id: string; firebaseUid: string | null }[];
-    quotaConfigs: { id: string; preuBase: number }[];
+    // Només les quota configs del tipus demanat que estan actives.
+    quotaConfigs: { id: string; nom: string; preuBase: number }[];
 };
 
 export class PagamentRepository {
@@ -81,7 +82,7 @@ export class PagamentRepository {
                 usuaris: { select: { id: true, firebaseUid: true } },
                 quotaConfigs: {
                     where: { tipus, activa: true },
-                    select: { id: true, preuBase: true },
+                    select: { id: true, nom: true, preuBase: true },
                 },
             },
         });
