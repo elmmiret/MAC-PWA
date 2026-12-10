@@ -217,6 +217,7 @@ From `mac-pwa-backend/`:
 
 - `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
 - The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`).
+- The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
 - The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, minimum and maximum price, and two date ranges (creation and payment date).
 - `src/lib/pagaments-filters.ts` holds the filter state, the URL round-trip (`parsePagamentsFilters` / `mergePagamentsFilters`), the API query (`buildPagamentsApiQuery`) and the active-filter counter. The runtime constants (`ESTAT_SELECTOR_OPTIONS`) live in the frontend because the `shared` package only exports types.
 - The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
@@ -225,7 +226,15 @@ From `mac-pwa-backend/`:
 
 ## Payment rows and row actions
 
-- Each row of the admin list shows the **user email**, the **QuotaConfig name**, the **price**, the **payment date** (`dataPagament`, or `—` when there is none), the **due date** (`dataLimit`) and, **below all of them**, the `motiu`. The status badge is on the right (green `PAGAT`, amber `PENDENT`, red `CANCELAT`) and the row actions are at the far right.
+- The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:
+  - The **user email** (bold) and, when it exists, the **user name and surnames**.
+  - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
+  - The **`motiu`**, cleaned up (see below), below the chips.
+- The status badge is on the right (green `PAGAT`, amber `PENDENT`, red `CANCELAT`) and the row actions are at the far right.
+- `formatPagamentMotiu()` (`src/lib/pagaments.ts`) cleans the motive **for display only** (the data in the database is not modified):
+  - The old motive (`Pagament de la quota 'LLICENCIA', categoria 'SUB_23', generada el dia '10/12/2026'`) is converted to the current format (`Quota «Llicència» · SUB_23`), so the generation date disappears from the row.
+  - A motive with any other format only loses the trailing `, generada el dia '…'`.
+  - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the motive.
 - `src/components/pagaments/PagamentRowActions.tsx` renders the two icon buttons (check = pay, cross = cancel). **They only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
 - Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
@@ -236,7 +245,8 @@ From `mac-pwa-backend/`:
 - The selection has two modes:
   - **Explicit**: the ids of the checked rows. Changing the filters clears the selection.
   - **All matching**: the header checkbox was ticked, so the action is resolved **on the server** with the current filters (`{ filtres: ... }` in the request body). Unchecking one row switches back to the explicit mode with the loaded rows.
-- The three bulk buttons sit at the top right of the page (*Marca com a pagats*, *Marca com a cancel·lats*, *Elimina*), are disabled when there is no selection, and always ask for confirmation with `ConfirmDialog`.
+- The two bulk buttons sit on the row of the status selector, at the height of the filters (*Marca com a pagats*, *Marca com a cancel·lats*); they are disabled when there is no selection and always ask for confirmation with `ConfirmDialog`.
+- The **delete** action is not one of those buttons: it is the **trash icon** of `src/components/ui/DeleteIconButton.tsx` (the same one that deletes categories, with the red inline SVG), placed in the header to the right of *Crea pagaments*. It is disabled when there is no selection and asks for confirmation with `ConfirmDialog` too.
 - The confirmation dialog states how many payments are affected and **disables the confirm button when the operation cannot be carried out** (for example, when the selection contains a payment that is not `PENDENT`).
 - The backend accepts either `{ ids: [...] }` or `{ filtres: {...} }` in `PATCH /api/pagaments/paid`, `PATCH /api/pagaments/canceled` and `DELETE /api/pagaments`:
   - `PagamentService.resolveSelection()` turns the request into a Prisma `where` (the filters are validated with the same parser as the query filters).

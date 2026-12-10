@@ -265,7 +265,7 @@ export class PagamentService implements IPagamentService {
         const llista = faltants
             .map((combinacio) => `${combinacio.categoriaTipus} (${QUOTA_TIPUS_LABELS[combinacio.tipus]})`)
             .join(', ');
-        return `Aquestes combinacions de tipus de quota i categoria no tenen cap quota config activa: ${llista}.`;
+        return `Aquestes combinacions de tipus de quota i categoria no tenen cap configuració de quota activa: ${llista}.`;
     }
 
     async markPaid(dto: UpdatePagamentsEstatDTO): Promise<number> {

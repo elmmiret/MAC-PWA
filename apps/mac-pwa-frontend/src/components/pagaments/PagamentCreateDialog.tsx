@@ -215,7 +215,7 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
                   <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
                     <p className="font-semibold">Falten quotes actives</p>
                     <p className="mt-1">
-                      Aquestes combinacions de tipus i categoria no tenen cap quota config activa, així que
+                      Aquestes combinacions de tipus i categoria no tenen cap combinació de quota activa, així que
                       no es poden generar pagaments:
                     </p>
                     <ul className="mt-1 list-disc pl-5">
