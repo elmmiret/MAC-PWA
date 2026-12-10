@@ -28,6 +28,7 @@ import {
 } from '../lib/pagaments-filters';
 import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
+import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 
 // Nombre de pagaments que es demanen per pàgina.
 const PAGAMENTS_PAGE_SIZE = 10;
@@ -172,6 +173,7 @@ function AdminPagaments() {
   const [selectAllMatching, setSelectAllMatching] = useState(false);
   const [pendingAction, setPendingAction] = useState<'paid' | 'canceled' | 'delete' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
@@ -423,6 +425,14 @@ function AdminPagaments() {
 
         {/* Accions massives sobre la selecció. */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="min-h-11 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            Crea pagaments
+          </button>
+
           {hasSelection ? (
             <span className="text-sm font-medium text-text-secondary">
               {selectedCount} seleccionats
@@ -714,6 +724,20 @@ function AdminPagaments() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {isCreateOpen ? (
+        <PagamentCreateDialog
+          categories={categoriesQuery.data ?? []}
+          onClose={() => setIsCreateOpen(false)}
+          onCreated={(created) => {
+            setIsCreateOpen(false);
+            setSuccess(`S’han creat ${created} pagaments.`);
+            // Se invalidan todas las combinaciones de filtros: los pagaments nuevos
+            // pueden aparecer en cualquiera de ellas.
+            void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+          }}
+        />
       ) : null}
 
       {pendingAction ? (

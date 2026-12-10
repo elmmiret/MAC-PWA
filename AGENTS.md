@@ -185,6 +185,17 @@ From `mac-pwa-backend/`:
 
 - `DELETE /api/pagaments` with `{ filtres: {...} }` requires **at least one active filter**: without them the request is rejected with HTTP 400 (`Cal filtrar la llista per poder eliminar els pagaments.`), so the "select all matching" mode can no longer wipe the table in one click. An explicit list of `ids` is still accepted without filters.
 
+## Creating payments from the frontend
+
+- `src/components/pagaments/PagamentCreateDialog.tsx` opens the creation form (native `<dialog>`, blurred backdrop, ESC to close) from the "Crea pagaments" button in the page header.
+  - The **type** is a `<select>` with `QUOTA_TIPUS` / `QUOTA_TIPUS_LABELS` (`src/lib/quota-config-filters.ts`).
+  - The **categories** are a list of checkboxes (one per category, with its number of non-admin users); the "Totes" and "Cap" buttons select or clear the whole list.
+  - The dialog is **read-only for the payment data**: the price, the due date and the motive are computed by the backend from the active quota config. Only the type and the categories are chosen.
+- The dialog calls `POST /api/pagaments/preview/{type}` with a `useQuery` whose key is `['pagaments', 'preview', tipus, categoriaIds]` (the ids are sorted, so the key does not change with the selection order) and `enabled` only when at least one category is selected.
+  - The **missing combinations** are shown in a red box and **the "Crea els pagaments" button stays disabled** while there is at least one.
+  - The **summary** shows, per category, the quota config, its price and the number of users to bill, plus the total number of payments to be created.
+- After creating, the page closes the dialog, shows `S’han creat N pagaments.` and invalidates the **base** query key (`['pagaments', 'infinite', userId]`).
+
 ## Paginated list of payments
 
 - `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).
