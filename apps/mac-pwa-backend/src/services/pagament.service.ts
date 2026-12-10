@@ -3,13 +3,23 @@ import type {
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
     MePagamentResponseDTO,
+    PagamentListResponseDTO,
     PagamentResponseDTO,
+    PagamentsPaginatsFiltersDTO,
+    PaginatedPagamentsResponseDTO,
     UpdatePagamentsEstatDTO,
 } from 'shared';
 import type { IPagamentService } from '../interfaces/pagament.interface.js';
-import { PagamentRepository, type PagamentWithRelations } from '../repositories/pagament.repository.js';
+import {
+    decodePagamentCursor,
+    PagamentRepository,
+    type PagamentWithListRelations,
+    type PagamentWithRelations,
+} from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
+import { buildPagamentWhere } from './pagamentFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 
 export class PagamentService implements IPagamentService {
     private pagamentRepository: PagamentRepository;
@@ -78,6 +88,32 @@ export class PagamentService implements IPagamentService {
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
             motiu: pagament.motiu,
+        };
+    }
+
+    // DTO del llistat administratiu: afegeix les dades de l'usuari i de la quota config.
+    private mapToListDTO(pagament: PagamentWithListRelations): PagamentListResponseDTO {
+        const usuariNom = [pagament.usuari.nom, pagament.usuari.cognom1, pagament.usuari.cognom2]
+            .filter((part): part is string => Boolean(part && part.trim()))
+            .join(' ');
+
+        return {
+            id: pagament.id,
+            preu: pagament.preu,
+            estat: pagament.estat,
+            dataPagament: pagament.dataPagament?.toISOString() ?? null,
+            dataLimit: pagament.dataLimit.toISOString(),
+            motiu: pagament.motiu,
+            usuariId: pagament.usuari.id,
+            usuariEmail: pagament.usuari.emailPrincipal,
+            usuariNom: usuariNom || null,
+            quotaConfigId: pagament.quotaConfig.id,
+            quotaConfigNom: pagament.quotaConfig.nom,
+            quotaConfigTipus: pagament.quotaConfig.tipus,
+            categoriaId: pagament.quotaConfig.categoria.id,
+            categoriaTipus: pagament.quotaConfig.categoria.tipus,
+            createdAt: pagament.createdAt.toISOString(),
+            updatedAt: pagament.updatedAt.toISOString(),
         };
     }
 
@@ -167,5 +203,38 @@ export class PagamentService implements IPagamentService {
     async getCurrentPagaments(firebaseUid: string): Promise<MePagamentResponseDTO[]> {
         const pagaments = await this.pagamentRepository.findByFirebaseUid(firebaseUid);
         return pagaments.map((p) => this.mapToMeDTO(p));
+    }
+
+    async obtenirPagamentsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: PagamentsPaginatsFiltersDTO;
+    }): Promise<PaginatedPagamentsResponseDTO> {
+        const where = buildPagamentWhere(params.filters);
+
+        let cursor = undefined;
+        if (params.cursor) {
+            const decoded = decodePagamentCursor(params.cursor);
+            // Un cursor amb un format invàlid o que ja no forma part del filtre
+            // es tradueix a HTTP 400 perquè el client reiniciï la llista.
+            if (!decoded || !(await this.pagamentRepository.cursorExists(where, decoded))) {
+                throw new InvalidCursorError();
+            }
+            cursor = decoded;
+        }
+
+        const { items, nextCursor } = await this.pagamentRepository.findPaginated({
+            limit: params.limit,
+            cursor,
+            where,
+        });
+
+        const total = await this.pagamentRepository.count(where);
+
+        return {
+            data: items.map((pagament) => this.mapToListDTO(pagament)),
+            nextCursor,
+            total,
+        };
     }
 }

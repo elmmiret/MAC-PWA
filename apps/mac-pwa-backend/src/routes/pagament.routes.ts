@@ -107,6 +107,118 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
 
 /**
  * @swagger
+ * /api/pagaments/paginated:
+ *   get:
+ *     summary: Obté els pagaments de manera paginada i filtrada
+ *     description: >
+ *       Retorna una pàgina de pagaments per carregar-los progressivament amb scroll.
+ *       La resposta inclou el cursor de la pàgina següent per continuar la càrrega
+ *       sense tornar a demanar els pagaments ja carregats.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre màxim de pagaments per pàgina
+ *       - in: query
+ *         name: cursor
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+ *           Si s'omet, es retorna la primera pàgina.
+ *       - in: query
+ *         name: cerca
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Text buscat al nom, cognoms i correu principal de l'usuari del pagament.
+ *           Totes les paraules han d'aparèixer.
+ *       - in: query
+ *         name: categoriaId
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Només pagaments de la categoria de la quota config indicada
+ *       - in: query
+ *         name: tipus
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [LLICENCIA, ACTIVITAT, COMPETICIO, SOCI]
+ *         description: Només pagaments del tipus de quota indicat
+ *       - in: query
+ *         name: estat
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [PENDENT, PAGAT, CANCELAT]
+ *         description: Només pagaments amb l'estat indicat
+ *       - in: query
+ *         name: preuMinim
+ *         required: false
+ *         schema:
+ *           type: number
+ *         description: Només pagaments amb preu igual o superior
+ *       - in: query
+ *         name: preuMaxim
+ *         required: false
+ *         schema:
+ *           type: number
+ *         description: Només pagaments amb preu igual o inferior
+ *       - in: query
+ *         name: dataCreacioInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-01-01"
+ *         description: Només pagaments creats a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataCreacioFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només pagaments creats fins aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataPagamentInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-01-01"
+ *         description: Només pagaments pagats a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataPagamentFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només pagaments pagats fins aquesta data (AAAA-MM-DD)
+ *     responses:
+ *       200:
+ *         description: Pàgina de pagaments en format PaginatedPagamentsResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PaginatedPagamentsResponseDTO'
+ *       400:
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
+ *       403:
+ *         description: Es requereixen permisos d'administrador
+ */
+router.get('/paginated', ...adminOnly, (req, res) => controller.getAllPaginated(req, res));
+
+/**
+ * @swagger
  * /api/pagaments/{ususariId}:
  *   get:
  *     summary: Obté els pagaments d'un usuari amb la informació completa

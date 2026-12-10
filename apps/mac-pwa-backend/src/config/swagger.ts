@@ -206,6 +206,39 @@ const options: swaggerJSDoc.Options = {
                         motiu: { type: 'string' },
                     },
                 },
+                PagamentListResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        preu: { type: 'number', format: 'float' },
+                        estat: { type: 'string', enum: ['PENDENT', 'PAGAT', 'CANCELAT'] },
+                        dataPagament: { type: 'string', format: 'date-time', nullable: true },
+                        dataLimit: { type: 'string', format: 'date-time' },
+                        motiu: { type: 'string' },
+                        usuariId: { type: 'string' },
+                        usuariEmail: { type: 'string', description: "Correu principal de l'usuari del pagament." },
+                        usuariNom: { type: 'string', nullable: true, description: "Nom i cognoms de l'usuari del pagament." },
+                        quotaConfigId: { type: 'string' },
+                        quotaConfigNom: { type: 'string', description: 'Nom de la quota config assignada al pagament.' },
+                        quotaConfigTipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        categoriaId: { type: 'string' },
+                        categoriaTipus: { type: 'string', description: 'Categoria de la quota config del pagament.' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                PaginatedPagamentsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/PagamentListResponseDTO' },
+                        },
+                        nextCursor: { type: 'string', nullable: true },
+                        total: { type: 'integer' },
+                    },
+                },
                 CategoriaResponseDTO: {
                     type: 'object',
                     properties: {

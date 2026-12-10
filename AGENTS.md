@@ -167,6 +167,23 @@ From `mac-pwa-backend/`:
   - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
   - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
 
+## Paginated list of payments
+
+- `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).
+- The route is declared **before** `GET /:ususariId`, otherwise Express would match `/paginated` as a user id.
+- Query parameters (all combined with `AND`):
+  - `cerca` — free text, max 100 chars, over the user's name, surnames and main email (every word must match, accent-sensitive `ILIKE`).
+  - `categoriaId` — the category of the payment's **QuotaConfig** (not the user's category): the payment stays linked to the category that was billed.
+  - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
+  - `estat` — `PENDENT` | `PAGAT` | `CANCELAT` (omitted = no filter).
+  - `preuMinim` / `preuMaxim` — both `>= 0`; `preuMinim > preuMaxim` is rejected.
+  - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
+  - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
+  - Date bounds are inclusive and resolved in `Europe/Madrid` (`src/utils/zoned-date.ts`); the end bound cannot be in the future.
+- The cursor is **composite**: `createdAt` + `id`, encoded in base64url (`encodePagamentCursor` / `decodePagamentCursor` in `pagament.repository.ts`). `createdAt` is not unique, so the id breaks the tie and no row is repeated or skipped. The order is `createdAt desc, id desc`.
+- An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
+- The filter parsing and the Prisma `where` builder live in `src/services/pagamentFilters.service.ts` (same shape as `usuariFilters.service.ts`).
+
 ## Athletes of a category
 
 - Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.

@@ -1,3 +1,6 @@
+import type { PaginatedResponseDTO } from './pagination.dto.js';
+import type { QuotaTipus } from './quotaConfig.dto.js';
+
 export interface CreatePagamentsByCategoriesDTO {
     categoriaIds: string[];
 }
@@ -30,3 +33,66 @@ export interface MePagamentResponseDTO {
     dataLimit: string;
     motiu: string;
 }
+
+// Estat del pagament. Ha de coincidir amb l'enum TEstat de Prisma.
+export type PagamentEstat = 'PENDENT' | 'PAGAT' | 'CANCELAT';
+
+// Filtres aplicables al llistat paginat de pagaments.
+// Els filtres no aplicats s'ometen; cada rang de dates és independent
+// (es pot filtrar només per l'inici, només pel fi o per tots dos).
+export interface PagamentsPaginatsFiltersDTO {
+    // Text lliure: es cerca al nom, cognoms i correu principal de l'usuari.
+    cerca?: string;
+    // Categoria de la QuotaConfig del pagament (Categoria.id).
+    categoriaId?: string;
+    // Tipus de la quota del pagament.
+    tipus?: QuotaTipus;
+    // Estat del pagament.
+    estat?: PagamentEstat;
+    // Preu mínim i màxim del pagament.
+    preuMinim?: number;
+    preuMaxim?: number;
+    // Rang de dates de creació del pagament (AAAA-MM-DD).
+    dataCreacioInici?: string;
+    dataCreacioFi?: string;
+    // Rang de dates de pagament (AAAA-MM-DD): només aplica als pagaments pagats.
+    dataPagamentInici?: string;
+    dataPagamentFi?: string;
+}
+
+// Paràmetres de consulta acceptats per la paginació de pagaments.
+export interface PagamentsPaginatsQueryDTO extends PagamentsPaginatsFiltersDTO {
+    // Nombre màxim de pagaments per pàgina (1-100).
+    limit?: number;
+    // Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+    cursor?: string;
+}
+
+// Pagament amb les dades relacionades que mostra el llistat administratiu.
+export interface PagamentListResponseDTO {
+    id: string;
+    preu: number;
+    estat: string;
+    dataPagament: string | null;
+    dataLimit: string;
+    motiu: string;
+    usuariId: string;
+    // Correu principal de l'usuari del pagament.
+    usuariEmail: string;
+    // Nom i cognoms de l'usuari (null si no en té).
+    usuariNom: string | null;
+    quotaConfigId: string;
+    // Nom de la quota config assignada al pagament.
+    quotaConfigNom: string;
+    // Tipus de la quota config (LLICENCIA, ACTIVITAT, COMPETICIO o SOCI).
+    quotaConfigTipus: string;
+    // Categoria de la quota config del pagament.
+    categoriaId: string;
+    categoriaTipus: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+// Resposta paginada de pagaments.
+export type PaginatedPagamentsResponseDTO = PaginatedResponseDTO<PagamentListResponseDTO>;
+

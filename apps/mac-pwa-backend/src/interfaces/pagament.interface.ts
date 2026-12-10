@@ -2,6 +2,8 @@ import type {
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
     MePagamentResponseDTO,
+    PagamentsPaginatsFiltersDTO,
+    PaginatedPagamentsResponseDTO,
     PagamentResponseDTO,
     UpdatePagamentsEstatDTO,
 } from 'shared';
@@ -13,4 +15,9 @@ export interface IPagamentService {
     deleteMany(dto: DeletePagamentsDTO): Promise<number>;
     getByUsuariId(usuariId: string): Promise<PagamentResponseDTO[]>;
     getCurrentPagaments(firebaseUid: string): Promise<MePagamentResponseDTO[]>;
+    obtenirPagamentsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: PagamentsPaginatsFiltersDTO;
+    }): Promise<PaginatedPagamentsResponseDTO>;
 }

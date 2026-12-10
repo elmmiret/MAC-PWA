@@ -6,7 +6,11 @@ import type {
     UpdatePagamentsEstatDTO,
 } from 'shared';
 import { PagamentService } from '../services/pagament.service.js';
+import { parsePagamentFilters } from '../services/pagamentFilters.service.js';
 import { getRouteParam } from '../utils/route-params.js';
+import { getQueryParam } from '../utils/query-params.js';
+import { parseCursorQuery, parseLimitQuery } from '../utils/pagination.js';
+import { InvalidCursorError, InvalidFilterError } from '../utils/errors.js';
 
 export class PagamentController {
     private service: PagamentService;
@@ -76,6 +80,26 @@ export class PagamentController {
             res.status(200).json(await this.service.getCurrentPagaments(firebaseUid));
         } catch (error: any) {
             res.status(400).json({ message: error.message });
+        }
+    }
+
+    async getAllPaginated(req: Request, res: Response): Promise<void> {
+        try {
+            const limit = parseLimitQuery(getQueryParam(req.query.limit));
+            const cursor = parseCursorQuery(getQueryParam(req.query.cursor));
+            const filters = parsePagamentFilters(req.query as Record<string, unknown>);
+
+            res.status(200).json(await this.service.obtenirPagamentsPaginats({ limit, cursor, filters }));
+        } catch (error: unknown) {
+            if (error instanceof InvalidCursorError || error instanceof InvalidFilterError) {
+                res.status(400).json({ message: error.message });
+                return;
+            }
+
+            const message = error instanceof Error
+                ? error.message
+                : "S'ha produït un error en obtenir els pagaments.";
+            res.status(500).json({ message });
         }
     }
 }
