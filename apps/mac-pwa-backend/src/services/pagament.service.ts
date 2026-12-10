@@ -19,6 +19,7 @@ import {
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildPagamentWhere, parsePagamentFilters } from './pagamentFilters.service.js';
+import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
 import { InvalidCursorError } from '../utils/errors.js';
 
 export class PagamentService implements IPagamentService {
@@ -45,9 +46,10 @@ export class PagamentService implements IPagamentService {
         return limit;
     }
 
-    private formatMotiu(tipus: TQuota, categoriaTipus: string, data: Date): string {
-        const dataStr = data.toLocaleDateString('ca-ES');
-        return `Pagament de la quota '${tipus}', categoria '${categoriaTipus}', generada el dia '${dataStr}'`;
+    // Motiu del pagament: el tipus de quota (en català) i la categoria. La data de
+    // generació no s'hi inclou perquè ja consta al camp createdAt del pagament.
+    private formatMotiu(tipus: TQuota, categoriaTipus: string): string {
+        return `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus}`;
     }
 
     private async computePreu(preuBase: number, id: string): Promise<number> {
@@ -88,6 +90,9 @@ export class PagamentService implements IPagamentService {
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
             motiu: pagament.motiu,
+            // Data de creació del pagament: el motiu ja no la inclou, així que s'exposa
+            // explícitament perquè el llistat de l'usuari la pugui mostrar.
+            createdAt: pagament.createdAt.toISOString(),
         };
     }
 
@@ -135,7 +140,6 @@ export class PagamentService implements IPagamentService {
             throw new Error(`Categoria/s no trobada/s: ${missingIds.join(', ')}.`);
         }
 
-        const now = new Date();
         const dataLimit = this.computeDataLimit();
         const createInputs: { usuariId: string; quotaConfigId: string; preu: number; dataLimit: Date; motiu: string }[] = [];
 
@@ -157,7 +161,7 @@ export class PagamentService implements IPagamentService {
                 (usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid),
             );
 
-            const motiu = this.formatMotiu(tipus, categoria.tipus, now);
+            const motiu = this.formatMotiu(tipus, categoria.tipus);
             for (const usuari of usuaris) {
                 createInputs.push({
                     usuariId: usuari.id,

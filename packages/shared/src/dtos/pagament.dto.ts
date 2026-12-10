@@ -39,6 +39,9 @@ export interface MePagamentResponseDTO {
     dataPagament: string | null;
     dataLimit: string;
     motiu: string;
+    // Data de creació del pagament: el motiu no la inclou, de manera que s'exposa
+    // explícitament perquè el llistat de l'usuari la pugui mostrar.
+    createdAt: string;
 }
 
 // Estat del pagament. Ha de coincidir amb l'enum TEstat de Prisma.

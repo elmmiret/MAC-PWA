@@ -166,6 +166,10 @@ From `mac-pwa-backend/`:
   - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
   - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
   - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
+- The **motiu** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23` (the quota type in Catalan plus the category). It does **not** include the generation date: that is already in `Pagament.createdAt`.
+  - `PagamentService.formatMotiu()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
+  - `MePagamentResponseDTO` therefore exposes `createdAt`, so the user's own list can show when the payment was created (column *Creat* of the "Els meus pagaments" table).
+  - Payments created before this change keep the old motive (`Pagament de la quota '…', categoria '…', generada el dia '…'`): the frontend is the one that cleans them up for display.
 
 ## Paginated list of payments
 

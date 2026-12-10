@@ -103,6 +103,7 @@ function MyPagaments() {
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
                   <th scope="col" className="px-5 py-3">Concepte</th>
+                  <th scope="col" className="px-5 py-3">Creat</th>
                   <th scope="col" className="px-5 py-3">Venciment</th>
                   <th scope="col" className="px-5 py-3">Import</th>
                   <th scope="col" className="px-5 py-3">Estat</th>
@@ -112,6 +113,7 @@ function MyPagaments() {
                 {data.map((pagament, index) => (
                   <tr key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">{pagament.motiu}</th>
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.createdAt)}</td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.dataLimit)}</td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</td>
                     <td className="px-5 py-4">
@@ -136,10 +138,14 @@ function MyPagaments() {
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
+                    <dt className="text-xs font-medium text-text-secondary">Creat</dt>
+                    <dd className="mt-1 tabular-nums text-text">{formatDate(pagament.createdAt)}</dd>
+                  </div>
+                  <div className="text-right">
                     <dt className="text-xs font-medium text-text-secondary">Venciment</dt>
                     <dd className="mt-1 tabular-nums text-text">{formatDate(pagament.dataLimit)}</dd>
                   </div>
-                  <div className="text-right">
+                  <div>
                     <dt className="text-xs font-medium text-text-secondary">Import</dt>
                     <dd className="mt-1 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</dd>
                   </div>
