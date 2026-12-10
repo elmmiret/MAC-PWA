@@ -184,6 +184,12 @@ From `mac-pwa-backend/`:
 - An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
 - The filter parsing and the Prisma `where` builder live in `src/services/pagamentFilters.service.ts` (same shape as `usuariFilters.service.ts`).
 
+## Paying and canceling payments
+
+- `PATCH /api/pagaments/paid` sets `dataPagament` to the current date, so the list shows when the payment was paid.
+- `PATCH /api/pagaments/canceled` only changes the status: a canceled payment has no `dataPagament`.
+- Both endpoints are **all or nothing**: every payment must exist and be in `PENDENT` state. `PagamentService.assertAllPending()` checks it before writing and answers HTTP 400 (`Tots els pagaments han d'estar en estat PENDENT: N no ho estan.` / `Aquests pagaments no existeixen: …`), so no payment is changed when the selection is not valid. The `updateMany` keeps `estat: PENDENT` as a safety net and the service checks that the number of updated rows matches the number of ids.
+
 ## Athletes of a category
 
 - Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.

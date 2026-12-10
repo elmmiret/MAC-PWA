@@ -180,13 +180,51 @@ export class PagamentService implements IPagamentService {
     async markPaid(dto: UpdatePagamentsEstatDTO): Promise<number> {
         const ids = [...new Set(dto.ids ?? [])];
         if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
-        return this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.PAGAT);
+
+        await this.assertAllPending(ids);
+
+        // En marcar el pagament com a pagat s'assigna la data actual: així queda
+        // reflectit quan s'ha pagat.
+        const updated = await this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.PAGAT, new Date());
+        if (updated !== ids.length) {
+            throw new Error('Algun dels pagaments ja no està en estat PENDENT. Torna-ho a provar.');
+        }
+        return updated;
     }
 
     async markCanceled(dto: UpdatePagamentsEstatDTO): Promise<number> {
         const ids = [...new Set(dto.ids ?? [])];
         if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
-        return this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.CANCELAT);
+
+        await this.assertAllPending(ids);
+
+        // Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
+        const updated = await this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.CANCELAT);
+        if (updated !== ids.length) {
+            throw new Error('Algun dels pagaments ja no està en estat PENDENT. Torna-ho a provar.');
+        }
+        return updated;
+    }
+
+    // Comprova que tots els pagaments indicats existeixin i estiguin en estat PENDENT.
+    // Si n'hi ha algun que no, no es canvia cap: l'error es tradueix a HTTP 400.
+    private async assertAllPending(ids: string[]): Promise<void> {
+        const existents = await this.pagamentRepository.findByIds(ids);
+        const found = new Set(existents.map((pagament) => pagament.id));
+
+        const missing = ids.filter((id) => !found.has(id));
+        if (missing.length > 0) {
+            const shown = missing.slice(0, 5).join(', ');
+            const suffix = missing.length > 5 ? ` (i ${missing.length - 5} més)` : '';
+            throw new Error(`Aquests pagaments no existeixen: ${shown}${suffix}.`);
+        }
+
+        const notPending = existents.filter((pagament) => pagament.estat !== TEstat.PENDENT);
+        if (notPending.length > 0) {
+            throw new Error(
+                `Tots els pagaments han d'estar en estat PENDENT: ${notPending.length} no ho estan.`,
+            );
+        }
     }
 
     async deleteMany(dto: DeletePagamentsDTO): Promise<number> {

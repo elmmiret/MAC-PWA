@@ -101,10 +101,15 @@ export class PagamentRepository {
         });
     }
 
-    async updateEstatOnlyPendent(ids: string[], estat: TEstat): Promise<number> {
+    // Canvia l'estat dels pagaments que encara estan PENDENT. La data de pagament
+    // només s'assigna quan el pagament passa a PAGAT.
+    async updateEstatOnlyPendent(ids: string[], estat: TEstat, dataPagament?: Date): Promise<number> {
         const result = await prisma.pagament.updateMany({
             where: { id: { in: ids }, estat: TEstat.PENDENT },
-            data: { estat },
+            data: {
+                estat,
+                ...(dataPagament ? { dataPagament } : {}),
+            },
         });
         return result.count;
     }
