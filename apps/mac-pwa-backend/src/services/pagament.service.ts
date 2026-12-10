@@ -1,4 +1,4 @@
-import { TEstat, TQuota } from '@prisma/client';
+import { Prisma, TEstat, TQuota } from '@prisma/client';
 import type {
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
@@ -18,7 +18,7 @@ import {
 } from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
-import { buildPagamentWhere } from './pagamentFilters.service.js';
+import { buildPagamentWhere, parsePagamentFilters } from './pagamentFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
 
 export class PagamentService implements IPagamentService {
@@ -178,59 +178,70 @@ export class PagamentService implements IPagamentService {
     }
 
     async markPaid(dto: UpdatePagamentsEstatDTO): Promise<number> {
-        const ids = [...new Set(dto.ids ?? [])];
-        if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
+        const { where, ids } = await this.resolveSelection(dto);
 
-        await this.assertAllPending(ids);
+        await this.assertAllPending(where, ids);
 
         // En marcar el pagament com a pagat s'assigna la data actual: així queda
         // reflectit quan s'ha pagat.
-        const updated = await this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.PAGAT, new Date());
-        if (updated !== ids.length) {
-            throw new Error('Algun dels pagaments ja no està en estat PENDENT. Torna-ho a provar.');
-        }
-        return updated;
+        return this.pagamentRepository.updateEstatByWhere(where, TEstat.PAGAT, new Date());
     }
 
     async markCanceled(dto: UpdatePagamentsEstatDTO): Promise<number> {
-        const ids = [...new Set(dto.ids ?? [])];
-        if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
+        const { where, ids } = await this.resolveSelection(dto);
 
-        await this.assertAllPending(ids);
+        await this.assertAllPending(where, ids);
 
         // Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
-        const updated = await this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.CANCELAT);
-        if (updated !== ids.length) {
-            throw new Error('Algun dels pagaments ja no està en estat PENDENT. Torna-ho a provar.');
+        return this.pagamentRepository.updateEstatByWhere(where, TEstat.CANCELAT);
+    }
+
+    async deleteMany(dto: DeletePagamentsDTO): Promise<number> {
+        const { where } = await this.resolveSelection(dto);
+        return this.pagamentRepository.deleteByWhere(where);
+    }
+
+    // Resol la selecció del client: o bé uns ids concrets, o bé un filtre (per
+    // exemple, tots els pagaments que hi ha a la llista filtrada, encara que no
+    // estiguin carregats). Els filtres rebuts es validen abans d'aplicar-los.
+    private async resolveSelection(dto: {
+        ids?: string[] | undefined;
+        filtres?: PagamentsPaginatsFiltersDTO | undefined;
+    }): Promise<{ where: Prisma.PagamentWhereInput; ids?: string[] }> {
+        const ids = [...new Set(dto.ids ?? [])];
+        if (ids.length > 0) {
+            return { where: { id: { in: ids } }, ids };
         }
-        return updated;
+
+        if (dto.filtres) {
+            const filters = parsePagamentFilters(dto.filtres as Record<string, unknown>);
+            return { where: buildPagamentWhere(filters) };
+        }
+
+        throw new Error('Cal indicar almenys un pagament.');
     }
 
     // Comprova que tots els pagaments indicats existeixin i estiguin en estat PENDENT.
     // Si n'hi ha algun que no, no es canvia cap: l'error es tradueix a HTTP 400.
-    private async assertAllPending(ids: string[]): Promise<void> {
-        const existents = await this.pagamentRepository.findByIds(ids);
-        const found = new Set(existents.map((pagament) => pagament.id));
+    private async assertAllPending(where: Prisma.PagamentWhereInput, ids?: string[]): Promise<void> {
+        if (ids) {
+            const existents = await this.pagamentRepository.findByIds(ids);
+            const found = new Set(existents.map((pagament) => pagament.id));
 
-        const missing = ids.filter((id) => !found.has(id));
-        if (missing.length > 0) {
-            const shown = missing.slice(0, 5).join(', ');
-            const suffix = missing.length > 5 ? ` (i ${missing.length - 5} més)` : '';
-            throw new Error(`Aquests pagaments no existeixen: ${shown}${suffix}.`);
+            const missing = ids.filter((id) => !found.has(id));
+            if (missing.length > 0) {
+                const shown = missing.slice(0, 5).join(', ');
+                const suffix = missing.length > 5 ? ` (i ${missing.length - 5} més)` : '';
+                throw new Error(`Aquests pagaments no existeixen: ${shown}${suffix}.`);
+            }
         }
 
-        const notPending = existents.filter((pagament) => pagament.estat !== TEstat.PENDENT);
-        if (notPending.length > 0) {
+        const notPending = await this.pagamentRepository.countNotPending(where);
+        if (notPending > 0) {
             throw new Error(
-                `Tots els pagaments han d'estar en estat PENDENT: ${notPending.length} no ho estan.`,
+                `Tots els pagaments han d'estar en estat PENDENT: ${notPending} no ho estan.`,
             );
         }
-    }
-
-    async deleteMany(dto: DeletePagamentsDTO): Promise<number> {
-        const ids = [...new Set(dto.ids ?? [])];
-        if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
-        return this.pagamentRepository.deleteMany(ids);
     }
 
     async getByUsuariId(usuariId: string): Promise<PagamentResponseDTO[]> {

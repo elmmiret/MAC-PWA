@@ -7,9 +7,10 @@ import type {
   PagamentListResponseDTO,
   PaginatedPagamentsResponseDTO,
 } from 'shared';
-import { ApiError, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { formatCurrency, formatDate } from '../lib/format';
 import { todayInAppTimeZone } from '../lib/date';
@@ -21,6 +22,7 @@ import {
   hasActivePagamentsFilters,
   mergePagamentsFilters,
   parsePagamentsFilters,
+  toPagamentsFiltersDto,
   type EstatSelector,
   type PagamentsFiltersState,
 } from '../lib/pagaments-filters';
@@ -158,6 +160,12 @@ function AdminPagaments() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  // Ids marcats explícitament i flag de «tota la llista filtrada» (per quan hi ha
+  // pagaments que encara no estan carregats).
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'paid' | 'canceled' | 'delete' | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
@@ -202,7 +210,25 @@ function AdminPagaments() {
   );
   const total = pagamentsQuery.data?.pages[0]?.total ?? 0;
 
+  // Estat de la selecció: quants pagaments hi ha seleccionats i si la casella
+  // de la capçalera s'ha de mostrar a mitges.
+  const allLoadedSelected = pagaments.length > 0 && pagaments.every((pagament) => selectedIds.includes(pagament.id));
+  const someLoadedSelected = selectedIds.length > 0 && !allLoadedSelected;
+  const selectedCount = selectAllMatching ? total : selectedIds.length;
+  const hasSelection = selectedCount > 0;
+
+  // La selecció només es pot aplicar si tots els pagaments seleccionats són PENDENT
+  // (el backend ho torna a validar, també quan la selecció és «tota la llista»).
+  const selectionHasNotPending = useMemo(
+    () => pagaments.some((pagament) => selectedIds.includes(pagament.id) && pagament.estat !== 'PENDENT'),
+    [pagaments, selectedIds],
+  );
+  const canChangeEstat = hasSelection && !selectionHasNotPending;
+
   function handleFiltersChange(next: PagamentsFiltersState) {
+    // La selecció es refereix al filtre anterior: en canviar-lo, es deselecciona tot.
+    setSelectedIds([]);
+    setSelectAllMatching(false);
     setSearchParams(mergePagamentsFilters(searchParams, next), { preventScrollReset: true });
   }
 
@@ -243,6 +269,110 @@ function AdminPagaments() {
     }
   }
 
+  // Marca o desmarca un pagament. Si estava seleccionat «tot el filtre», en
+  // desmarcar un fila es passa a una selecció explícita de les files carregades.
+  function toggleRow(id: string) {
+    if (selectAllMatching) {
+      setSelectAllMatching(false);
+      setSelectedIds(pagaments.filter((pagament) => pagament.id !== id).map((pagament) => pagament.id));
+      return;
+    }
+
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id],
+    );
+  }
+
+  // La casella de la capçalera selecciona tots els pagaments que compleixen el
+  // filtre actual, encara que no estiguin carregats (per això el backend rep
+  // els filtres en lloc dels ids).
+  function toggleAll() {
+    if (selectAllMatching || allLoadedSelected) {
+      setSelectAllMatching(false);
+      setSelectedIds([]);
+      return;
+    }
+
+    setSelectAllMatching(true);
+    setSelectedIds(pagaments.map((pagament) => pagament.id));
+  }
+
+  // Aplica l'acció massiva: per ids o, si està marcada tota la llista filtrada,
+  // pel filtre actual (ho resol el servidor).
+  async function confirmBulkAction() {
+    if (!pendingAction) return;
+
+    setIsSubmitting(true);
+    setActionError(null);
+
+    const payload = selectAllMatching
+      ? { filtres: toPagamentsFiltersDto(queryFilters) }
+      : { ids: selectedIds };
+
+    try {
+      if (pendingAction === 'delete') {
+        const result = await apiDelete<{ deleted: number }>('/pagaments', payload);
+        setSuccess(`S’han eliminat ${result.deleted} pagaments.`);
+      } else {
+        const result = await apiPatch<{ updated: number }>(`/pagaments/${pendingAction}`, payload);
+        setSuccess(
+          pendingAction === 'paid'
+            ? `S’han marcat com a pagats ${result.updated} pagaments.`
+            : `S’han marcat com a cancel·lats ${result.updated} pagaments.`,
+        );
+      }
+
+      setPendingAction(null);
+      setSelectedIds([]);
+      setSelectAllMatching(false);
+
+      await queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+    } catch (error) {
+      setActionError(
+        error instanceof ApiError ? error.message : 'No s’ha pogut completar l’operació.',
+      );
+      setPendingAction(null);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function renderBulkConfirmMessage() {
+    if (!pendingAction) return null;
+
+    const scope = selectAllMatching
+      ? `Els ${selectedCount} pagaments que coincideixen amb els filtres`
+      : `Els ${selectedCount} pagaments seleccionats`;
+
+    if (pendingAction === 'delete') {
+      return (
+        <p>
+          {scope} s’eliminaran de forma permanent. Aquesta acció no es pot desfer.
+        </p>
+      );
+    }
+
+    return (
+      <>
+        <p>
+          {scope} es marcaran com a{' '}
+          <strong className="text-text">{pendingAction === 'paid' ? 'pagats' : 'cancel·lats'}</strong>.
+        </p>
+        {selectionHasNotPending ? (
+          <p className="mt-2 text-red-700">
+            Hi ha pagaments seleccionats que no estan en estat PENDENT. Tots els pagaments han
+            d’estar en estat PENDENT per poder-los canviar.
+          </p>
+        ) : (
+          <p className="mt-2">
+            Tots els pagaments han d’estar en estat PENDENT. Si n’hi ha algun que no, no es
+            canviarà cap.
+          </p>
+        )}
+      </>
+    );
+  }
+
   // Carrega la pàgina següent quan el sentinel entra a la zona visible.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pagamentsQuery;
@@ -273,15 +403,53 @@ function AdminPagaments() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Pagaments</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          {pagamentsQuery.isSuccess
-            ? hasFilters
-              ? `${total} pagaments coincideixen amb els filtres`
-              : `${total} pagaments`
-            : 'Gestiona els pagaments del club.'}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Pagaments</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {pagamentsQuery.isSuccess
+              ? hasFilters
+                ? `${total} pagaments coincideixen amb els filtres`
+                : `${total} pagaments`
+              : 'Gestiona els pagaments del club.'}
+          </p>
+        </div>
+
+        {/* Accions massives sobre la selecció. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {hasSelection ? (
+            <span className="text-sm font-medium text-text-secondary">
+              {selectedCount} seleccionats
+            </span>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setPendingAction('paid')}
+            disabled={!hasSelection}
+            className="min-h-11 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Marca com a pagats
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPendingAction('canceled')}
+            disabled={!hasSelection}
+            className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Marca com a cancel·lats
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPendingAction('delete')}
+            disabled={!hasSelection}
+            className="min-h-11 rounded-xl border border-red-300 bg-surface px-4 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Elimina
+          </button>
+        </div>
       </header>
 
       {success ? (
@@ -388,6 +556,18 @@ function AdminPagaments() {
               <caption className="sr-only">Pagaments del club</caption>
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
+                  <th scope="col" className="w-12 px-3 py-3">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={selectAllMatching || allLoadedSelected}
+                      ref={(node) => {
+                        if (node) node.indeterminate = someLoadedSelected;
+                      }}
+                      onChange={toggleAll}
+                      aria-label="Selecciona tots els pagaments"
+                    />
+                  </th>
                   <th scope="col" className="px-5 py-3">Pagament</th>
                   <th scope="col" className="px-5 py-3 text-center">Estat</th>
                   <th scope="col" className="w-28 px-5 py-3">
@@ -398,6 +578,15 @@ function AdminPagaments() {
               <tbody className="divide-y divide-muted">
                 {pagaments.map((pagament) => (
                   <tr key={pagament.id} className="hover:bg-brand-50/60">
+                    <td className="w-12 px-3 py-4">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                        checked={selectAllMatching || selectedIds.includes(pagament.id)}
+                        onChange={() => toggleRow(pagament.id)}
+                        aria-label={`Selecciona el pagament de ${pagament.usuariEmail}`}
+                      />
+                    </td>
                     <th scope="row" className="px-5 py-4 text-left font-normal">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -436,14 +625,23 @@ function AdminPagaments() {
           <ul className="space-y-3 md:hidden">
             {pagaments.map((pagament) => (
               <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="break-words font-semibold text-text">{pagament.usuariEmail}</p>
-                    <p className="mt-0.5 break-words text-sm text-text-secondary">{pagament.quotaConfigNom}</p>
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                    checked={selectAllMatching || selectedIds.includes(pagament.id)}
+                    onChange={() => toggleRow(pagament.id)}
+                    aria-label={`Selecciona el pagament de ${pagament.usuariEmail}`}
+                  />
+                  <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words font-semibold text-text">{pagament.usuariEmail}</p>
+                      <p className="mt-0.5 break-words text-sm text-text-secondary">{pagament.quotaConfigNom}</p>
+                    </div>
+                    <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
+                      {statusLabel(pagament.estat)}
+                    </span>
                   </div>
-                  <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
-                    {statusLabel(pagament.estat)}
-                  </span>
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
@@ -510,6 +708,31 @@ function AdminPagaments() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {pendingAction ? (
+        <ConfirmDialog
+          title={
+            pendingAction === 'delete'
+              ? 'Eliminar els pagaments seleccionats'
+              : pendingAction === 'paid'
+                ? 'Marcar com a pagats'
+                : 'Marcar com a cancel·lats'
+          }
+          message={renderBulkConfirmMessage()}
+          confirmLabel={
+            pendingAction === 'delete'
+              ? 'Elimina'
+              : pendingAction === 'paid'
+                ? 'Marca com a pagats'
+                : 'Marca com a cancel·lats'
+          }
+          isPending={isSubmitting}
+          confirmDisabled={pendingAction === 'delete' ? !hasSelection : !canChangeEstat}
+          destructive={pendingAction === 'delete'}
+          onConfirm={() => void confirmBulkAction()}
+          onCancel={() => setPendingAction(null)}
+        />
       ) : null}
     </div>
   );

@@ -6,11 +6,18 @@ export interface CreatePagamentsByCategoriesDTO {
 }
 
 export interface UpdatePagamentsEstatDTO {
-    ids: string[];
+    // Ids concrets dels pagaments a modificar.
+    ids?: string[];
+    // Filtres: s'apliquen a tots els pagaments que els compleixen (per exemple,
+    // tots els que hi ha a la llista filtrada, encara que no estiguin carregats).
+    filtres?: PagamentsPaginatsFiltersDTO;
 }
 
 export interface DeletePagamentsDTO {
-    ids: string[];
+    // Ids concrets dels pagaments a eliminar.
+    ids?: string[];
+    // Filtres: s'eliminen tots els pagaments que els compleixen.
+    filtres?: PagamentsPaginatsFiltersDTO;
 }
 
 export interface PagamentResponseDTO {

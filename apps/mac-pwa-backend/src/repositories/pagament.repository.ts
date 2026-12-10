@@ -101,11 +101,11 @@ export class PagamentRepository {
         });
     }
 
-    // Canvia l'estat dels pagaments que encara estan PENDENT. La data de pagament
-    // només s'assigna quan el pagament passa a PAGAT.
-    async updateEstatOnlyPendent(ids: string[], estat: TEstat, dataPagament?: Date): Promise<number> {
+    // Canvia l'estat de tots els pagaments que compleixen el filtre i que estan PENDENT.
+    // La data de pagament només s'assigna quan el pagament passa a PAGAT.
+    async updateEstatByWhere(where: Prisma.PagamentWhereInput, estat: TEstat, dataPagament?: Date): Promise<number> {
         const result = await prisma.pagament.updateMany({
-            where: { id: { in: ids }, estat: TEstat.PENDENT },
+            where: { AND: [where, { estat: TEstat.PENDENT }] },
             data: {
                 estat,
                 ...(dataPagament ? { dataPagament } : {}),
@@ -114,10 +114,16 @@ export class PagamentRepository {
         return result.count;
     }
 
-    async deleteMany(ids: string[]): Promise<number> {
-        const result = await prisma.pagament.deleteMany({
-            where: { id: { in: ids } },
+    // Compta els pagaments del filtre que NO estan en estat PENDENT.
+    async countNotPending(where: Prisma.PagamentWhereInput): Promise<number> {
+        return prisma.pagament.count({
+            where: { AND: [where, { estat: { not: TEstat.PENDENT } }] },
         });
+    }
+
+    // Elimina tots els pagaments que compleixen el filtre.
+    async deleteByWhere(where: Prisma.PagamentWhereInput): Promise<number> {
+        const result = await prisma.pagament.deleteMany({ where });
         return result.count;
     }
 

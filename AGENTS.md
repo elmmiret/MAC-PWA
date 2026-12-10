@@ -201,6 +201,21 @@ From `mac-pwa-backend/`:
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
 - Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
 
+## Selecting payments and bulk actions
+
+- Every row (and the mobile card) has a **checkbox on the far left**, and the table header has a checkbox that selects **all the payments matching the current filter, even the ones that are not loaded**.
+- The selection has two modes:
+  - **Explicit**: the ids of the checked rows. Changing the filters clears the selection.
+  - **All matching**: the header checkbox was ticked, so the action is resolved **on the server** with the current filters (`{ filtres: ... }` in the request body). Unchecking one row switches back to the explicit mode with the loaded rows.
+- The three bulk buttons sit at the top right of the page (*Marca com a pagats*, *Marca com a cancel·lats*, *Elimina*), are disabled when there is no selection, and always ask for confirmation with `ConfirmDialog`.
+- The confirmation dialog states how many payments are affected and **disables the confirm button when the operation cannot be carried out** (for example, when the selection contains a payment that is not `PENDENT`).
+- The backend accepts either `{ ids: [...] }` or `{ filtres: {...} }` in `PATCH /api/pagaments/paid`, `PATCH /api/pagaments/canceled` and `DELETE /api/pagaments`:
+  - `PagamentService.resolveSelection()` turns the request into a Prisma `where` (the filters are validated with the same parser as the query filters).
+  - `assertAllPending()` refuses the whole operation (HTTP 400) if any matching payment is not `PENDENT`, so nothing is changed.
+  - The update is done with `updateMany` over the `where` (no ids are loaded into memory), and `deleteByWhere` removes the matching payments.
+- `src/lib/pagaments-filters.ts` holds `toPagamentsFiltersDto()`, which converts the filter state into the DTO that the bulk endpoints expect.
+- `apiDelete()` in `src/lib/api.ts` accepts an optional body (the `DELETE /api/pagaments` endpoint needs the ids or the filters).
+
 ## Paying and canceling payments
 
 - `PATCH /api/pagaments/paid` sets `dataPagament` to the current date, so the list shows when the payment was paid.

@@ -113,6 +113,9 @@ function buildDateRangeCondition(
 function getRawValue(query: Record<string, unknown>, key: string): string | undefined {
     const value = query[key];
     if (typeof value === 'string') return value.trim();
+    // Els filtres também poden arribar al cos de la petició (accions massives),
+    // on els preus s'envien com a nombres.
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
     if (Array.isArray(value) && typeof value[0] === 'string') return value[0].trim();
     return undefined;
 }

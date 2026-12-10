@@ -1,4 +1,4 @@
-import type { PagamentEstat, QuotaTipus } from 'shared';
+import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
 import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
 
 // Estat dels pagaments (han de coincidir amb l'enum TEstat de Prisma).
@@ -148,4 +148,24 @@ export function countActivePagamentsFilters(filters: PagamentsFiltersState): num
 
 export function hasActivePagamentsFilters(filters: PagamentsFiltersState): boolean {
   return countActivePagamentsFilters(filters) > 0;
+}
+
+// Converteix l'estat dels filtres en el DTO de filtres que espera el backend
+// (per a les accions massives que es resolen al servidor).
+export function toPagamentsFiltersDto(filters: PagamentsFiltersState): PagamentsPaginatsFiltersDTO {
+  const dto: PagamentsPaginatsFiltersDTO = {};
+
+  // 'tots' no és un filtre: no s'envia.
+  if (filters.estat !== 'tots') dto.estat = filters.estat;
+  if (filters.cerca) dto.cerca = filters.cerca;
+  if (filters.categoriaId) dto.categoriaId = filters.categoriaId;
+  if (filters.tipus) dto.tipus = filters.tipus;
+  if (filters.preuMinim) dto.preuMinim = Number(filters.preuMinim);
+  if (filters.preuMaxim) dto.preuMaxim = Number(filters.preuMaxim);
+  if (filters.dataCreacioInici) dto.dataCreacioInici = filters.dataCreacioInici;
+  if (filters.dataCreacioFi) dto.dataCreacioFi = filters.dataCreacioFi;
+  if (filters.dataPagamentInici) dto.dataPagamentInici = filters.dataPagamentInici;
+  if (filters.dataPagamentFi) dto.dataPagamentFi = filters.dataPagamentFi;
+
+  return dto;
 }

@@ -169,16 +169,34 @@ const options: swaggerJSDoc.Options = {
                 },
                 UpdatePagamentsEstatDTO: {
                     type: 'object',
-                    required: ['ids'],
+                    description: "Es pot indicar una llista d'ids o bé uns filtres. Amb els filtres l'acció s'aplica a tots els pagaments que els compleixen, encara que no estiguin carregats a la llista.",
                     properties: {
-                        ids: { type: 'array', items: { type: 'string' }, minItems: 1 },
+                        ids: { type: 'array', items: { type: 'string' } },
+                        filtres: { $ref: '#/components/schemas/PagamentsPaginatsFiltersDTO' },
                     },
                 },
                 DeletePagamentsDTO: {
                     type: 'object',
-                    required: ['ids'],
+                    description: "Es pot indicar una llista d'ids o bé uns filtres. Amb els filtres s'eliminen tots els pagaments que els compleixen.",
                     properties: {
-                        ids: { type: 'array', items: { type: 'string' }, minItems: 1 },
+                        ids: { type: 'array', items: { type: 'string' } },
+                        filtres: { $ref: '#/components/schemas/PagamentsPaginatsFiltersDTO' },
+                    },
+                },
+                PagamentsPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: 'Filtres del llistat paginat de pagaments.',
+                    properties: {
+                        cerca: { type: 'string' },
+                        categoriaId: { type: 'string', format: 'uuid' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                        estat: { type: 'string', enum: ['PENDENT', 'PAGAT', 'CANCELAT'] },
+                        preuMinim: { type: 'number' },
+                        preuMaxim: { type: 'number' },
+                        dataCreacioInici: { type: 'string', example: '2026-01-01' },
+                        dataCreacioFi: { type: 'string', example: '2026-12-31' },
+                        dataPagamentInici: { type: 'string', example: '2026-01-01' },
+                        dataPagamentFi: { type: 'string', example: '2026-12-31' },
                     },
                 },
                 PagamentResponseDTO: {

@@ -87,6 +87,7 @@
 
 - Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin. (no assignar Categoria als admin, aixi no es generaran Pagaments)
 - Mirar de reutilitzar el maxim de components / utils possibles, tant al front com al back
+- Obligar a que quan un atleta es menor d'edat, se li ha d'assignar un tutor (amb els seus atributs obligatoris) amb el seu IBAN. Necesari per a la generació de l'arxiu XML
 
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
