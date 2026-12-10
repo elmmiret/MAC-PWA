@@ -160,6 +160,13 @@ From `mac-pwa-backend/`:
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
 
+## Generating payments by categories
+
+- `POST /api/pagaments/byCategories/{type}` creates a payment **only for the non-admin users** of the indicated categories.
+  - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
+  - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
+  - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
+
 ## Athletes of a category
 
 - Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.

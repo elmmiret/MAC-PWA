@@ -13,7 +13,9 @@ export type PagamentWithRelations = Prisma.PagamentGetPayload<{
 export type CategoryWithUsersAndConfig = {
     id: string;
     tipus: string;
-    usuaris: { id: string }[];
+    // Es porta el firebaseUid per poder descartar els usuaris administradors
+    // (l'estat d'admin només viu al claim `admin` de Firebase, no a la base de dades).
+    usuaris: { id: string; firebaseUid: string | null }[];
     quotaConfigs: { id: string; preuBase: number }[];
 };
 
@@ -27,7 +29,7 @@ export class PagamentRepository {
             select: {
                 id: true,
                 tipus: true,
-                usuaris: { select: { id: true } },
+                usuaris: { select: { id: true, firebaseUid: true } },
                 quotaConfigs: {
                     where: { tipus, activa: true },
                     select: { id: true, preuBase: true },

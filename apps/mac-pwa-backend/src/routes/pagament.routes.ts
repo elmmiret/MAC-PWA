@@ -11,7 +11,11 @@ const authenticated: RequestHandler[] = [verifyFirebaseToken];
  * @swagger
  * /api/pagaments/byCategories/{type}:
  *   post:
- *     summary: Crea pagaments per cada usuari de les categories indicades
+ *     summary: Crea pagaments per cada usuari no administrador de les categories indicades
+ *     description: >
+ *       Es crea un pagament per a cada usuari de les categories indicades que no sigui
+ *       administrador. L'estat d'admin només viu al claim `admin` de Firebase, de manera
+ *       que els usuaris administradors es descarten i no generen cap pagament.
  *     tags: [Pagaments]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
