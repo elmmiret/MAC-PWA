@@ -1,8 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { CategoriaResponseDTO, MePagamentResponseDTO, PaginatedPagamentsResponseDTO } from 'shared';
-import { ApiError, apiGet } from '../lib/api';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  CategoriaResponseDTO,
+  MePagamentResponseDTO,
+  PagamentListResponseDTO,
+  PaginatedPagamentsResponseDTO,
+} from 'shared';
+import { ApiError, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
@@ -20,6 +25,7 @@ import {
   type PagamentsFiltersState,
 } from '../lib/pagaments-filters';
 import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
+import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 
 // Nombre de pagaments que es demanen per pàgina.
 const PAGAMENTS_PAGE_SIZE = 10;
@@ -147,7 +153,11 @@ function MyPagaments() {
 
 function AdminPagaments() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
@@ -159,6 +169,10 @@ function AdminPagaments() {
   const queryFilters = useMemo(() => ({ ...filters, cerca: cercaDebounced }), [filters, cercaDebounced]);
 
   const pagamentsQueryKey = ['pagaments', 'infinite', user?.id, queryFilters] as const;
+
+  // Clave base de la lista: cada combinación de filtros es una entrada distinta de
+  // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
+  const pagamentsBaseQueryKey = ['pagaments', 'infinite', user?.id] as const;
 
   const pagamentsQuery = useInfiniteQuery({
     queryKey: pagamentsQueryKey,
@@ -203,6 +217,32 @@ function AdminPagaments() {
     });
   }
 
+  // Marca un pagament com a pagat o cancel·lat. El backend només ho permet si el
+  // pagament està en PENDENT; si no, torna un error 400 amb el motiu.
+  async function updateEstat(pagament: PagamentListResponseDTO, action: 'paid' | 'canceled') {
+    setPendingId(pagament.id);
+    setActionError(null);
+    setSuccess(null);
+
+    try {
+      await apiPatch<{ updated: number }>(`/pagaments/${action}`, { ids: [pagament.id] });
+
+      setSuccess(
+        action === 'paid'
+          ? `El pagament de ${pagament.usuariEmail} s’ha marcat com a pagat.`
+          : `El pagament de ${pagament.usuariEmail} s’ha marcat com a cancel·lat.`,
+      );
+
+      // Se invalidan todas las combinaciones de filtros: el cambio de estado puede
+      // alterar qué pagaments muestra cada filtro.
+      await queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut actualitzar el pagament.');
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   // Carrega la pàgina següent quan el sentinel entra a la zona visible.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pagamentsQuery;
@@ -243,6 +283,28 @@ function AdminPagaments() {
             : 'Gestiona els pagaments del club.'}
         </p>
       </header>
+
+      {success ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900"
+        >
+          <span className="min-w-0 flex-1">{success}</span>
+          <button
+            type="button"
+            onClick={() => setSuccess(null)}
+            aria-label="Tanca el missatge"
+            className="min-h-11 min-w-11 rounded-lg text-xl leading-none text-green-800 transition-colors hover:bg-green-100"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <QueryError message={actionError} onRetry={() => setActionError(null)} />
+      ) : null}
 
       {/* Selector principal d'estat: tots, pendent, pagat o cancel·lat. */}
       <div
@@ -322,26 +384,48 @@ function AdminPagaments() {
       {pagaments.length > 0 ? (
         <>
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
-            <table className="w-full min-w-[52rem] text-left text-sm">
+            <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Pagaments del club</caption>
               <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
                 <tr>
-                  <th scope="col" className="px-5 py-3">Concepte</th>
-                  <th scope="col" className="px-5 py-3">Venciment</th>
-                  <th scope="col" className="px-5 py-3">Import</th>
-                  <th scope="col" className="px-5 py-3">Estat</th>
+                  <th scope="col" className="px-5 py-3">Pagament</th>
+                  <th scope="col" className="px-5 py-3 text-center">Estat</th>
+                  <th scope="col" className="w-28 px-5 py-3">
+                    <span className="sr-only">Accions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted">
                 {pagaments.map((pagament) => (
                   <tr key={pagament.id} className="hover:bg-brand-50/60">
-                    <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">{pagament.motiu}</th>
-                    <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.dataLimit)}</td>
-                    <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</td>
-                    <td className="px-5 py-4">
+                    <th scope="row" className="px-5 py-4 text-left font-normal">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="break-words font-semibold text-text">{pagament.usuariEmail}</span>
+                          <span className="break-words text-text-secondary">· {pagament.quotaConfigNom}</span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
+                          <span className="font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</span>
+                          <span className="tabular-nums">
+                            Data de pagament: {pagament.dataPagament ? formatDate(pagament.dataPagament) : '—'}
+                          </span>
+                          <span className="tabular-nums">Venciment: {formatDate(pagament.dataLimit)}</span>
+                        </div>
+                        <p className="mt-1 break-words text-xs text-text-secondary">{pagament.motiu}</p>
+                      </div>
+                    </th>
+                    <td className="px-5 py-4 text-center">
                       <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
                         {statusLabel(pagament.estat)}
                       </span>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <PagamentRowActions
+                        pagament={pagament}
+                        isPending={pendingId === pagament.id}
+                        onMarkPaid={() => void updateEstat(pagament, 'paid')}
+                        onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -353,21 +437,39 @@ function AdminPagaments() {
             {pagaments.map((pagament) => (
               <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
-                  <h2 className="min-w-0 break-words font-semibold text-text">{pagament.motiu}</h2>
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-text">{pagament.usuariEmail}</p>
+                    <p className="mt-0.5 break-words text-sm text-text-secondary">{pagament.quotaConfigNom}</p>
+                  </div>
                   <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
                     {statusLabel(pagament.estat)}
                   </span>
                 </div>
-                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
+                <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
+                  <div>
+                    <dt className="text-xs font-medium text-text-secondary">Import</dt>
+                    <dd className="mt-1 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</dd>
+                  </div>
+                  <div className="text-right">
+                    <dt className="text-xs font-medium text-text-secondary">Data de pagament</dt>
+                    <dd className="mt-1 tabular-nums text-text">
+                      {pagament.dataPagament ? formatDate(pagament.dataPagament) : '—'}
+                    </dd>
+                  </div>
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Venciment</dt>
                     <dd className="mt-1 tabular-nums text-text">{formatDate(pagament.dataLimit)}</dd>
                   </div>
-                  <div className="text-right">
-                    <dt className="text-xs font-medium text-text-secondary">Import</dt>
-                    <dd className="mt-1 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</dd>
-                  </div>
                 </dl>
+                <p className="mt-3 break-words text-xs text-text-secondary">{pagament.motiu}</p>
+                <div className="mt-3 flex justify-end border-t border-muted pt-3">
+                  <PagamentRowActions
+                    pagament={pagament}
+                    isPending={pendingId === pagament.id}
+                    onMarkPaid={() => void updateEstat(pagament, 'paid')}
+                    onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                  />
+                </div>
               </li>
             ))}
           </ul>

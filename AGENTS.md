@@ -194,6 +194,13 @@ From `mac-pwa-backend/`:
 - The list is loaded with `useInfiniteQuery` on `/pagaments/paginated` plus an `IntersectionObserver` sentinel and a "Carrega més pagaments" button; `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`.
 - `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users and payments filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
 
+## Payment rows and row actions
+
+- Each row of the admin list shows the **user email**, the **QuotaConfig name**, the **price**, the **payment date** (`dataPagament`, or `—` when there is none), the **due date** (`dataLimit`) and, **below all of them**, the `motiu`. The status badge is on the right (green `PAGAT`, amber `PENDENT`, red `CANCELAT`) and the row actions are at the far right.
+- `src/components/pagaments/PagamentRowActions.tsx` renders the two icon buttons (check = pay, cross = cancel). **They only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
+- The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
+- Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
+
 ## Paying and canceling payments
 
 - `PATCH /api/pagaments/paid` sets `dataPagament` to the current date, so the list shows when the payment was paid.
