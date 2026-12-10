@@ -85,6 +85,8 @@
         - Afegir a la fila un boto per a assignar Usuaris a una Categoria (poden ser caselles a l'esquerra del tot per a seleccionar més d'un)
         - Reutilitzar les caselles anteriors per a poder eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)
 
+- Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin.
+
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
 - Repassar el pach de temporadesAplicada de QuotaConfig (que es puguin afegir i eliminar temporades, i que apareguin en ordre descendent (crec que ja passa))

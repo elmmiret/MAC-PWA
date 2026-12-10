@@ -9,14 +9,17 @@ import type {
 import type { IPagamentService } from '../interfaces/pagament.interface.js';
 import { PagamentRepository, type PagamentWithRelations } from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
+import { AdminClaimsService } from './adminClaims.service.js';
 
 export class PagamentService implements IPagamentService {
     private pagamentRepository: PagamentRepository;
     private usuariRepository: UsuariRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.pagamentRepository = new PagamentRepository();
         this.usuariRepository = new UsuariRepository();
+        this.adminClaimsService = new AdminClaimsService();
     }
 
     private parseType(value: string): TQuota {
@@ -100,6 +103,12 @@ export class PagamentService implements IPagamentService {
         const dataLimit = this.computeDataLimit();
         const createInputs: { usuariId: string; quotaConfigId: string; preu: number; dataLimit: Date; motiu: string }[] = [];
 
+        // Els usuaris administradors no han de generar pagaments. L'estat d'admin només
+        // viu al claim `admin` de Firebase, així que es consulta la llista de UIDs admin
+        // (cachejada) i es descarten els usuaris que en formen part. Un usuari sense
+        // firebaseUid no ha iniciat mai sessió i, per tant, no pot ser administrador.
+        const adminUids = await this.adminClaimsService.getAdminUids();
+
         for (const categoria of categories) {
             const activeConfig = categoria.quotaConfigs[0];
             if (!activeConfig) {
@@ -108,8 +117,12 @@ export class PagamentService implements IPagamentService {
                 );
             }
 
+            const usuaris = categoria.usuaris.filter(
+                (usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid),
+            );
+
             const motiu = this.formatMotiu(tipus, categoria.tipus, now);
-            for (const usuari of categoria.usuaris) {
+            for (const usuari of usuaris) {
                 createInputs.push({
                     usuariId: usuari.id,
                     quotaConfigId: activeConfig.id,
@@ -121,7 +134,7 @@ export class PagamentService implements IPagamentService {
         }
 
         if (createInputs.length === 0) {
-            throw new Error('No hi ha usuaris associats a les categories indicades.');
+            throw new Error('No hi ha usuaris no administradors associats a les categories indicades.');
         }
 
         const pagaments = await this.pagamentRepository.createMany(createInputs);
