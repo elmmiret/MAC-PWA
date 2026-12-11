@@ -332,8 +332,9 @@ From `mac-pwa-backend/`:
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
 - The navigation differs by role:
-  - Admin: Inici, Perfil, Pagaments, Rankings, Categories, QuotesConfig.
+  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Rankings, Categories, QuotesConfig.
   - Non-admin: Perfil, Pagaments, Rankings.
+  - The items live in `ALL_NAV_ITEMS` (`src/components/layout/AppLayout.tsx`) and are rendered by both the sidebar and the bottom navigation; the *Usuaris* entry (just below *Inici*) uses the new `UsersIcon` of `src/components/icons.tsx` and is admin-only.
 
 ## Regenerating PWA icons
 
