@@ -164,7 +164,7 @@ From `mac-pwa-backend/`:
 
 - The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column at the **far left** of the table (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
-- At the **far right** of the row there is the shared receipt icon `src/components/ui/PaymentsIconButton.tsx`, which opens the user's payments dialog.
+- At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<emailPrincipal>`.
 - The page has **no** "Torna a l'inici" link any more.
 
 ## Payments of a single user
@@ -174,7 +174,9 @@ From `mac-pwa-backend/`:
   - The filters are **local state** of the dialog (they are not written to the URL): the status selector (`PagamentsEstatSelector`, shared with `PagamentsPage`) plus the collapsible panel with quota type, overdue, minimum/maximum price and the two date ranges. The free-text search and the category filter are hidden (`showCerca` / `showCategoria` of `PagamentsFilters`).
   - Each row shows the payment details (`PagamentDetails` with `showUsuari={false}`, so the email and the name are not repeated), the status icon and the row actions (`PagamentRowActions`, only for pending payments). There are **no selection checkboxes** and **no** "Crea pagaments" button.
   - The dialog reuses the `useInfiniteQuery` + `IntersectionObserver` pattern of `PagamentsPage` (same page size, stale time and gc time).
+  - In the header, at the right of the user's name, there is a **chevron button** that closes the dialog and goes to `/pagaments?cerca=<emailPrincipal>` (the email shows up in the page's search box, like the athletes dialog does).
 - The receipt icon button is shared: `src/components/ui/PaymentsIconButton.tsx` is used by `CategoriaAtletesDialog`, by `UsuarisPage` and by the users table.
+- The chevron button is shared too: `src/components/ui/PaymentsPageIconButton.tsx` (it reuses the `ChevronRightIcon` of `src/components/icons.tsx`). It is used in the dialog header and in every row of the users table, **to the right of the receipt icon**.
 
 ## Generating payments by categories
 

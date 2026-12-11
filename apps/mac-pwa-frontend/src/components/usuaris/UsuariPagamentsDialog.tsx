@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import type { PagamentListResponseDTO, PaginatedPagamentsResponseDTO, UsuariResponseDTO } from 'shared';
 import { ApiError, apiGet, apiPatch } from '../../lib/api';
@@ -18,6 +19,7 @@ import { PagamentsEstatSelector } from '../pagaments/PagamentsEstatSelector';
 import { PagamentDetails } from '../pagaments/PagamentDetails';
 import { PagamentRowActions } from '../pagaments/PagamentRowActions';
 import { PagamentStatusIcon } from '../pagaments/PagamentStatusIcon';
+import { PaymentsPageIconButton } from '../ui/PaymentsPageIconButton';
 
 interface UsuariPagamentsDialogProps {
   usuari: UsuariResponseDTO;
@@ -34,6 +36,7 @@ const PAGAMENTS_GC_TIME_MS = 30 * 60 * 1000;
 export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariPagamentsDialogProps) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -125,6 +128,13 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
     }
   }
 
+  // Tanca el diàleg i va a la pàgina de pagaments amb el filtre de l'usuari aplicat
+  // (el correu principal es mostra al camp de cerca de la pàgina).
+  function goToPagamentsPage() {
+    onClose();
+    navigate(`/pagaments?cerca=${encodeURIComponent(usuari.emailPrincipal)}`);
+  }
+
   const isLoading = pagamentsQuery.isLoading;
   const isEmpty = pagamentsQuery.isSuccess && pagaments.length === 0;
   const errorMessage = pagamentsQuery.error instanceof ApiError
@@ -152,14 +162,20 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
           </h2>
           <p className="mt-0.5 text-sm text-text-secondary">{categoryName}</p>
         </div>
-        <button
-          type="button"
-          aria-label="Tanca la finestra"
-          onClick={onClose}
-          className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100"
-        >
-          ×
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <PaymentsPageIconButton
+            label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
+            onClick={goToPagamentsPage}
+          />
+          <button
+            type="button"
+            aria-label="Tanca la finestra"
+            onClick={onClose}
+            className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100"
+          >
+            ×
+          </button>
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">

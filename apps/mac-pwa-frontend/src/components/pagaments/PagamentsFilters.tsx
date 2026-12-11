@@ -107,9 +107,6 @@ export function PagamentsFilters({
         />
         <span className="text-sm text-text">Només els vençuts</span>
       </label>
-      <p className="mt-1.5 text-xs text-text-secondary">
-        Pagaments el venciment dels quals ja ha passat.
-      </p>
     </div>
   );
 

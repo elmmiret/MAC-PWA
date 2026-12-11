@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
@@ -20,6 +20,7 @@ import {
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { PaymentsIconButton } from '../components/ui/PaymentsIconButton';
+import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
@@ -42,6 +43,7 @@ interface SelectedUsuari {
 export function UsuarisPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [selected, setSelected] = useState<SelectedUsuari | null>(null);
   const [pagamentsUsuari, setPagamentsUsuari] = useState<UsuariResponseDTO | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,6 +98,12 @@ export function UsuarisPage() {
   function getCategoryName(usuari: UsuariResponseDTO): string {
     if (!usuari.categoriaId) return 'Sense categoria';
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
+  }
+
+  // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el correu
+  // principal es mostra al camp de cerca de la pàgina).
+  function goToPagamentsPage(usuari: UsuariResponseDTO) {
+    navigate(`/pagaments?cerca=${encodeURIComponent(usuari.emailPrincipal)}`);
   }
 
   function handleFiltersChange(next: UsuarisFiltersState) {
@@ -244,7 +252,7 @@ export function UsuarisPage() {
                     <span className="sr-only">Edita</span>
                   </th>
                   <th scope="col" className="px-5 py-3">Usuari</th>
-                  <th scope="col" className="px-5 py-3 text-right">Accions</th>
+                  <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
@@ -272,11 +280,17 @@ export function UsuarisPage() {
                           </span>
                         </button>
                       </th>
-                      <td className="w-12 px-2 py-4 text-right">
-                        <PaymentsIconButton
-                          label={`Mostra els pagaments de ${displayName}`}
-                          onClick={() => setPagamentsUsuari(usuari)}
-                        />
+                      <td className="w-24 px-2 py-4">
+                        <div className="flex items-center justify-end gap-1">
+                          <PaymentsIconButton
+                            label={`Mostra els pagaments de ${displayName}`}
+                            onClick={() => setPagamentsUsuari(usuari)}
+                          />
+                          <PaymentsPageIconButton
+                            label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
+                            onClick={() => goToPagamentsPage(usuari)}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );
@@ -310,6 +324,10 @@ export function UsuarisPage() {
                     <PaymentsIconButton
                       label={`Mostra els pagaments de ${displayName}`}
                       onClick={() => setPagamentsUsuari(usuari)}
+                    />
+                    <PaymentsPageIconButton
+                      label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
+                      onClick={() => goToPagamentsPage(usuari)}
                     />
                   </div>
                 </li>
