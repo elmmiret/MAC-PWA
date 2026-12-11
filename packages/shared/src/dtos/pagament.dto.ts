@@ -100,6 +100,8 @@ export interface PagamentsPaginatsFiltersDTO {
     // Només els pagaments el venciment dels quals ja ha passat (dataLimit anterior
     // a l'inici del dia d'avui).
     vencuts?: boolean;
+    // Usuari exacte del pagament (Usuari.id).
+    usuariId?: string;
 }
 
 // Paràmetres de consulta acceptats per la paginació de pagaments.

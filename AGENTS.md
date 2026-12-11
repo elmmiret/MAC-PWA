@@ -160,6 +160,22 @@ From `mac-pwa-backend/`:
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
 
+## The users table
+
+- The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column at the **far left** of the table (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
+- The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
+- At the **far right** of the row there is the shared receipt icon `src/components/ui/PaymentsIconButton.tsx`, which opens the user's payments dialog.
+- The page has **no** "Torna a l'inici" link any more.
+
+## Payments of a single user
+
+- `src/components/usuaris/UsuariPagamentsDialog.tsx` is the dialog with the payments of one user. It follows the structure of `CategoriaAtletesDialog` (native `<dialog>`, `showModal()`, ESC and click outside to close).
+  - The header shows the **user's name** and, below it, the user's **category**; the user filter is applied silently through the `usuariId` filter of `/api/pagaments/paginated` (it is not shown in the filter panel).
+  - The filters are **local state** of the dialog (they are not written to the URL): the status selector (`PagamentsEstatSelector`, shared with `PagamentsPage`) plus the collapsible panel with quota type, overdue, minimum/maximum price and the two date ranges. The free-text search and the category filter are hidden (`showCerca` / `showCategoria` of `PagamentsFilters`).
+  - Each row shows the payment details (`PagamentDetails` with `showUsuari={false}`, so the email and the name are not repeated), the status icon and the row actions (`PagamentRowActions`, only for pending payments). There are **no selection checkboxes** and **no** "Crea pagaments" button.
+  - The dialog reuses the `useInfiniteQuery` + `IntersectionObserver` pattern of `PagamentsPage` (same page size, stale time and gc time).
+- The receipt icon button is shared: `src/components/ui/PaymentsIconButton.tsx` is used by `CategoriaAtletesDialog`, by `UsuarisPage` and by the users table.
+
 ## Generating payments by categories
 
 - `POST /api/pagaments/byCategories/{type}` creates a payment **only for the non-admin users** of the indicated categories.
@@ -210,6 +226,7 @@ From `mac-pwa-backend/`:
   - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
   - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
   - `vencuts` — `true` | `false` (omitted = no filter): only the payments whose due date (`dataLimit`) is **before the start of today** in `Europe/Madrid`. A payment that falls due today is not overdue yet. The value is validated with `assertBoolean()`, so anything other than `true`/`false` is rejected with HTTP 400.
+  - `usuariId` — UUID of the user of the payment (**exact** match, not a text search): only that user's payments. It is validated with `assertUuid()`, so an invalid id answers HTTP 400 (`L'identificador de usuari no és vàlid.`). It is used by the user's payments dialog.
   - Date bounds are inclusive and resolved in `Europe/Madrid` (`src/utils/zoned-date.ts`); the end bound cannot be in the future.
 - The cursor is **composite**: `createdAt` + `id`, encoded in base64url (`encodePagamentCursor` / `decodePagamentCursor` in `pagament.repository.ts`). `createdAt` is not unique, so the id breaks the tie and no row is repeated or skipped. The order is `createdAt desc, id desc`.
 - An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
@@ -218,7 +235,7 @@ From `mac-pwa-backend/`:
 ## Payments page for admins
 
 - `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
-- The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`).
+- The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
 - The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
 - The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
 - The **Vençuts** checkbox sits **to the left of the price fields** (that row is a 3-column grid on `md`). It is kept in the URL as `vencuts=true` (never written when it is off) and it is also part of `toPagamentsFiltersDto()`, so the bulk actions resolved on the server respect it too.
