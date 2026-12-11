@@ -32,6 +32,7 @@ import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
 import { formatPagamentMotiu } from '../lib/pagaments';
+import { TableHeader } from '../components/ui/TableHeader';
 
 // Nombre de pagaments que es demanen per pàgina.
 const PAGAMENTS_PAGE_SIZE = 10;
@@ -104,7 +105,7 @@ function MyPagaments() {
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full min-w-[42rem] text-left text-sm">
               <caption className="sr-only">Els meus pagaments</caption>
-              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+              <TableHeader>
                 <tr>
                   <th scope="col" className="px-5 py-3">Concepte</th>
                   <th scope="col" className="px-5 py-3">Creat</th>
@@ -112,7 +113,7 @@ function MyPagaments() {
                   <th scope="col" className="px-5 py-3">Import</th>
                   <th scope="col" className="px-5 py-3">Estat</th>
                 </tr>
-              </thead>
+              </TableHeader>
               <tbody className="divide-y divide-muted">
                 {data.map((pagament, index) => (
                   <tr key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
@@ -593,9 +594,9 @@ function AdminPagaments() {
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Pagaments del club</caption>
-              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+              <TableHeader>
                 <tr>
-                  <th scope="col" className="w-12 px-3 py-3">
+                  <th scope="col" className="w-12 px-3 py-3 text-center">
                     <input
                       type="checkbox"
                       className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
@@ -613,11 +614,11 @@ function AdminPagaments() {
                     <span className="sr-only">Accions</span>
                   </th>
                 </tr>
-              </thead>
+              </TableHeader>
               <tbody className="divide-y divide-muted">
                 {pagaments.map((pagament) => (
                   <tr key={pagament.id} className="align-top hover:bg-brand-50/60">
-                    <td className="w-12 px-3 py-5">
+                    <td className="w-12 px-3 py-5 align-middle text-center">
                       <input
                         type="checkbox"
                         className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
@@ -651,10 +652,10 @@ function AdminPagaments() {
           <ul className="space-y-3 md:hidden">
             {pagaments.map((pagament) => (
               <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
-                    className="mt-1 h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                    className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
                     checked={selectAllMatching || selectedIds.includes(pagament.id)}
                     onChange={() => toggleRow(pagament.id)}
                     aria-label={`Selecciona el pagament de ${pagament.usuariEmail}`}

@@ -12,6 +12,7 @@ import { CategoriaAtletesDialog } from '../components/categorias/CategoriaAtlete
 import { DiesActivitatBadges } from '../components/categorias/DiesActivitatBadges';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
+import { TableHeader } from '../components/ui/TableHeader';
 
 // Botones de mantenimiento: secundarios respecto al de crear categoría.
 const secondaryButtonClasses = 'min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-wait disabled:opacity-60';
@@ -244,7 +245,7 @@ export function CategoriesPage() {
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full min-w-[52rem] text-left text-sm">
               <caption className="sr-only">Categories del club</caption>
-              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+              <TableHeader>
                 <tr>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Edita</span>
@@ -258,7 +259,7 @@ export function CategoriesPage() {
                     <span className="sr-only">Elimina</span>
                   </th>
                 </tr>
-              </thead>
+              </TableHeader>
               <tbody className="divide-y divide-muted">
                 {data.map((categoria) => (
                   <tr

@@ -21,6 +21,7 @@ import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryF
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
+import { TableHeader } from '../components/ui/TableHeader';
 
 // Nombre d'usuaris que es demanen per pàgina.
 const USUARIS_PAGE_SIZE = 10;
@@ -243,12 +244,12 @@ export function UsuarisPage() {
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Usuaris no administradors del club</caption>
-              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+              <TableHeader>
                 <tr>
                   <th scope="col" className="px-5 py-3">Usuari</th>
                   <th scope="col" className="px-5 py-3 text-right">Accions</th>
                 </tr>
-              </thead>
+              </TableHeader>
               <tbody className="divide-y divide-muted">
                 {usuaris.map((usuari) => {
                   const displayName = getUsuariDisplayName(usuari);

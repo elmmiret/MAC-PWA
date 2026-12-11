@@ -244,6 +244,7 @@ From `mac-pwa-backend/`:
 ## Selecting payments and bulk actions
 
 - Every row (and the mobile card) has a **checkbox on the far left**, and the table header has a checkbox that selects **all the payments matching the current filter, even the ones that are not loaded**.
+- The selection checkboxes are **centred** (`align-middle text-center` in the table, `items-center` in the mobile card): the rows keep `align-top` so the payment details stay at the top, but the checkbox is aligned with the middle of the row and in the middle of its column.
 - The selection has two modes:
   - **Explicit**: the ids of the checked rows. Changing the filters clears the selection.
   - **All matching**: the header checkbox was ticked, so the action is resolved **on the server** with the current filters (`{ filtres: ... }` in the request body). Unchecking one row switches back to the explicit mode with the loaded rows.
@@ -324,6 +325,7 @@ From `mac-pwa-backend/`:
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
+- **Every table header uses the shared `src/components/ui/TableHeader.tsx` component** (`bg-brand-500 text-base font-semibold text-white`: dark blue background, white 16 px titles). The seven tables that use it are `PagamentsPage` (the admin list and *Els meus pagaments*), `CategoriesPage`, `QuotesConfigPage`, `UsuarisPage`, `RankingsPage` and `CategoriaAtletesDialog`. New tables must use it too; do not write a bare `<thead>` with its own classes.
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.

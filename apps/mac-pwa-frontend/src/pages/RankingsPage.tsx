@@ -3,6 +3,7 @@ import type { RankingResponseDTO } from 'shared';
 import { apiGet } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { useAuth } from '../hooks/useAuth';
+import { TableHeader } from '../components/ui/TableHeader';
 
 export function RankingsPage() {
   const { user } = useAuth();
@@ -37,14 +38,14 @@ export function RankingsPage() {
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <caption className="sr-only">Rankings del club</caption>
-              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+              <TableHeader>
                 <tr>
                   <th scope="col" className="px-5 py-3">Ranking</th>
                   <th scope="col" className="px-5 py-3">Sexe</th>
                   <th scope="col" className="px-5 py-3">Categoria (ref.)</th>
                   <th scope="col" className="px-5 py-3">Prova (ref.)</th>
                 </tr>
-              </thead>
+              </TableHeader>
               <tbody className="divide-y divide-muted">
                 {data.map((ranking) => (
                   <tr key={ranking.id} className="hover:bg-brand-50/60">
