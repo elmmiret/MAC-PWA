@@ -4,6 +4,9 @@ import { formatPagamentMotiu } from '../../lib/pagaments';
 
 interface PagamentDetailsProps {
   pagament: PagamentListResponseDTO;
+  // Si és false, no es mostra el correu ni el nom de l'usuari (diàleg de pagaments
+  // d'un usuari concret, on l'usuari ja és a la capçalera).
+  showUsuari?: boolean;
 }
 
 // «Xips» amb les dades clau del pagament: la quota, l'import i les dates.
@@ -12,17 +15,19 @@ const chipPriceClasses = 'inline-flex items-center rounded-lg bg-brand-500 px-2.
 
 // Bloque de dades del pagament, compartit per la fila de la taula i per la
 // targeta del mòbil, perquè tots dos es mostrin exactament igual.
-export function PagamentDetails({ pagament }: PagamentDetailsProps) {
+export function PagamentDetails({ pagament, showUsuari = true }: PagamentDetailsProps) {
   const motiu = formatPagamentMotiu(pagament.motiu, pagament.createdAt);
 
   return (
     <div className="min-w-0 space-y-2">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="break-words font-semibold text-text">{pagament.usuariEmail}</span>
-        {pagament.usuariNom ? (
-          <span className="break-words text-sm text-text-secondary">{pagament.usuariNom}</span>
-        ) : null}
-      </div>
+      {showUsuari ? (
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="break-words font-semibold text-text">{pagament.usuariEmail}</span>
+          {pagament.usuariNom ? (
+            <span className="break-words text-sm text-text-secondary">{pagament.usuariNom}</span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={chipClasses}>{pagament.quotaConfigNom}</span>

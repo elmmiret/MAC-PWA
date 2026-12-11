@@ -8,6 +8,7 @@ import { getUsuariDisplayName } from '../../lib/usuari';
 import { EMPTY_USUARIS_FILTERS, buildUsuarisApiQuery } from '../../lib/usuaris-filters';
 import { EmptyState, LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { TableHeader } from '../ui/TableHeader';
+import { PaymentsIconButton } from '../ui/PaymentsIconButton';
 
 // Mismos valores que UsuarisPage para que el modal se comporte igual que la página.
 const ATLETES_PAGE_SIZE = 10;
@@ -32,26 +33,6 @@ function ProfileIconButton({ label, onClick }: { label: string; onClick: () => v
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
         <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
         <circle cx="12" cy="7" r="4" />
-      </svg>
-    </button>
-  );
-}
-
-// Botón de icono (recibo): lleva a la página de pagos.
-function PaymentsIconButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
-        <path d="M8 7h8" />
-        <path d="M8 11h8" />
-        <path d="M8 15h5" />
       </svg>
     </button>
   );

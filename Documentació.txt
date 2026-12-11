@@ -85,11 +85,18 @@
         - Afegir a la fila un boto per a assignar Usuaris a una Categoria (poden ser caselles a l'esquerra del tot per a seleccionar més d'un)
         - Reutilitzar les caselles anteriors per a poder eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)
 
-- DONE --> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
+- DONE ---> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
 - Mirar de reutilitzar el maxim de components / utils possibles, tant al front com al back
-- Obligar a que quan un atleta es menor d'edat, se li ha d'assignar un tutor (amb els seus atributs obligatoris) amb el seu IBAN. Necesari per a la generació de l'arxiu XML
-- Al desplegar un Usuari (o a la mateixa fila de la taula), implementar un boto per a poder veure els seus Pagaments a traves d'un modal (que tingui alguns filtres, menys Categoria y Usuari)
-- Implementar Rankings
+- DONE ---> Al desplegar un Usuari (o a la mateixa fila de la taula), implementar un boto per a poder veure els seus Pagaments a traves d'un modal (que tingui alguns filtres, menys Categoria y Usuari)
+- Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
+- Implementar Rankings i Noticies
+
+- PRIORITARI !!!!!!!
+    - Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
+    - Implementació de la generació dels archius XML. Abans caldrà:
+        - Obligar a que quan un atleta es menor d'edat, se li ha d'assignar un tutor (amb els seus atributs obligatoris) amb el seu IBAN.
+    - Que funcionin les imatges
+
 
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris

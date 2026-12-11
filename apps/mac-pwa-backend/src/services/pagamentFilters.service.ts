@@ -7,7 +7,7 @@ import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 // Nombre màxim de paraules que es tenen en compte a la cerca.
 const MAX_SEARCH_TOKENS = 10;
 
-type SimpleFilterParam = 'cerca' | 'categoriaId' | 'tipus' | 'estat' | 'preuMinim' | 'preuMaxim';
+type SimpleFilterParam = 'cerca' | 'categoriaId' | 'tipus' | 'estat' | 'preuMinim' | 'preuMaxim' | 'usuariId';
 
 type DateRangeStartParam = 'dataCreacioInici' | 'dataPagamentInici';
 
@@ -22,6 +22,7 @@ const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma
     { param: 'estat', build: buildEstatFilter },
     { param: 'preuMinim', build: buildPreuMinimFilter },
     { param: 'preuMaxim', build: buildPreuMaximFilter },
+    { param: 'usuariId', build: buildUsuariIdFilter },
 ];
 
 // Filtres de rang de dates: dos paràmetres (inici i fi) -> una condició de Prisma.
@@ -91,6 +92,12 @@ function buildPreuMinimFilter(raw: string): Prisma.PagamentWhereInput {
 
 function buildPreuMaximFilter(raw: string): Prisma.PagamentWhereInput {
     return { preu: { lte: Number(raw) } };
+}
+
+// Usuari exacte del pagament. Serveix per veure els pagaments d'un usuari concret
+// sense passar per la cerca textual.
+function buildUsuariIdFilter(raw: string): Prisma.PagamentWhereInput {
+    return { usuariId: raw };
 }
 
 // Condició de rang per a un camp de data: inici i fi són opcionals i independents.
@@ -171,6 +178,11 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
     const vencuts = getRawValue(query, 'vencuts');
     if (vencuts !== undefined) {
         filters.vencuts = assertBoolean(vencuts, 'vencuts');
+    }
+
+    const usuariId = getRawValue(query, 'usuariId');
+    if (usuariId) {
+        filters.usuariId = assertUuid(usuariId, 'usuari');
     }
 
     if (

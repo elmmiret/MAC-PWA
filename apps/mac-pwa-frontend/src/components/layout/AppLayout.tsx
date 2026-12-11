@@ -10,6 +10,7 @@ import {
   HomeIcon,
   TrophyIcon,
   UserIcon,
+  UsersIcon,
 } from '../icons';
 import type { ReactNode } from 'react';
 
@@ -22,6 +23,7 @@ interface NavItemDef {
 
 const ALL_NAV_ITEMS: NavItemDef[] = [
   { to: '/', label: 'Inici', icon: <HomeIcon className="h-5 w-5" />, adminOnly: true },
+  { to: '/usuaris', label: 'Usuaris', icon: <UsersIcon className="h-5 w-5" />, adminOnly: true },
   { to: '/perfil', label: 'Perfil', icon: <UserIcon className="h-5 w-5" /> },
   { to: '/pagaments', label: 'Pagaments', icon: <CardIcon className="h-5 w-5" /> },
   { to: '/rankings', label: 'Rankings', icon: <TrophyIcon className="h-5 w-5" /> },

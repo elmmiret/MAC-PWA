@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
@@ -18,8 +18,12 @@ import {
   type UsuarisFiltersState,
 } from '../lib/usuaris-filters';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
+import { EditIconButton } from '../components/ui/EditIconButton';
+import { PaymentsIconButton } from '../components/ui/PaymentsIconButton';
+import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
+import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 
@@ -39,7 +43,9 @@ interface SelectedUsuari {
 export function UsuarisPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [selected, setSelected] = useState<SelectedUsuari | null>(null);
+  const [pagamentsUsuari, setPagamentsUsuari] = useState<UsuariResponseDTO | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
@@ -92,6 +98,12 @@ export function UsuarisPage() {
   function getCategoryName(usuari: UsuariResponseDTO): string {
     if (!usuari.categoriaId) return 'Sense categoria';
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
+  }
+
+  // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el correu
+  // principal es mostra al camp de cerca de la pàgina).
+  function goToPagamentsPage(usuari: UsuariResponseDTO) {
+    navigate(`/pagaments?cerca=${encodeURIComponent(usuari.emailPrincipal)}`);
   }
 
   function handleFiltersChange(next: UsuarisFiltersState) {
@@ -167,16 +179,6 @@ export function UsuarisPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link
-          to="/"
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
-        >
-          <span aria-hidden="true" className="text-xl">←</span>
-          Torna a l’inici
-        </Link>
-      </div>
-
       <header>
         <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
         <p className="mt-1 text-sm text-text-secondary">
@@ -246,8 +248,11 @@ export function UsuarisPage() {
               <caption className="sr-only">Usuaris no administradors del club</caption>
               <TableHeader>
                 <tr>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Edita</span>
+                  </th>
                   <th scope="col" className="px-5 py-3">Usuari</th>
-                  <th scope="col" className="px-5 py-3 text-right">Accions</th>
+                  <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
@@ -255,6 +260,12 @@ export function UsuarisPage() {
                   const displayName = getUsuariDisplayName(usuari);
                   return (
                     <tr key={usuari.id} className="hover:bg-brand-50/60">
+                      <td className="px-2 py-4">
+                        <EditIconButton
+                          label={`Edita l’usuari ${displayName}`}
+                          onClick={() => setSelected({ usuari, mode: 'edit' })}
+                        />
+                      </td>
                       <th scope="row" className="p-0 font-normal">
                         <button
                           type="button"
@@ -269,15 +280,17 @@ export function UsuarisPage() {
                           </span>
                         </button>
                       </th>
-                      <td className="w-32 px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelected({ usuari, mode: 'edit' })}
-                          aria-label={`Edita ${displayName}`}
-                          className="min-h-11 rounded-xl border border-brand-200 px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
-                        >
-                          Edita
-                        </button>
+                      <td className="w-24 px-2 py-4">
+                        <div className="flex items-center justify-end gap-1">
+                          <PaymentsIconButton
+                            label={`Mostra els pagaments de ${displayName}`}
+                            onClick={() => setPagamentsUsuari(usuari)}
+                          />
+                          <PaymentsPageIconButton
+                            label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
+                            onClick={() => goToPagamentsPage(usuari)}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );
@@ -304,14 +317,18 @@ export function UsuarisPage() {
                         <span className="block break-words text-xs text-text-secondary">{getCategoryName(usuari)}</span>
                       </span>
                     </button>
-                    <button
-                      type="button"
+                    <EditIconButton
+                      label={`Edita l’usuari ${displayName}`}
                       onClick={() => setSelected({ usuari, mode: 'edit' })}
-                      aria-label={`Edita ${displayName}`}
-                      className="min-h-11 shrink-0 rounded-xl border border-brand-200 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-                    >
-                      Edita
-                    </button>
+                    />
+                    <PaymentsIconButton
+                      label={`Mostra els pagaments de ${displayName}`}
+                      onClick={() => setPagamentsUsuari(usuari)}
+                    />
+                    <PaymentsPageIconButton
+                      label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
+                      onClick={() => goToPagamentsPage(usuari)}
+                    />
                   </div>
                 </li>
               );
@@ -354,6 +371,14 @@ export function UsuarisPage() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {pagamentsUsuari ? (
+        <UsuariPagamentsDialog
+          usuari={pagamentsUsuari}
+          categoryName={getCategoryName(pagamentsUsuari)}
+          onClose={() => setPagamentsUsuari(null)}
+        />
       ) : null}
 
       {selected ? (

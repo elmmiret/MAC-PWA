@@ -39,6 +39,9 @@ export type PagamentsFiltersState = {
   dataPagamentFi: string;
   // Només els pagaments el venciment dels quals ja ha passat.
   vencuts: boolean;
+  // Usuari exacte del pagament. El diàleg de pagaments d'un usuari el fixa; a la
+  // pàgina sempre és buit (no forma part dels paràmetres de la URL).
+  usuariId: string;
 };
 
 export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
@@ -53,6 +56,7 @@ export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
   dataPagamentInici: '',
   dataPagamentFi: '',
   vencuts: false,
+  usuariId: '',
 };
 
 // Paràmetres que es guarden a la URL.
@@ -94,6 +98,9 @@ export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsF
     dataPagamentInici: searchParams.get('dataPagamentInici') ?? '',
     dataPagamentFi: searchParams.get('dataPagamentFi') ?? '',
     vencuts: searchParams.get('vencuts') === 'true',
+    // El filtre per usuari no viu a la URL: només el diàleg de pagaments d'un
+    // usuari el fixa.
+    usuariId: '',
   };
 }
 
@@ -135,6 +142,7 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
   if (filters.dataPagamentInici) params.set('dataPagamentInici', filters.dataPagamentInici);
   if (filters.dataPagamentFi) params.set('dataPagamentFi', filters.dataPagamentFi);
   if (filters.vencuts) params.set('vencuts', 'true');
+  if (filters.usuariId) params.set('usuariId', filters.usuariId);
 
   return `?${params.toString()}`;
 }
@@ -176,6 +184,7 @@ export function toPagamentsFiltersDto(filters: PagamentsFiltersState): Pagaments
   if (filters.dataPagamentInici) dto.dataPagamentInici = filters.dataPagamentInici;
   if (filters.dataPagamentFi) dto.dataPagamentFi = filters.dataPagamentFi;
   if (filters.vencuts) dto.vencuts = true;
+  if (filters.usuariId) dto.usuariId = filters.usuariId;
 
   return dto;
 }

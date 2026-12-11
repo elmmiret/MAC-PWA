@@ -17,7 +17,6 @@ import { formatCurrency, formatDate } from '../lib/format';
 import { todayInAppTimeZone } from '../lib/date';
 import {
   EMPTY_PAGAMENTS_FILTERS,
-  ESTAT_SELECTOR_OPTIONS,
   buildPagamentsApiQuery,
   countActivePagamentsFilters,
   hasActivePagamentsFilters,
@@ -28,6 +27,7 @@ import {
   type PagamentsFiltersState,
 } from '../lib/pagaments-filters';
 import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
+import { PagamentsEstatSelector } from '../components/pagaments/PagamentsEstatSelector';
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
@@ -463,30 +463,7 @@ function AdminPagaments() {
       {/* Selector principal d'estat (tots, pendent, pagat o cancel·lat) i accions
           massives sobre la selecció, a la mateixa alçada que els filtres. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="group"
-          aria-label="Filtre per estat dels pagaments"
-          className="inline-flex flex-wrap gap-1 rounded-xl border border-brand-100 bg-surface p-1"
-        >
-          {ESTAT_SELECTOR_OPTIONS.map((option) => {
-            const isSelected = filters.estat === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => handleEstatChange(option.value)}
-                aria-pressed={isSelected}
-                className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-accent-500 ${
-                  isSelected
-                    ? 'bg-brand-500 text-white'
-                    : 'text-brand-700 hover:bg-brand-50'
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        <PagamentsEstatSelector value={filters.estat} onChange={handleEstatChange} />
 
         <div className="flex flex-wrap items-center gap-2">
           {hasSelection ? (

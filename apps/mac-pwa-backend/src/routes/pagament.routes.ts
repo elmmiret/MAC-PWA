@@ -260,6 +260,13 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *         description: >
  *           Només pagaments el venciment dels quals ja ha passat (dataLimit anterior
  *           a l'inici del dia d'avui a la zona horaria de l'aplicació).
+ *       - in: query
+ *         name: usuariId
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Només els pagaments de l'usuari amb aquest id.
  *     responses:
  *       200:
  *         description: Pàgina de pagaments en format PaginatedPagamentsResponseDTO
