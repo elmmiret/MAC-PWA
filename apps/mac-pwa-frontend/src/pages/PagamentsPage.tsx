@@ -32,6 +32,7 @@ import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
 import { formatPagamentMotiu } from '../lib/pagaments';
+import { PagamentStatusIcon } from '../components/pagaments/PagamentStatusIcon';
 import { TableHeader } from '../components/ui/TableHeader';
 
 // Nombre de pagaments que es demanen per pàgina.
@@ -41,28 +42,6 @@ const PAGAMENTS_PAGE_SIZE = 10;
 // quan l'usuari torna a fer scroll cap amunt.
 const PAGAMENTS_STALE_TIME_MS = 5 * 60 * 1000;
 const PAGAMENTS_GC_TIME_MS = 30 * 60 * 1000;
-
-function statusClasses(estat: string): string {
-  switch (estat) {
-    case 'PAGAT':
-      return 'bg-green-100 text-green-800';
-    case 'CANCELAT':
-      return 'bg-red-100 text-red-800';
-    default:
-      return 'bg-amber-100 text-amber-900';
-  }
-}
-
-function statusLabel(estat: string): string {
-  switch (estat) {
-    case 'PAGAT':
-      return 'Pagat';
-    case 'CANCELAT':
-      return 'Cancel·lat';
-    default:
-      return 'Pendent';
-  }
-}
 
 export function PagamentsPage() {
   const { isAdmin } = useAuth();
@@ -118,15 +97,13 @@ function MyPagaments() {
                 {data.map((pagament, index) => (
                   <tr key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">
-                      {formatPagamentMotiu(pagament.motiu)}
+                      {formatPagamentMotiu(pagament.motiu, pagament.createdAt)}
                     </th>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.createdAt)}</td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.dataLimit)}</td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</td>
-                    <td className="px-5 py-4">
-                      <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
-                        {statusLabel(pagament.estat)}
-                      </span>
+                    <td className="px-5 py-4 text-center align-middle">
+                      <PagamentStatusIcon estat={pagament.estat} />
                     </td>
                   </tr>
                 ))}
@@ -139,11 +116,9 @@ function MyPagaments() {
               <li key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">
-                    {formatPagamentMotiu(pagament.motiu)}
+                    {formatPagamentMotiu(pagament.motiu, pagament.createdAt)}
                   </h2>
-                  <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
-                    {statusLabel(pagament.estat)}
-                  </span>
+                  <PagamentStatusIcon estat={pagament.estat} />
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
@@ -630,12 +605,10 @@ function AdminPagaments() {
                     <th scope="row" className="px-5 py-5 text-left font-normal">
                       <PagamentDetails pagament={pagament} />
                     </th>
-                    <td className="px-5 py-5 text-center">
-                      <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
-                        {statusLabel(pagament.estat)}
-                      </span>
+                    <td className="px-5 py-5 text-center align-middle">
+                      <PagamentStatusIcon estat={pagament.estat} />
                     </td>
-                    <td className="px-5 py-5 text-right">
+                    <td className="px-5 py-5 text-right align-middle">
                       <PagamentRowActions
                         pagament={pagament}
                         isPending={pendingId === pagament.id}
@@ -663,9 +636,7 @@ function AdminPagaments() {
                   <div className="min-w-0 flex-1">
                     <PagamentDetails pagament={pagament} />
                   </div>
-                  <span className={`inline-flex min-h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${statusClasses(pagament.estat)}`}>
-                    {statusLabel(pagament.estat)}
-                  </span>
+                  <PagamentStatusIcon estat={pagament.estat} />
                 </div>
                 <div className="mt-3 flex justify-end border-t border-muted pt-3">
                   <PagamentRowActions

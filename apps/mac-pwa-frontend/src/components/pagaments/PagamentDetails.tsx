@@ -13,7 +13,7 @@ const chipPriceClasses = 'inline-flex items-center rounded-lg bg-brand-500 px-2.
 // Bloque de dades del pagament, compartit per la fila de la taula i per la
 // targeta del mòbil, perquè tots dos es mostrin exactament igual.
 export function PagamentDetails({ pagament }: PagamentDetailsProps) {
-  const motiu = formatPagamentMotiu(pagament.motiu);
+  const motiu = formatPagamentMotiu(pagament.motiu, pagament.createdAt);
 
   return (
     <div className="min-w-0 space-y-2">

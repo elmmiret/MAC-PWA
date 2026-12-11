@@ -88,7 +88,8 @@
 - DONE --> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
 - Mirar de reutilitzar el maxim de components / utils possibles, tant al front com al back
 - Obligar a que quan un atleta es menor d'edat, se li ha d'assignar un tutor (amb els seus atributs obligatoris) amb el seu IBAN. Necesari per a la generació de l'arxiu XML
-- Poder personalitzar el motiu a la CREACIÓ dels pagaments, que no siguin defaults.
+- Al desplegar un Usuari (o a la mateixa fila de la taula), implementar un boto per a poder veure els seus Pagaments a traves d'un modal (que tingui alguns filtres, menys Categoria y Usuari)
+- Implementar Rankings
 
 
 - Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris

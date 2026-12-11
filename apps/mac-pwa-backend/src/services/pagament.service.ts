@@ -24,6 +24,7 @@ import { AdminClaimsService } from './adminClaims.service.js';
 import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
 import { InvalidCursorError, MissingQuotaConfigsError } from '../utils/errors.js';
+import { formatDateInAppTimeZone } from '../utils/zoned-date.js';
 
 // Categoria preparada per generar pagaments: la quota config activa (si n'hi ha)
 // i els usuaris als que se'ls generarà un pagament.
@@ -58,10 +59,11 @@ export class PagamentService implements IPagamentService {
         return limit;
     }
 
-    // Motiu del pagament: el tipus de quota (en català) i la categoria. La data de
-    // generació no s'hi inclou perquè ja consta al camp createdAt del pagament.
-    private formatMotiu(tipus: TQuota, categoriaTipus: string): string {
-        return `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus}`;
+    // Motiu del pagament: el tipus de quota (en català), la categoria i la data
+    // de generació.
+    private formatMotiu(tipus: TQuota, categoriaTipus: string, dataGeneracio: Date): string {
+        const data = formatDateInAppTimeZone(dataGeneracio);
+        return `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus}, generat el ${data}`;
     }
 
     private async computePreu(preuBase: number, id: string): Promise<number> {
@@ -102,8 +104,8 @@ export class PagamentService implements IPagamentService {
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
             motiu: pagament.motiu,
-            // Data de creació del pagament: el motiu ja no la inclou, així que s'exposa
-            // explícitament perquè el llistat de l'usuari la pugui mostrar.
+            // Data de creació del pagament: s'exposa explícitament perquè el llistat
+            // de l'usuari la pugui mostrar.
             createdAt: pagament.createdAt.toISOString(),
         };
     }
@@ -154,12 +156,14 @@ export class PagamentService implements IPagamentService {
         }
 
         const dataLimit = this.computeDataLimit();
+        // Data de generació dels pagaments: s'inclou al motiu.
+        const dataGeneracio = new Date();
         const createInputs: { usuariId: string; quotaConfigId: string; preu: number; dataLimit: Date; motiu: string }[] = [];
 
         for (const categoria of categories) {
             // Aquí ja se sap que totes les categories tenen quota config activa.
             const quotaConfig = categoria.quotaConfig!;
-            const motiu = this.formatMotiu(tipus, categoria.tipus);
+            const motiu = this.formatMotiu(tipus, categoria.tipus, dataGeneracio);
 
             for (const usuari of categoria.usuaris) {
                 createInputs.push({

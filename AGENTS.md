@@ -166,8 +166,9 @@ From `mac-pwa-backend/`:
   - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
   - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
   - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
-- The **motiu** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23` (the quota type in Catalan plus the category). It does **not** include the generation date: that is already in `Pagament.createdAt`.
+- The **motiu** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23, generat el 11/12/2026` (the quota type in Catalan, the category and the generation date).
   - `PagamentService.formatMotiu()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
+  - The date is formatted in `Europe/Madrid` with `formatDateInAppTimeZone()` (`src/utils/zoned-date.ts`), so it matches the day shown in the *Creat* column.
   - `MePagamentResponseDTO` therefore exposes `createdAt`, so the user's own list can show when the payment was created (column *Creat* of the "Els meus pagaments" table).
   - Payments created before this change keep the old motive (`Pagament de la quota '…', categoria '…', generada el dia '…'`): the frontend is the one that cleans them up for display.
 
@@ -232,10 +233,11 @@ From `mac-pwa-backend/`:
   - The **user email** (bold) and, when it exists, the **user name and surnames**.
   - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
   - The **`motiu`**, cleaned up (see below), below the chips.
-- The status badge is on the right (green `PAGAT`, amber `PENDENT`, red `CANCELAT`) and the row actions are at the far right.
-- `formatPagamentMotiu()` (`src/lib/pagaments.ts`) cleans the motive **for display only** (the data in the database is not modified):
-  - The old motive (`Pagament de la quota 'LLICENCIA', categoria 'SUB_23', generada el dia '10/12/2026'`) is converted to the current format (`Quota «Llicència» · SUB_23`), so the generation date disappears from the row.
-  - A motive with any other format only loses the trailing `, generada el dia '…'`.
+- The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`) or a red cross (`CANCELAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
+- The status cell and the row actions cell are **vertically centred** (`align-middle`): the row keeps `align-top` so the payment details stay at the top, but the status and the action buttons are aligned with the middle of the row.
+- `formatPagamentMotiu(motiu, createdAt)` (`src/lib/pagaments.ts`) cleans the motive **for display only** (the data in the database is not modified):
+  - The old motive (`Pagament de la quota 'LLICENCIA', categoria 'SUB_23', generada el dia '10/12/2026'`) is converted to the current format (`Quota «Llicència» · SUB_23`).
+  - Any motive loses its trailing date (`…, generat el 11/12/2026` or `…, generada el dia '…'`), and the date is added back **always from `createdAt`**, so every row shows the same format and the same day (the one of the *Creat* column).
   - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the motive.
 - `src/components/pagaments/PagamentRowActions.tsx` renders the two icon buttons (check = pay, cross = cancel). **They only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.

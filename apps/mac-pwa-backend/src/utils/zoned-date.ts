@@ -45,6 +45,14 @@ export function todayInAppTimeZone(): string {
     return `${parts.year}-${month}-${day}`;
 }
 
+// Data (DD/MM/AAAA) d'un instant en la zona horaria de l'aplicació.
+export function formatDateInAppTimeZone(date: Date): string {
+    const parts = getParts(date);
+    const day = String(parts.day).padStart(2, '0');
+    const month = String(parts.month).padStart(2, '0');
+    return `${day}/${month}/${parts.year}`;
+}
+
 // Converteix un dia (AAAA-MM-DD) i una hora local de la zona de l'aplicació en un instant UTC.
 function zonedTimeToUtc(dateOnly: string, hour: number, minute: number, second: number, millisecond: number): Date {
     const [year, month, day] = dateOnly.split('-').map(Number);
