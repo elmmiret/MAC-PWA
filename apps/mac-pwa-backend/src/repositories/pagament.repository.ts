@@ -10,13 +10,63 @@ export type PagamentWithRelations = Prisma.PagamentGetPayload<{
     include: typeof pagamentInclude;
 }>;
 
+// Dades relacionades que mostra el llistat administratiu de pagaments.
+const pagamentListInclude = {
+    usuari: {
+        select: { id: true, emailPrincipal: true, nom: true, cognom1: true, cognom2: true },
+    },
+    quotaConfig: {
+        select: {
+            id: true,
+            nom: true,
+            tipus: true,
+            categoria: { select: { id: true, tipus: true } },
+        },
+    },
+} satisfies Prisma.PagamentInclude;
+
+export type PagamentWithListRelations = Prisma.PagamentGetPayload<{
+    include: typeof pagamentListInclude;
+}>;
+
+// Cursor de paginació: la marca de temps i l'id de l'última fila de la pàgina anterior.
+// createdAt no és únic (dos pagaments poden compartir la mateixa marca de temps), així que
+// l'id actua com a desempata perquè la paginació no repeteixi ni salti files.
+export interface PagamentCursor {
+    createdAt: Date;
+    id: string;
+}
+
+// Codifica el cursor en base64url perquè sigui opaco i segur d'enviar per la URL.
+export function encodePagamentCursor(pagament: { createdAt: Date; id: string }): string {
+    return Buffer.from(`${pagament.createdAt.toISOString()}|${pagament.id}`, 'utf8').toString('base64url');
+}
+
+// Descodifica el cursor. Retorna null si el valor no té el format expected.
+export function decodePagamentCursor(cursor: string): PagamentCursor | null {
+    try {
+        const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+        const separator = decoded.indexOf('|');
+        if (separator <= 0) return null;
+
+        const createdAt = new Date(decoded.slice(0, separator));
+        const id = decoded.slice(separator + 1);
+        if (Number.isNaN(createdAt.getTime()) || !id) return null;
+
+        return { createdAt, id };
+    } catch {
+        return null;
+    }
+}
+
 export type CategoryWithUsersAndConfig = {
     id: string;
     tipus: string;
     // Es porta el firebaseUid per poder descartar els usuaris administradors
     // (l'estat d'admin només viu al claim `admin` de Firebase, no a la base de dades).
     usuaris: { id: string; firebaseUid: string | null }[];
-    quotaConfigs: { id: string; preuBase: number }[];
+    // Només les quota configs del tipus demanat que estan actives.
+    quotaConfigs: { id: string; nom: string; preuBase: number }[];
 };
 
 export class PagamentRepository {
@@ -32,7 +82,7 @@ export class PagamentRepository {
                 usuaris: { select: { id: true, firebaseUid: true } },
                 quotaConfigs: {
                     where: { tipus, activa: true },
-                    select: { id: true, preuBase: true },
+                    select: { id: true, nom: true, preuBase: true },
                 },
             },
         });
@@ -52,18 +102,29 @@ export class PagamentRepository {
         });
     }
 
-    async updateEstatOnlyPendent(ids: string[], estat: TEstat): Promise<number> {
+    // Canvia l'estat de tots els pagaments que compleixen el filtre i que estan PENDENT.
+    // La data de pagament només s'assigna quan el pagament passa a PAGAT.
+    async updateEstatByWhere(where: Prisma.PagamentWhereInput, estat: TEstat, dataPagament?: Date): Promise<number> {
         const result = await prisma.pagament.updateMany({
-            where: { id: { in: ids }, estat: TEstat.PENDENT },
-            data: { estat },
+            where: { AND: [where, { estat: TEstat.PENDENT }] },
+            data: {
+                estat,
+                ...(dataPagament ? { dataPagament } : {}),
+            },
         });
         return result.count;
     }
 
-    async deleteMany(ids: string[]): Promise<number> {
-        const result = await prisma.pagament.deleteMany({
-            where: { id: { in: ids } },
+    // Compta els pagaments del filtre que NO estan en estat PENDENT.
+    async countNotPending(where: Prisma.PagamentWhereInput): Promise<number> {
+        return prisma.pagament.count({
+            where: { AND: [where, { estat: { not: TEstat.PENDENT } }] },
         });
+    }
+
+    // Elimina tots els pagaments que compleixen el filtre.
+    async deleteByWhere(where: Prisma.PagamentWhereInput): Promise<number> {
+        const result = await prisma.pagament.deleteMany({ where });
         return result.count;
     }
 
@@ -81,5 +142,59 @@ export class PagamentRepository {
             include: pagamentInclude,
             orderBy: { createdAt: 'desc' },
         });
+    }
+
+    // Retorna una pàgina de pagaments usant paginació per cursor.
+    // L'ordre és el més recent primer (createdAt desc) i, en cas d'empat, l'id desc.
+    // El cursor és compost (createdAt + id) perquè createdAt no és únic.
+    async findPaginated(args: {
+        limit: number;
+        cursor?: PagamentCursor | undefined;
+        where: Prisma.PagamentWhereInput;
+    }): Promise<{ items: PagamentWithListRelations[]; nextCursor: string | null }> {
+        const where: Prisma.PagamentWhereInput = args.cursor
+            ? {
+                AND: [
+                    args.where,
+                    {
+                        OR: [
+                            { createdAt: { lt: args.cursor.createdAt } },
+                            { createdAt: args.cursor.createdAt, id: { lt: args.cursor.id } },
+                        ],
+                    },
+                ],
+            }
+            : args.where;
+
+        const rows = await prisma.pagament.findMany({
+            where,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            // Es demana una fila extra per saber si hi ha més pàgines sense fer un count extra.
+            take: args.limit + 1,
+            include: pagamentListInclude,
+        });
+
+        const hasMore = rows.length > args.limit;
+        const items = hasMore ? rows.slice(0, args.limit) : rows;
+        const last = items[items.length - 1];
+
+        return {
+            items,
+            nextCursor: hasMore && last ? encodePagamentCursor(last) : null,
+        };
+    }
+
+    // Compta els pagaments que compleixen el filtre (per obtenir el total independentment de la pàgina).
+    async count(where: Prisma.PagamentWhereInput): Promise<number> {
+        return prisma.pagament.count({ where });
+    }
+
+    // Indica si el cursor correspon a un pagament que encara forma part del conjunt filtrat.
+    async cursorExists(where: Prisma.PagamentWhereInput, cursor: PagamentCursor): Promise<boolean> {
+        const row = await prisma.pagament.findFirst({
+            where: { AND: [where, { createdAt: cursor.createdAt, id: cursor.id }] },
+            select: { id: true },
+        });
+        return row !== null;
     }
 }

@@ -166,6 +166,105 @@ From `mac-pwa-backend/`:
   - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
   - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
   - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
+- The **motiu** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23, generat el 11/12/2026` (the quota type in Catalan, the category and the generation date).
+  - `PagamentService.formatMotiu()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
+  - The date is formatted in `Europe/Madrid` with `formatDateInAppTimeZone()` (`src/utils/zoned-date.ts`), so it matches the day shown in the *Creat* column.
+  - `MePagamentResponseDTO` therefore exposes `createdAt`, so the user's own list can show when the payment was created (column *Creat* of the "Els meus pagaments" table).
+  - Payments created before this change keep the old motive (`Pagament de la quota '…', categoria '…', generada el dia '…'`): the frontend is the one that cleans them up for display.
+
+## Previewing the generation of payments
+
+- `POST /api/pagaments/preview/{type}` (admin only) **does not create anything**: it returns a `PagamentsPreviewResponseDTO` with:
+  - `combinacionsFaltants` — every type × category combination that has **no active `QuotaConfig`** (`{ categoriaId, categoriaTipus, tipus }`).
+  - `resum` — one entry per category that does have an active quota (`{ categoriaId, categoriaTipus, quotaConfigId, quotaConfigNom, preuBase, numUsuaris }`), where `numUsuaris` counts only the **non-admin** users.
+- The route is declared **before** `POST /byCategories/:type`, and the type travels in the path, like the creation endpoint.
+- `PagamentService.prepareCategories()` is the shared kernel: it validates the categories, keeps only the **active** quota config of the requested type and discards the admin users (`AdminClaimsService`).
+- `POST /api/pagaments/byCategories/{type}` **no longer fails on the first missing combination**: it collects them all and answers HTTP 400 with the readable message plus a `combinacionsFaltants` array, so the client can show every missing combination at once. **No payment is created** in that case.
+- The check only looks at `QuotaConfig.activa` (the season `temporadesAplicada` is not taken into account), and a category may have several quotas of the same type: the first **active** one is used.
+
+## Guard against deleting the whole table
+
+- `DELETE /api/pagaments` with `{ filtres: {...} }` requires **at least one active filter**: without them the request is rejected with HTTP 400 (`Cal filtrar la llista per poder eliminar els pagaments.`), so the "select all matching" mode can no longer wipe the table in one click. An explicit list of `ids` is still accepted without filters.
+
+## Creating payments from the frontend
+
+- `src/components/pagaments/PagamentCreateDialog.tsx` opens the creation form (native `<dialog>`, blurred backdrop, ESC to close) from the "Crea pagaments" button in the page header.
+  - The **type** is a `<select>` with `QUOTA_TIPUS` / `QUOTA_TIPUS_LABELS` (`src/lib/quota-config-filters.ts`).
+  - The **categories** are a list of checkboxes (one per category, with its number of non-admin users); the "Totes" and "Cap" buttons select or clear the whole list.
+  - The dialog is **read-only for the payment data**: the price, the due date and the motive are computed by the backend from the active quota config. Only the type and the categories are chosen.
+- The dialog calls `POST /api/pagaments/preview/{type}` with a `useQuery` whose key is `['pagaments', 'preview', tipus, categoriaIds]` (the ids are sorted, so the key does not change with the selection order) and `enabled` only when at least one category is selected.
+  - The **missing combinations** are shown in a red box and **the "Crea els pagaments" button stays disabled** while there is at least one.
+  - The **summary** shows, per category, the quota config, its price and the number of users to bill, plus the total number of payments to be created.
+- After creating, the page closes the dialog, shows `S’han creat N pagaments.` and invalidates the **base** query key (`['pagaments', 'infinite', userId]`).
+
+## Paginated list of payments
+
+- `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).
+- The route is declared **before** `GET /:ususariId`, otherwise Express would match `/paginated` as a user id.
+- Query parameters (all combined with `AND`):
+  - `cerca` — free text, max 100 chars, over the user's name, surnames and main email (every word must match, accent-sensitive `ILIKE`).
+  - `categoriaId` — the category of the payment's **QuotaConfig** (not the user's category): the payment stays linked to the category that was billed.
+  - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
+  - `estat` — `PENDENT` | `PAGAT` | `CANCELAT` (omitted = no filter).
+  - `preuMinim` / `preuMaxim` — both `>= 0`; `preuMinim > preuMaxim` is rejected.
+  - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
+  - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
+  - `vencuts` — `true` | `false` (omitted = no filter): only the payments whose due date (`dataLimit`) is **before the start of today** in `Europe/Madrid`. A payment that falls due today is not overdue yet. The value is validated with `assertBoolean()`, so anything other than `true`/`false` is rejected with HTTP 400.
+  - Date bounds are inclusive and resolved in `Europe/Madrid` (`src/utils/zoned-date.ts`); the end bound cannot be in the future.
+- The cursor is **composite**: `createdAt` + `id`, encoded in base64url (`encodePagamentCursor` / `decodePagamentCursor` in `pagament.repository.ts`). `createdAt` is not unique, so the id breaks the tie and no row is repeated or skipped. The order is `createdAt desc, id desc`.
+- An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
+- The filter parsing and the Prisma `where` builder live in `src/services/pagamentFilters.service.ts` (same shape as `usuariFilters.service.ts`).
+
+## Payments page for admins
+
+- `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
+- The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`).
+- The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
+- The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
+- The **Vençuts** checkbox sits **to the left of the price fields** (that row is a 3-column grid on `md`). It is kept in the URL as `vencuts=true` (never written when it is off) and it is also part of `toPagamentsFiltersDto()`, so the bulk actions resolved on the server respect it too.
+- `src/lib/pagaments-filters.ts` holds the filter state, the URL round-trip (`parsePagamentsFilters` / `mergePagamentsFilters`), the API query (`buildPagamentsApiQuery`) and the active-filter counter. The runtime constants (`ESTAT_SELECTOR_OPTIONS`) live in the frontend because the `shared` package only exports types.
+- The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
+- The list is loaded with `useInfiniteQuery` on `/pagaments/paginated` plus an `IntersectionObserver` sentinel and a "Carrega més pagaments" button; `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`.
+- `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users and payments filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
+
+## Payment rows and row actions
+
+- The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:
+  - The **user email** (bold) and, when it exists, the **user name and surnames**.
+  - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
+  - The **`motiu`**, cleaned up (see below), below the chips.
+- The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`) or a red cross (`CANCELAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
+- The status cell and the row actions cell are **vertically centred** (`align-middle`): the row keeps `align-top` so the payment details stay at the top, but the status and the action buttons are aligned with the middle of the row.
+- `formatPagamentMotiu(motiu, createdAt)` (`src/lib/pagaments.ts`) cleans the motive **for display only** (the data in the database is not modified):
+  - The old motive (`Pagament de la quota 'LLICENCIA', categoria 'SUB_23', generada el dia '10/12/2026'`) is converted to the current format (`Quota «Llicència» · SUB_23`).
+  - Any motive loses its trailing date (`…, generat el 11/12/2026` or `…, generada el dia '…'`), and the date is added back **always from `createdAt`**, so every row shows the same format and the same day (the one of the *Creat* column).
+  - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the motive.
+- `src/components/pagaments/PagamentRowActions.tsx` renders the two icon buttons (check = pay, cross = cancel). **They only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
+- The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
+- Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
+
+## Selecting payments and bulk actions
+
+- Every row (and the mobile card) has a **checkbox on the far left**, and the table header has a checkbox that selects **all the payments matching the current filter, even the ones that are not loaded**.
+- The selection checkboxes are **centred** (`align-middle text-center` in the table, `items-center` in the mobile card): the rows keep `align-top` so the payment details stay at the top, but the checkbox is aligned with the middle of the row and in the middle of its column.
+- The selection has two modes:
+  - **Explicit**: the ids of the checked rows. Changing the filters clears the selection.
+  - **All matching**: the header checkbox was ticked, so the action is resolved **on the server** with the current filters (`{ filtres: ... }` in the request body). Unchecking one row switches back to the explicit mode with the loaded rows.
+- The two bulk buttons sit on the row of the status selector, at the height of the filters (*Marca com a pagats*, *Marca com a cancel·lats*); they are disabled when there is no selection and always ask for confirmation with `ConfirmDialog`.
+- The **delete** action is not one of those buttons: it is the **trash icon** of `src/components/ui/DeleteIconButton.tsx` (the same one that deletes categories, with the red inline SVG), placed in the header to the right of *Crea pagaments*. It is disabled when there is no selection and asks for confirmation with `ConfirmDialog` too.
+- The confirmation dialog states how many payments are affected and **disables the confirm button when the operation cannot be carried out** (for example, when the selection contains a payment that is not `PENDENT`).
+- The backend accepts either `{ ids: [...] }` or `{ filtres: {...} }` in `PATCH /api/pagaments/paid`, `PATCH /api/pagaments/canceled` and `DELETE /api/pagaments`:
+  - `PagamentService.resolveSelection()` turns the request into a Prisma `where` (the filters are validated with the same parser as the query filters).
+  - `assertAllPending()` refuses the whole operation (HTTP 400) if any matching payment is not `PENDENT`, so nothing is changed.
+  - The update is done with `updateMany` over the `where` (no ids are loaded into memory), and `deleteByWhere` removes the matching payments.
+- `src/lib/pagaments-filters.ts` holds `toPagamentsFiltersDto()`, which converts the filter state into the DTO that the bulk endpoints expect.
+- `apiDelete()` in `src/lib/api.ts` accepts an optional body (the `DELETE /api/pagaments` endpoint needs the ids or the filters).
+
+## Paying and canceling payments
+
+- `PATCH /api/pagaments/paid` sets `dataPagament` to the current date, so the list shows when the payment was paid.
+- `PATCH /api/pagaments/canceled` only changes the status: a canceled payment has no `dataPagament`.
+- Both endpoints are **all or nothing**: every payment must exist and be in `PENDENT` state. `PagamentService.assertAllPending()` checks it before writing and answers HTTP 400 (`Tots els pagaments han d'estar en estat PENDENT: N no ho estan.` / `Aquests pagaments no existeixen: …`), so no payment is changed when the selection is not valid. The `updateMany` keeps `estat: PENDENT` as a safety net and the service checks that the number of updated rows matches the number of ids.
 
 ## Athletes of a category
 
@@ -228,6 +327,7 @@ From `mac-pwa-backend/`:
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
+- **Every table header uses the shared `src/components/ui/TableHeader.tsx` component** (`bg-brand-500 text-base font-semibold text-white`: dark blue background, white 16 px titles). The seven tables that use it are `PagamentsPage` (the admin list and *Els meus pagaments*), `CategoriesPage`, `QuotesConfigPage`, `UsuarisPage`, `RankingsPage` and `CategoriaAtletesDialog`. New tables must use it too; do not write a bare `<thead>` with its own classes.
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.

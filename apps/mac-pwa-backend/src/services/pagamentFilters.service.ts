@@ -1,0 +1,251 @@
+import { Prisma, TEstat, TQuota } from '@prisma/client';
+import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
+import { InvalidFilterError } from '../utils/errors.js';
+import { MAX_SEARCH_LENGTH, assertBoolean, assertDateOnly, assertNonNegativeNumber, assertUuid, escapeLike } from '../utils/filters.js';
+import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
+
+// Nombre màxim de paraules que es tenen en compte a la cerca.
+const MAX_SEARCH_TOKENS = 10;
+
+type SimpleFilterParam = 'cerca' | 'categoriaId' | 'tipus' | 'estat' | 'preuMinim' | 'preuMaxim';
+
+type DateRangeStartParam = 'dataCreacioInici' | 'dataPagamentInici';
+
+type DateRangeEndParam = 'dataCreacioFi' | 'dataPagamentFi';
+
+// Filtres simples: un paràmetre de consulta -> una condició de Prisma.
+// Per afegir un filtre nou basta amb afegir una entrada aquí.
+const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma.PagamentWhereInput | null }[] = [
+    { param: 'cerca', build: buildCercaFilter },
+    { param: 'categoriaId', build: buildCategoriaFilter },
+    { param: 'tipus', build: buildTipusFilter },
+    { param: 'estat', build: buildEstatFilter },
+    { param: 'preuMinim', build: buildPreuMinimFilter },
+    { param: 'preuMaxim', build: buildPreuMaximFilter },
+];
+
+// Filtres de rang de dates: dos paràmetres (inici i fi) -> una condició de Prisma.
+const DATE_RANGE_FILTERS: {
+    field: 'createdAt' | 'dataPagament';
+    startParam: DateRangeStartParam;
+    endParam: DateRangeEndParam;
+    label: string;
+}[] = [
+    {
+        field: 'createdAt',
+        startParam: 'dataCreacioInici',
+        endParam: 'dataCreacioFi',
+        label: 'la data de creació',
+    },
+    {
+        field: 'dataPagament',
+        startParam: 'dataPagamentInici',
+        endParam: 'dataPagamentFi',
+        label: 'la data de pagament',
+    },
+];
+
+// Cerca textual al nom, cognoms i correu principal de l'usuari del pagament.
+// Totes les paraules han d'aparèixer (AND entre paraules) i cada paraula pot
+// aparèixer en qualsevol dels camps (OR entre camps).
+function buildCercaFilter(raw: string): Prisma.PagamentWhereInput | null {
+    const tokens = raw
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, MAX_SEARCH_TOKENS)
+        .map(escapeLike);
+
+    if (tokens.length === 0) return null;
+
+    return {
+        usuari: {
+            AND: tokens.map((token) => ({
+                OR: [
+                    { nom: { contains: token, mode: 'insensitive' } },
+                    { cognom1: { contains: token, mode: 'insensitive' } },
+                    { cognom2: { contains: token, mode: 'insensitive' } },
+                    { emailPrincipal: { contains: token, mode: 'insensitive' } },
+                ],
+            })),
+        },
+    };
+}
+
+// Categoria de la quota config del pagament (no la de l'usuari): el pagament
+// queda lligat a la categoria que es va facturar.
+function buildCategoriaFilter(raw: string): Prisma.PagamentWhereInput {
+    return { quotaConfig: { categoriaId: raw } };
+}
+
+function buildTipusFilter(raw: string): Prisma.PagamentWhereInput {
+    return { quotaConfig: { tipus: raw as TQuota } };
+}
+
+function buildEstatFilter(raw: string): Prisma.PagamentWhereInput {
+    return { estat: raw as TEstat };
+}
+
+function buildPreuMinimFilter(raw: string): Prisma.PagamentWhereInput {
+    return { preu: { gte: Number(raw) } };
+}
+
+function buildPreuMaximFilter(raw: string): Prisma.PagamentWhereInput {
+    return { preu: { lte: Number(raw) } };
+}
+
+// Condició de rang per a un camp de data: inici i fi són opcionals i independents.
+function buildDateRangeCondition(
+    field: 'createdAt' | 'dataPagament',
+    start?: string | undefined,
+    end?: string | undefined,
+): Prisma.PagamentWhereInput {
+    const startDate = start ? getDayRange(start).start : undefined;
+    const endDate = end ? getDayRange(end).end : undefined;
+
+    const range = {
+        ...(startDate ? { gte: startDate } : {}),
+        ...(endDate ? { lte: endDate } : {}),
+    };
+
+    return { [field]: range };
+}
+
+function getRawValue(query: Record<string, unknown>, key: string): string | undefined {
+    const value = query[key];
+    if (typeof value === 'string') return value.trim();
+    // Els filtres também poden arribar al cos de la petició (accions massives),
+    // on els preus s'envien com a nombres.
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    // Els filtres booleanos (vencuts) també poden arribar al cos de la petició.
+    if (typeof value === 'boolean') return String(value);
+    if (Array.isArray(value) && typeof value[0] === 'string') return value[0].trim();
+    return undefined;
+}
+
+/**
+ * Valida els filtres rebuts per query i els converteix en el DTO compartit.
+ * Lança InvalidFilterError si algun valor no és vàlid (es tradueix a HTTP 400).
+ */
+export function parsePagamentFilters(query: Record<string, unknown>): PagamentsPaginatsFiltersDTO {
+    const filters: PagamentsPaginatsFiltersDTO = {};
+
+    const cerca = getRawValue(query, 'cerca');
+    if (cerca) {
+        if (cerca.length > MAX_SEARCH_LENGTH) {
+            throw new InvalidFilterError(`La cerca és massa llarga (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
+        }
+        filters.cerca = cerca;
+    }
+
+    const categoriaId = getRawValue(query, 'categoriaId');
+    if (categoriaId) {
+        filters.categoriaId = assertUuid(categoriaId, 'categoria');
+    }
+
+    const tipus = getRawValue(query, 'tipus');
+    if (tipus) {
+        if (!Object.values(TQuota).includes(tipus as TQuota)) {
+            throw new InvalidFilterError(`Tipus de quota invàlid: ${tipus}.`);
+        }
+        filters.tipus = tipus as QuotaTipus;
+    }
+
+    const estat = getRawValue(query, 'estat');
+    if (estat) {
+        if (!Object.values(TEstat).includes(estat as TEstat)) {
+            throw new InvalidFilterError(`Estat de pagament invàlid: ${estat}.`);
+        }
+        filters.estat = estat as PagamentEstat;
+    }
+
+    const preuMinim = getRawValue(query, 'preuMinim');
+    if (preuMinim) {
+        filters.preuMinim = assertNonNegativeNumber(preuMinim, 'preu mínim');
+    }
+
+    const preuMaxim = getRawValue(query, 'preuMaxim');
+    if (preuMaxim) {
+        filters.preuMaxim = assertNonNegativeNumber(preuMaxim, 'preu màxim');
+    }
+
+    const vencuts = getRawValue(query, 'vencuts');
+    if (vencuts !== undefined) {
+        filters.vencuts = assertBoolean(vencuts, 'vencuts');
+    }
+
+    if (
+        filters.preuMinim !== undefined
+        && filters.preuMaxim !== undefined
+        && filters.preuMinim > filters.preuMaxim
+    ) {
+        throw new InvalidFilterError('El preu mínim no pot ser superior al preu màxim.');
+    }
+
+    const today = todayInAppTimeZone();
+
+    for (const range of DATE_RANGE_FILTERS) {
+        const start = getRawValue(query, range.startParam);
+        const end = getRawValue(query, range.endParam);
+
+        if (!start && !end) continue;
+
+        if (start) assertDateOnly(start, `L'inici de ${range.label}`);
+        if (end) assertDateOnly(end, `El fi de ${range.label}`);
+        if (start && end && start > end) {
+            throw new InvalidFilterError(`L'inici de ${range.label} no pot ser posterior al fi.`);
+        }
+        if (end && end > today) {
+            throw new InvalidFilterError(`El fi de ${range.label} no pot ser posterior a la data actual.`);
+        }
+
+        if (start) filters[range.startParam] = start;
+        if (end) filters[range.endParam] = end;
+    }
+
+    return filters;
+}
+
+/**
+ * Indica si hi ha algun filtre actiu. Serveix per evitar les accions massives
+ * sense cap filtre (que afectarien tota la taula).
+ */
+export function hasActivePagamentFilters(filters: PagamentsPaginatsFiltersDTO): boolean {
+    return Object.values(filters).some(
+        (value) => value !== undefined && value !== '' && value !== false,
+    );
+}
+
+/**
+ * Converteix els filtres validats en un filtre de Prisma.
+ * Retorna {} quan no hi ha cap filtre actiu.
+ */
+export function buildPagamentWhere(filters: PagamentsPaginatsFiltersDTO): Prisma.PagamentWhereInput {
+    const conditions: Prisma.PagamentWhereInput[] = [];
+
+    for (const filter of SIMPLE_FILTERS) {
+        const value = filters[filter.param];
+        if (value === undefined || value === '') continue;
+
+        const condition = filter.build(String(value));
+        if (condition) conditions.push(condition);
+    }
+
+    for (const range of DATE_RANGE_FILTERS) {
+        const start = filters[range.startParam];
+        const end = filters[range.endParam];
+        if (!start && !end) continue;
+
+        conditions.push(buildDateRangeCondition(range.field, start, end));
+    }
+
+    // Pagaments vencuts: el venciment (dataLimit) és anterior a l'inici del dia
+    // d'avui, de manera que un pagament que avui venç encara no es considera
+    // vençut. El límit de dia es calcula en la zona horaria de l'aplicació.
+    if (filters.vencuts === true) {
+        conditions.push({ dataLimit: { lt: getDayRange(todayInAppTimeZone()).start } });
+    }
+
+    if (conditions.length === 0) return {};
+
+    return { AND: conditions };
+}

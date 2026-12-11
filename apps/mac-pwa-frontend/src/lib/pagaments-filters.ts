@@ -1,0 +1,181 @@
+import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
+import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+
+// Estat dels pagaments (han de coincidir amb l'enum TEstat de Prisma).
+export const PAGAMENT_ESTATS: readonly PagamentEstat[] = ['PENDENT', 'PAGAT', 'CANCELAT'];
+
+export const PAGAMENT_ESTAT_LABELS: Record<PagamentEstat, string> = {
+  PENDENT: 'Pendent',
+  PAGAT: 'Pagat',
+  CANCELAT: 'Cancel·lat',
+};
+
+// Selector principal d'estat: tots els pagaments o només un dels tres estats.
+export type EstatSelector = 'tots' | PagamentEstat;
+
+export const ESTAT_SELECTOR_OPTIONS: { value: EstatSelector; label: string }[] = [
+  { value: 'tots', label: 'Tots' },
+  { value: 'PENDENT', label: 'Pendent' },
+  { value: 'PAGAT', label: 'Pagat' },
+  { value: 'CANCELAT', label: 'Cancel·lat' },
+];
+
+export type PagamentsFiltersState = {
+  // Estat seleccionat al filtre principal.
+  estat: EstatSelector;
+  // Text buscat al nom, cognoms i correu principal de l'usuari.
+  cerca: string;
+  // Categoria de la quota config del pagament.
+  categoriaId: string;
+  // Tipus de la quota del pagament.
+  tipus: QuotaTipus | '';
+  preuMinim: string;
+  preuMaxim: string;
+  // Rang de dates de creació del pagament.
+  dataCreacioInici: string;
+  dataCreacioFi: string;
+  // Rang de dates de pagament.
+  dataPagamentInici: string;
+  dataPagamentFi: string;
+  // Només els pagaments el venciment dels quals ja ha passat.
+  vencuts: boolean;
+};
+
+export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
+  estat: 'tots',
+  cerca: '',
+  categoriaId: '',
+  tipus: '',
+  preuMinim: '',
+  preuMaxim: '',
+  dataCreacioInici: '',
+  dataCreacioFi: '',
+  dataPagamentInici: '',
+  dataPagamentFi: '',
+  vencuts: false,
+};
+
+// Paràmetres que es guarden a la URL.
+const FILTER_PARAM_KEYS = [
+  'estat',
+  'cerca',
+  'categoriaId',
+  'tipus',
+  'preuMinim',
+  'preuMaxim',
+  'dataCreacioInici',
+  'dataCreacioFi',
+  'dataPagamentInici',
+  'dataPagamentFi',
+  'vencuts',
+] as const;
+
+// Converteix els paràmetres de la URL en l'estat dels filtres.
+export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsFiltersState {
+  const estatParam = searchParams.get('estat');
+  const estat: EstatSelector =
+    estatParam === 'PENDENT' || estatParam === 'PAGAT' || estatParam === 'CANCELAT' ? estatParam : 'tots';
+
+  const tipusParam = searchParams.get('tipus');
+  const tipus: QuotaTipus | '' =
+    tipusParam === 'LLICENCIA' || tipusParam === 'ACTIVITAT' || tipusParam === 'COMPETICIO' || tipusParam === 'SOCI'
+      ? tipusParam
+      : '';
+
+  return {
+    estat,
+    cerca: searchParams.get('cerca') ?? '',
+    categoriaId: searchParams.get('categoriaId') ?? '',
+    tipus,
+    preuMinim: searchParams.get('preuMinim') ?? '',
+    preuMaxim: searchParams.get('preuMaxim') ?? '',
+    dataCreacioInici: searchParams.get('dataCreacioInici') ?? '',
+    dataCreacioFi: searchParams.get('dataCreacioFi') ?? '',
+    dataPagamentInici: searchParams.get('dataPagamentInici') ?? '',
+    dataPagamentFi: searchParams.get('dataPagamentFi') ?? '',
+    vencuts: searchParams.get('vencuts') === 'true',
+  };
+}
+
+// Aplica els filtres als paràmetres de la URL conservant la resta de paràmetres.
+export function mergePagamentsFilters(
+  searchParams: URLSearchParams,
+  filters: PagamentsFiltersState,
+): URLSearchParams {
+  return mergeFilterParams(searchParams, FILTER_PARAM_KEYS, {
+    // 'tots' és el valor per defecte i no s'escriu a la URL.
+    estat: filters.estat === 'tots' ? '' : filters.estat,
+    cerca: filters.cerca,
+    categoriaId: filters.categoriaId,
+    tipus: filters.tipus,
+    preuMinim: filters.preuMinim,
+    preuMaxim: filters.preuMaxim,
+    dataCreacioInici: filters.dataCreacioInici,
+    dataCreacioFi: filters.dataCreacioFi,
+    dataPagamentInici: filters.dataPagamentInici,
+    dataPagamentFi: filters.dataPagamentFi,
+    // El filtre només s'escriu a la URL quan està activat.
+    vencuts: filters.vencuts ? 'true' : '',
+  });
+}
+
+// Query string per a l'API amb els filtres actius i el límit de pàgina.
+export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: number): string {
+  const params = new URLSearchParams();
+  params.set('limit', String(limit));
+
+  if (filters.estat !== 'tots') params.set('estat', filters.estat);
+  if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
+  if (filters.tipus) params.set('tipus', filters.tipus);
+  if (filters.preuMinim) params.set('preuMinim', filters.preuMinim);
+  if (filters.preuMaxim) params.set('preuMaxim', filters.preuMaxim);
+  if (filters.dataCreacioInici) params.set('dataCreacioInici', filters.dataCreacioInici);
+  if (filters.dataCreacioFi) params.set('dataCreacioFi', filters.dataCreacioFi);
+  if (filters.dataPagamentInici) params.set('dataPagamentInici', filters.dataPagamentInici);
+  if (filters.dataPagamentFi) params.set('dataPagamentFi', filters.dataPagamentFi);
+  if (filters.vencuts) params.set('vencuts', 'true');
+
+  return `?${params.toString()}`;
+}
+
+// Número de filtres actius (per mostrar-ho al botó del panell).
+export function countActivePagamentsFilters(filters: PagamentsFiltersState): number {
+  return countActiveFilterValues({
+    cerca: filters.cerca,
+    categoriaId: filters.categoriaId,
+    tipus: filters.tipus,
+    preuMinim: filters.preuMinim,
+    preuMaxim: filters.preuMaxim,
+    dataCreacioInici: filters.dataCreacioInici,
+    dataCreacioFi: filters.dataCreacioFi,
+    dataPagamentInici: filters.dataPagamentInici,
+    dataPagamentFi: filters.dataPagamentFi,
+    vencuts: filters.vencuts ? 'true' : '',
+  });
+}
+
+export function hasActivePagamentsFilters(filters: PagamentsFiltersState): boolean {
+  return countActivePagamentsFilters(filters) > 0;
+}
+
+// Converteix l'estat dels filtres en el DTO de filtres que espera el backend
+// (per a les accions massives que es resolen al servidor).
+export function toPagamentsFiltersDto(filters: PagamentsFiltersState): PagamentsPaginatsFiltersDTO {
+  const dto: PagamentsPaginatsFiltersDTO = {};
+
+  // 'tots' no és un filtre: no s'envia.
+  if (filters.estat !== 'tots') dto.estat = filters.estat;
+  if (filters.cerca) dto.cerca = filters.cerca;
+  if (filters.categoriaId) dto.categoriaId = filters.categoriaId;
+  if (filters.tipus) dto.tipus = filters.tipus;
+  if (filters.preuMinim) dto.preuMinim = Number(filters.preuMinim);
+  if (filters.preuMaxim) dto.preuMaxim = Number(filters.preuMaxim);
+  if (filters.dataCreacioInici) dto.dataCreacioInici = filters.dataCreacioInici;
+  if (filters.dataCreacioFi) dto.dataCreacioFi = filters.dataCreacioFi;
+  if (filters.dataPagamentInici) dto.dataPagamentInici = filters.dataPagamentInici;
+  if (filters.dataPagamentFi) dto.dataPagamentFi = filters.dataPagamentFi;
+  if (filters.vencuts) dto.vencuts = true;
+
+  return dto;
+}

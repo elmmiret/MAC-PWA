@@ -1,15 +1,39 @@
-import { TEstat, TQuota } from '@prisma/client';
+import { Prisma, TEstat, TQuota } from '@prisma/client';
 import type {
+    CombinacioFaltantDTO,
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
     MePagamentResponseDTO,
+    PagamentListResponseDTO,
     PagamentResponseDTO,
+    PagamentsPaginatsFiltersDTO,
+    PagamentsPreviewResponseDTO,
+    PaginatedPagamentsResponseDTO,
+    ResumCategoriaDTO,
     UpdatePagamentsEstatDTO,
 } from 'shared';
 import type { IPagamentService } from '../interfaces/pagament.interface.js';
-import { PagamentRepository, type PagamentWithRelations } from '../repositories/pagament.repository.js';
+import {
+    decodePagamentCursor,
+    PagamentRepository,
+    type PagamentWithListRelations,
+    type PagamentWithRelations,
+} from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
+import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
+import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
+import { InvalidCursorError, MissingQuotaConfigsError } from '../utils/errors.js';
+import { formatDateInAppTimeZone } from '../utils/zoned-date.js';
+
+// Categoria preparada per generar pagaments: la quota config activa (si n'hi ha)
+// i els usuaris als que se'ls generarà un pagament.
+type PreparedCategory = {
+    id: string;
+    tipus: string;
+    quotaConfig: { id: string; nom: string; preuBase: number } | null;
+    usuaris: { id: string }[];
+};
 
 export class PagamentService implements IPagamentService {
     private pagamentRepository: PagamentRepository;
@@ -35,9 +59,11 @@ export class PagamentService implements IPagamentService {
         return limit;
     }
 
-    private formatMotiu(tipus: TQuota, categoriaTipus: string, data: Date): string {
-        const dataStr = data.toLocaleDateString('ca-ES');
-        return `Pagament de la quota '${tipus}', categoria '${categoriaTipus}', generada el dia '${dataStr}'`;
+    // Motiu del pagament: el tipus de quota (en català), la categoria i la data
+    // de generació.
+    private formatMotiu(tipus: TQuota, categoriaTipus: string, dataGeneracio: Date): string {
+        const data = formatDateInAppTimeZone(dataGeneracio);
+        return `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus}, generat el ${data}`;
     }
 
     private async computePreu(preuBase: number, id: string): Promise<number> {
@@ -78,6 +104,35 @@ export class PagamentService implements IPagamentService {
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
             motiu: pagament.motiu,
+            // Data de creació del pagament: s'exposa explícitament perquè el llistat
+            // de l'usuari la pugui mostrar.
+            createdAt: pagament.createdAt.toISOString(),
+        };
+    }
+
+    // DTO del llistat administratiu: afegeix les dades de l'usuari i de la quota config.
+    private mapToListDTO(pagament: PagamentWithListRelations): PagamentListResponseDTO {
+        const usuariNom = [pagament.usuari.nom, pagament.usuari.cognom1, pagament.usuari.cognom2]
+            .filter((part): part is string => Boolean(part && part.trim()))
+            .join(' ');
+
+        return {
+            id: pagament.id,
+            preu: pagament.preu,
+            estat: pagament.estat,
+            dataPagament: pagament.dataPagament?.toISOString() ?? null,
+            dataLimit: pagament.dataLimit.toISOString(),
+            motiu: pagament.motiu,
+            usuariId: pagament.usuari.id,
+            usuariEmail: pagament.usuari.emailPrincipal,
+            usuariNom: usuariNom || null,
+            quotaConfigId: pagament.quotaConfig.id,
+            quotaConfigNom: pagament.quotaConfig.nom,
+            quotaConfigTipus: pagament.quotaConfig.tipus,
+            categoriaId: pagament.quotaConfig.categoria.id,
+            categoriaTipus: pagament.quotaConfig.categoria.tipus,
+            createdAt: pagament.createdAt.toISOString(),
+            updatedAt: pagament.updatedAt.toISOString(),
         };
     }
 
@@ -92,41 +147,29 @@ export class PagamentService implements IPagamentService {
             throw new Error('Cal indicar almenys una categoria.');
         }
 
-        const categories = await this.pagamentRepository.findCategoriesWithUsersAndConfigs(categoriaIds, tipus);
-        const foundIds = new Set(categories.map((c) => c.id));
-        const missingIds = categoriaIds.filter((id) => !foundIds.has(id));
-        if (missingIds.length > 0) {
-            throw new Error(`Categoria/s no trobada/s: ${missingIds.join(', ')}.`);
+        const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
+
+        // Si hi ha combinacions sense quota config activa, no es crea res i
+        // s'informen totes d'un cop, no només la primera.
+        if (faltants.length > 0) {
+            throw new MissingQuotaConfigsError(faltants, this.formatMissingMessage(faltants));
         }
 
-        const now = new Date();
         const dataLimit = this.computeDataLimit();
+        // Data de generació dels pagaments: s'inclou al motiu.
+        const dataGeneracio = new Date();
         const createInputs: { usuariId: string; quotaConfigId: string; preu: number; dataLimit: Date; motiu: string }[] = [];
 
-        // Els usuaris administradors no han de generar pagaments. L'estat d'admin només
-        // viu al claim `admin` de Firebase, així que es consulta la llista de UIDs admin
-        // (cachejada) i es descarten els usuaris que en formen part. Un usuari sense
-        // firebaseUid no ha iniciat mai sessió i, per tant, no pot ser administrador.
-        const adminUids = await this.adminClaimsService.getAdminUids();
-
         for (const categoria of categories) {
-            const activeConfig = categoria.quotaConfigs[0];
-            if (!activeConfig) {
-                throw new Error(
-                    `La categoria '${categoria.tipus}' no té una QuotaConfig de tipus '${tipus}' activa o configurada.`,
-                );
-            }
+            // Aquí ja se sap que totes les categories tenen quota config activa.
+            const quotaConfig = categoria.quotaConfig!;
+            const motiu = this.formatMotiu(tipus, categoria.tipus, dataGeneracio);
 
-            const usuaris = categoria.usuaris.filter(
-                (usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid),
-            );
-
-            const motiu = this.formatMotiu(tipus, categoria.tipus, now);
-            for (const usuari of usuaris) {
+            for (const usuari of categoria.usuaris) {
                 createInputs.push({
                     usuariId: usuari.id,
-                    quotaConfigId: activeConfig.id,
-                    preu: await this.computePreu(activeConfig.preuBase, usuari.id),
+                    quotaConfigId: quotaConfig.id,
+                    preu: await this.computePreu(quotaConfig.preuBase, usuari.id),
                     dataLimit,
                     motiu,
                 });
@@ -141,22 +184,167 @@ export class PagamentService implements IPagamentService {
         return pagaments.map((p) => this.mapToDTO(p));
     }
 
+    // Previsualització de la generació: diu quines combinacions tipus + categoria
+    // no tenen quota config activa i quantos pagaments es crearien per categoria.
+    async previewByCategories(
+        type: string,
+        dto: CreatePagamentsByCategoriesDTO,
+    ): Promise<PagamentsPreviewResponseDTO> {
+        const tipus = this.parseType(type);
+        const categoriaIds = [...new Set(dto.categoriaIds ?? [])];
+
+        if (categoriaIds.length === 0) {
+            throw new Error('Cal indicar almenys una categoria.');
+        }
+
+        const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
+
+        const resum: ResumCategoriaDTO[] = categories
+            .filter((categoria) => categoria.quotaConfig !== null)
+            .map((categoria) => ({
+                categoriaId: categoria.id,
+                categoriaTipus: categoria.tipus,
+                quotaConfigId: categoria.quotaConfig!.id,
+                quotaConfigNom: categoria.quotaConfig!.nom,
+                preuBase: categoria.quotaConfig!.preuBase,
+                numUsuaris: categoria.usuaris.length,
+            }));
+
+        return {
+            tipus,
+            combinacionsFaltants: faltants,
+            resum,
+        };
+    }
+
+    // Prepara les categories per generar pagaments: comprova que existeixen, queda
+    // només la quota config activa del tipus demanat i descarta els usuaris
+    // administradors (que no es facturen).
+    private async prepareCategories(
+        categoriaIds: string[],
+        tipus: TQuota,
+    ): Promise<{ categories: PreparedCategory[]; faltants: CombinacioFaltantDTO[] }> {
+        const categories = await this.pagamentRepository.findCategoriesWithUsersAndConfigs(categoriaIds, tipus);
+        const foundIds = new Set(categories.map((c) => c.id));
+        const missingIds = categoriaIds.filter((id) => !foundIds.has(id));
+        if (missingIds.length > 0) {
+            throw new Error(`Categoria/s no trobada/s: ${missingIds.join(', ')}.`);
+        }
+
+        // Els usuaris administradors no han de generar pagaments. L'estat d'admin només
+        // viu al claim `admin` de Firebase, així que es consulta la llista de UIDs admin
+        // (cachejada) i es descarten els usuaris que en formen part. Un usuari sense
+        // firebaseUid no ha iniciat mai sessió i, per tant, no pot ser administrador.
+        const adminUids = await this.adminClaimsService.getAdminUids();
+
+        const prepared: PreparedCategory[] = [];
+        const faltants: CombinacioFaltantDTO[] = [];
+
+        for (const categoria of categories) {
+            const quotaConfig = categoria.quotaConfigs[0] ?? null;
+
+            if (!quotaConfig) {
+                faltants.push({
+                    categoriaId: categoria.id,
+                    categoriaTipus: categoria.tipus,
+                    tipus,
+                });
+            }
+
+            prepared.push({
+                id: categoria.id,
+                tipus: categoria.tipus,
+                quotaConfig,
+                usuaris: categoria.usuaris
+                    .filter((usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid))
+                    .map((usuari) => ({ id: usuari.id })),
+            });
+        }
+
+        return { categories: prepared, faltants };
+    }
+
+    // Missatge llegible amb la llista de combinacions que falten la quota config activa.
+    private formatMissingMessage(faltants: CombinacioFaltantDTO[]): string {
+        const llista = faltants
+            .map((combinacio) => `${combinacio.categoriaTipus} (${QUOTA_TIPUS_LABELS[combinacio.tipus]})`)
+            .join(', ');
+        return `Aquestes combinacions de tipus de quota i categoria no tenen cap configuració de quota activa: ${llista}.`;
+    }
+
     async markPaid(dto: UpdatePagamentsEstatDTO): Promise<number> {
-        const ids = [...new Set(dto.ids ?? [])];
-        if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
-        return this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.PAGAT);
+        const { where, ids } = await this.resolveSelection(dto);
+
+        await this.assertAllPending(where, ids);
+
+        // En marcar el pagament com a pagat s'assigna la data actual: així queda
+        // reflectit quan s'ha pagat.
+        return this.pagamentRepository.updateEstatByWhere(where, TEstat.PAGAT, new Date());
     }
 
     async markCanceled(dto: UpdatePagamentsEstatDTO): Promise<number> {
-        const ids = [...new Set(dto.ids ?? [])];
-        if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
-        return this.pagamentRepository.updateEstatOnlyPendent(ids, TEstat.CANCELAT);
+        const { where, ids } = await this.resolveSelection(dto);
+
+        await this.assertAllPending(where, ids);
+
+        // Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
+        return this.pagamentRepository.updateEstatByWhere(where, TEstat.CANCELAT);
     }
 
     async deleteMany(dto: DeletePagamentsDTO): Promise<number> {
+        const { where, ids, filters } = await this.resolveSelection(dto);
+
+        // Per seguretat no es permet esborrar tota la taula: si la selecció ve de
+        // filtres, com a mínim un ha de ser actiu. Una llista explícita d'ids sí que
+        // es pot esborrar sense filtres.
+        if (!ids && (!filters || !hasActivePagamentFilters(filters))) {
+            throw new Error('Cal filtrar la llista per poder eliminar els pagaments.');
+        }
+
+        return this.pagamentRepository.deleteByWhere(where);
+    }
+
+    // Resol la selecció del client: o bé uns ids concrets, o bé un filtre (per
+    // exemple, tots els pagaments que hi ha a la llista filtrada, encara que no
+    // estiguin carregats). Els filtres rebuts es validen abans d'aplicar-los.
+    private async resolveSelection(dto: {
+        ids?: string[] | undefined;
+        filtres?: PagamentsPaginatsFiltersDTO | undefined;
+    }): Promise<{ where: Prisma.PagamentWhereInput; ids?: string[]; filters?: PagamentsPaginatsFiltersDTO }> {
         const ids = [...new Set(dto.ids ?? [])];
-        if (ids.length === 0) throw new Error('Cal indicar almenys un pagament.');
-        return this.pagamentRepository.deleteMany(ids);
+        if (ids.length > 0) {
+            return { where: { id: { in: ids } }, ids };
+        }
+
+        if (dto.filtres) {
+            const filters = parsePagamentFilters(dto.filtres as Record<string, unknown>);
+            return { where: buildPagamentWhere(filters), filters };
+        }
+
+        throw new Error('Cal indicar almenys un pagament.');
+    }
+
+    // Comprova que tots els pagaments indicats existeixin i estiguin en estat PENDENT.
+    // Si n'hi ha algun que no, no es canvia cap: l'error es tradueix a HTTP 400.
+    private async assertAllPending(where: Prisma.PagamentWhereInput, ids?: string[]): Promise<void> {
+        if (ids) {
+            const existents = await this.pagamentRepository.findByIds(ids);
+            const found = new Set(existents.map((pagament) => pagament.id));
+
+            const missing = ids.filter((id) => !found.has(id));
+            if (missing.length > 0) {
+                const shown = missing.slice(0, 5).join(', ');
+                const suffix = missing.length > 5 ? ` (i ${missing.length - 5} més)` : '';
+                throw new Error(`Aquests pagaments no existeixen: ${shown}${suffix}.`);
+            }
+        }
+
+        const notPending = await this.pagamentRepository.countNotPending(where);
+        if (notPending > 0) {
+            throw new Error(
+                `Tots els pagaments han d'estar en estat PENDENT: ${notPending} no ho estan.`,
+            );
+        }
     }
 
     async getByUsuariId(usuariId: string): Promise<PagamentResponseDTO[]> {
@@ -167,5 +355,38 @@ export class PagamentService implements IPagamentService {
     async getCurrentPagaments(firebaseUid: string): Promise<MePagamentResponseDTO[]> {
         const pagaments = await this.pagamentRepository.findByFirebaseUid(firebaseUid);
         return pagaments.map((p) => this.mapToMeDTO(p));
+    }
+
+    async obtenirPagamentsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: PagamentsPaginatsFiltersDTO;
+    }): Promise<PaginatedPagamentsResponseDTO> {
+        const where = buildPagamentWhere(params.filters);
+
+        let cursor = undefined;
+        if (params.cursor) {
+            const decoded = decodePagamentCursor(params.cursor);
+            // Un cursor amb un format invàlid o que ja no forma part del filtre
+            // es tradueix a HTTP 400 perquè el client reiniciï la llista.
+            if (!decoded || !(await this.pagamentRepository.cursorExists(where, decoded))) {
+                throw new InvalidCursorError();
+            }
+            cursor = decoded;
+        }
+
+        const { items, nextCursor } = await this.pagamentRepository.findPaginated({
+            limit: params.limit,
+            cursor,
+            where,
+        });
+
+        const total = await this.pagamentRepository.count(where);
+
+        return {
+            data: items.map((pagament) => this.mapToListDTO(pagament)),
+            nextCursor,
+            total,
+        };
     }
 }

@@ -7,6 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { getUsuariDisplayName } from '../../lib/usuari';
 import { EMPTY_USUARIS_FILTERS, buildUsuarisApiQuery } from '../../lib/usuaris-filters';
 import { EmptyState, LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
+import { TableHeader } from '../ui/TableHeader';
 
 // Mismos valores que UsuarisPage para que el modal se comporte igual que la página.
 const ATLETES_PAGE_SIZE = 10;
@@ -202,7 +203,7 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
             <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
               <table className="w-full min-w-[34rem] text-left text-sm">
                 <caption className="sr-only">Atletes de la categoria {categoria.tipus}</caption>
-                <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+                <TableHeader>
                   <tr>
                     <th scope="col" className="w-12 px-2 py-3">
                       <span className="sr-only">Perfil de l’usuari</span>
@@ -213,7 +214,7 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                     <th scope="col" className="px-4 py-3">Nom Complet</th>
                     <th scope="col" className="px-4 py-3 text-center">Pagaments pendents</th>
                   </tr>
-                </thead>
+                </TableHeader>
                 <tbody className="divide-y divide-muted">
                   {atletes.map((atleta: UsuariResponseDTO) => (
                     <tr key={atleta.id} className="hover:bg-brand-50/60">

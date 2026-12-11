@@ -1,8 +1,6 @@
 import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
 
-// Zona horaria de l'aplicació: els dies dels filtres es consideren en aquesta zona,
-// igual que fa el backend, perquè el límit "Fi" coincideixi amb el dia civil de l'admin.
-const APP_TIME_ZONE = 'Europe/Madrid';
+export { todayInAppTimeZone } from './date';
 
 export type UsuarisFiltersState = {
   categoriaId: string;
@@ -40,11 +38,6 @@ const FILTER_PARAM_KEYS = [
   'dataAltaProvaInici',
   'dataAltaProvaFi',
 ] as const;
-
-// Data d'avui (AAAA-MM-DD) en la zona horaria de l'aplicació.
-export function todayInAppTimeZone(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(new Date());
-}
 
 // Converteix els paràmetres de la URL en l'estat dels filtres.
 export function parseUsuarisFilters(searchParams: URLSearchParams): UsuarisFiltersState {

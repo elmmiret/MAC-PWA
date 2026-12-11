@@ -120,7 +120,10 @@ export async function apiPut<T>(input: RequestInfo | URL, body: unknown): Promis
   return parseJson<T>(response);
 }
 
-export async function apiDelete<T>(input: RequestInfo | URL): Promise<T> {
-  const response = await apiFetch(input, { method: 'DELETE' });
+export async function apiDelete<T>(input: RequestInfo | URL, body?: unknown): Promise<T> {
+  const response = await apiFetch(input, {
+    method: 'DELETE',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return parseJson<T>(response);
 }

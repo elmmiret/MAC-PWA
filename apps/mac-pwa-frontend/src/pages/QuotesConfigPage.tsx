@@ -24,6 +24,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { QuotaConfigsFilters } from '../components/quotaConfigs/QuotaConfigsFilters';
 import { QuotaConfigDialog } from '../components/quotaConfigs/QuotaConfigDialog';
 import { QuotaConfigEditDialog } from '../components/quotaConfigs/QuotaConfigEditDialog';
+import { TableHeader } from '../components/ui/TableHeader';
 
 // Nombre de quotes que es demanen per pàgina.
 const QUOTA_CONFIGS_PAGE_SIZE = 10;
@@ -396,7 +397,7 @@ export function QuotesConfigPage() {
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
             <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Configuració de quotes</caption>
-              <thead className="bg-brand-50 text-xs font-semibold text-brand-800">
+              <TableHeader>
                 <tr>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Edita</span>
@@ -408,7 +409,7 @@ export function QuotesConfigPage() {
                   <th scope="col" className="px-5 py-3">Temporades</th>
                   <th scope="col" className="px-5 py-3 text-center">Estat</th>
                 </tr>
-              </thead>
+              </TableHeader>
               <tbody className="divide-y divide-muted">
                 {quotaConfigs.map((quota) => (
                   <tr key={quota.id} className="hover:bg-brand-50/60">
