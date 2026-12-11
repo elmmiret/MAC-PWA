@@ -208,6 +208,7 @@ From `mac-pwa-backend/`:
   - `preuMinim` / `preuMaxim` — both `>= 0`; `preuMinim > preuMaxim` is rejected.
   - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
   - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
+  - `vencuts` — `true` | `false` (omitted = no filter): only the payments whose due date (`dataLimit`) is **before the start of today** in `Europe/Madrid`. A payment that falls due today is not overdue yet. The value is validated with `assertBoolean()`, so anything other than `true`/`false` is rejected with HTTP 400.
   - Date bounds are inclusive and resolved in `Europe/Madrid` (`src/utils/zoned-date.ts`); the end bound cannot be in the future.
 - The cursor is **composite**: `createdAt` + `id`, encoded in base64url (`encodePagamentCursor` / `decodePagamentCursor` in `pagament.repository.ts`). `createdAt` is not unique, so the id breaks the tie and no row is repeated or skipped. The order is `createdAt desc, id desc`.
 - An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
@@ -218,7 +219,8 @@ From `mac-pwa-backend/`:
 - `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
 - The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`).
 - The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
-- The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, minimum and maximum price, and two date ranges (creation and payment date).
+- The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
+- The **Vençuts** checkbox sits **to the left of the price fields** (that row is a 3-column grid on `md`). It is kept in the URL as `vencuts=true` (never written when it is off) and it is also part of `toPagamentsFiltersDto()`, so the bulk actions resolved on the server respect it too.
 - `src/lib/pagaments-filters.ts` holds the filter state, the URL round-trip (`parsePagamentsFilters` / `mergePagamentsFilters`), the API query (`buildPagamentsApiQuery`) and the active-filter counter. The runtime constants (`ESTAT_SELECTOR_OPTIONS`) live in the frontend because the `shared` package only exports types.
 - The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
 - The list is loaded with `useInfiniteQuery` on `/pagaments/paginated` plus an `IntersectionObserver` sentinel and a "Carrega més pagaments" button; `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`.

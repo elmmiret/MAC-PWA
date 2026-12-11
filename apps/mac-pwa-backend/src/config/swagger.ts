@@ -226,6 +226,7 @@ const options: swaggerJSDoc.Options = {
                         dataCreacioFi: { type: 'string', example: '2026-12-31' },
                         dataPagamentInici: { type: 'string', example: '2026-01-01' },
                         dataPagamentFi: { type: 'string', example: '2026-12-31' },
+                        vencuts: { type: 'boolean', description: 'Només els pagaments el venciment dels quals ja ha passat.' },
                     },
                 },
                 PagamentResponseDTO: {

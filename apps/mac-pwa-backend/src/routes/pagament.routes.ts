@@ -251,6 +251,15 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *           type: string
  *           example: "2026-12-31"
  *         description: Només pagaments pagats fins aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: vencuts
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *           example: "true"
+ *         description: >
+ *           Només pagaments el venciment dels quals ja ha passat (dataLimit anterior
+ *           a l'inici del dia d'avui a la zona horaria de l'aplicació).
  *     responses:
  *       200:
  *         description: Pàgina de pagaments en format PaginatedPagamentsResponseDTO

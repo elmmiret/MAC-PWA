@@ -1,7 +1,7 @@
 import { Prisma, TEstat, TQuota } from '@prisma/client';
 import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
 import { InvalidFilterError } from '../utils/errors.js';
-import { MAX_SEARCH_LENGTH, assertDateOnly, assertNonNegativeNumber, assertUuid, escapeLike } from '../utils/filters.js';
+import { MAX_SEARCH_LENGTH, assertBoolean, assertDateOnly, assertNonNegativeNumber, assertUuid, escapeLike } from '../utils/filters.js';
 import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 
 // Nombre màxim de paraules que es tenen en compte a la cerca.
@@ -116,6 +116,8 @@ function getRawValue(query: Record<string, unknown>, key: string): string | unde
     // Els filtres também poden arribar al cos de la petició (accions massives),
     // on els preus s'envien com a nombres.
     if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    // Els filtres booleanos (vencuts) també poden arribar al cos de la petició.
+    if (typeof value === 'boolean') return String(value);
     if (Array.isArray(value) && typeof value[0] === 'string') return value[0].trim();
     return undefined;
 }
@@ -166,6 +168,11 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
         filters.preuMaxim = assertNonNegativeNumber(preuMaxim, 'preu màxim');
     }
 
+    const vencuts = getRawValue(query, 'vencuts');
+    if (vencuts !== undefined) {
+        filters.vencuts = assertBoolean(vencuts, 'vencuts');
+    }
+
     if (
         filters.preuMinim !== undefined
         && filters.preuMaxim !== undefined
@@ -203,7 +210,9 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
  * sense cap filtre (que afectarien tota la taula).
  */
 export function hasActivePagamentFilters(filters: PagamentsPaginatsFiltersDTO): boolean {
-    return Object.values(filters).some((value) => value !== undefined && value !== '');
+    return Object.values(filters).some(
+        (value) => value !== undefined && value !== '' && value !== false,
+    );
 }
 
 /**
@@ -227,6 +236,13 @@ export function buildPagamentWhere(filters: PagamentsPaginatsFiltersDTO): Prisma
         if (!start && !end) continue;
 
         conditions.push(buildDateRangeCondition(range.field, start, end));
+    }
+
+    // Pagaments vencuts: el venciment (dataLimit) és anterior a l'inici del dia
+    // d'avui, de manera que un pagament que avui venç encara no es considera
+    // vençut. El límit de dia es calcula en la zona horaria de l'aplicació.
+    if (filters.vencuts === true) {
+        conditions.push({ dataLimit: { lt: getDayRange(todayInAppTimeZone()).start } });
     }
 
     if (conditions.length === 0) return {};

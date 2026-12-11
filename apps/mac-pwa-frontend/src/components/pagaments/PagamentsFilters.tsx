@@ -82,7 +82,27 @@ export function PagamentsFilters({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
+        <div>
+          <span className={labelClasses}>Venciment</span>
+          <label
+            htmlFor="pagaments-filtre-vencuts"
+            className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors hover:border-brand-400"
+          >
+            <input
+              id="pagaments-filtre-vencuts"
+              type="checkbox"
+              className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+              checked={filters.vencuts}
+              onChange={(event) => update({ vencuts: event.target.checked })}
+            />
+            <span className="text-sm text-text">Només els vençuts</span>
+          </label>
+          <p className="mt-1.5 text-xs text-text-secondary">
+            Pagaments el venciment dels quals ja ha passat.
+          </p>
+        </div>
+
         <div>
           <label className={labelClasses} htmlFor="pagaments-filtre-preu-minim">Import mínim</label>
           <input

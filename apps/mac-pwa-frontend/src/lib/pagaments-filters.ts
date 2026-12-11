@@ -37,6 +37,8 @@ export type PagamentsFiltersState = {
   // Rang de dates de pagament.
   dataPagamentInici: string;
   dataPagamentFi: string;
+  // Només els pagaments el venciment dels quals ja ha passat.
+  vencuts: boolean;
 };
 
 export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
@@ -50,6 +52,7 @@ export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
   dataCreacioFi: '',
   dataPagamentInici: '',
   dataPagamentFi: '',
+  vencuts: false,
 };
 
 // Paràmetres que es guarden a la URL.
@@ -64,6 +67,7 @@ const FILTER_PARAM_KEYS = [
   'dataCreacioFi',
   'dataPagamentInici',
   'dataPagamentFi',
+  'vencuts',
 ] as const;
 
 // Converteix els paràmetres de la URL en l'estat dels filtres.
@@ -89,6 +93,7 @@ export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsF
     dataCreacioFi: searchParams.get('dataCreacioFi') ?? '',
     dataPagamentInici: searchParams.get('dataPagamentInici') ?? '',
     dataPagamentFi: searchParams.get('dataPagamentFi') ?? '',
+    vencuts: searchParams.get('vencuts') === 'true',
   };
 }
 
@@ -109,6 +114,8 @@ export function mergePagamentsFilters(
     dataCreacioFi: filters.dataCreacioFi,
     dataPagamentInici: filters.dataPagamentInici,
     dataPagamentFi: filters.dataPagamentFi,
+    // El filtre només s'escriu a la URL quan està activat.
+    vencuts: filters.vencuts ? 'true' : '',
   });
 }
 
@@ -127,6 +134,7 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
   if (filters.dataCreacioFi) params.set('dataCreacioFi', filters.dataCreacioFi);
   if (filters.dataPagamentInici) params.set('dataPagamentInici', filters.dataPagamentInici);
   if (filters.dataPagamentFi) params.set('dataPagamentFi', filters.dataPagamentFi);
+  if (filters.vencuts) params.set('vencuts', 'true');
 
   return `?${params.toString()}`;
 }
@@ -143,6 +151,7 @@ export function countActivePagamentsFilters(filters: PagamentsFiltersState): num
     dataCreacioFi: filters.dataCreacioFi,
     dataPagamentInici: filters.dataPagamentInici,
     dataPagamentFi: filters.dataPagamentFi,
+    vencuts: filters.vencuts ? 'true' : '',
   });
 }
 
@@ -166,6 +175,7 @@ export function toPagamentsFiltersDto(filters: PagamentsFiltersState): Pagaments
   if (filters.dataCreacioFi) dto.dataCreacioFi = filters.dataCreacioFi;
   if (filters.dataPagamentInici) dto.dataPagamentInici = filters.dataPagamentInici;
   if (filters.dataPagamentFi) dto.dataPagamentFi = filters.dataPagamentFi;
+  if (filters.vencuts) dto.vencuts = true;
 
   return dto;
 }
