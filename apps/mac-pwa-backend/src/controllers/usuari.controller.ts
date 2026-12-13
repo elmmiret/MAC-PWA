@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import { UsuariService } from '../services/usuari.service.js';
-import type { SetFamiliarDTO, UpdateUsuariDTO } from 'shared';
+import type { RegistrarUsuariDTO, SetFamiliarDTO, UpdateUsuariDTO } from 'shared';
 import { getRouteParam } from '../utils/route-params.js';
 import { getQueryParam } from '../utils/query-params.js';
 import { parseLimitQuery, parseCursorQuery } from '../utils/pagination.js';
@@ -16,6 +16,23 @@ export class UsuariController {
 
     constructor() {
         this.service = new UsuariService();
+    }
+
+    // Registra un usuari nou. La creació, l'assignació de categoria i les dades
+    // del tutor es fan en una sola transacció al servei.
+    async registrar(req: AuthenticatedRequest, res: Response): Promise<void> {
+        try {
+            const dto = req.body as RegistrarUsuariDTO;
+
+            const usuariDto = await this.service.registrarUsuari(dto);
+
+            res.status(201).json({
+                message: 'Pre-registre creat correctament a PostgreSQL. L\'usuari podrà accedir amb Google.',
+                usuari: usuariDto,
+            });
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
     }
 
 

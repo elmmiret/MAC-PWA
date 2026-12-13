@@ -16,6 +16,41 @@ const authenticated = [verifyFirebaseToken];
 
 /**
  * @swagger
+ * /api/usuaris/register:
+ *   post:
+ *     summary: Registra un usuari nou
+ *     description: >
+ *       Crea el pre-registre de l'usuari a PostgreSQL, li assigna la categoria
+ *       oficial segons l'any de naixement i, si és menor d'edat, desa les dades
+ *       del tutor legal. L'usuari i la categoria es creen en una sola transacció.
+ *     tags: [Usuaris]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/RegistrarUsuariDTO'
+ *     responses:
+ *       201:
+ *         description: Usuari registrat correctament
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                 usuari:
+ *                   $ref: '#/components/schemas/UsuariResponseDTO'
+ *       400:
+ *         description: Dades invàlides o número de soci/correu duplicats
+ */
+router.post('/register', ...adminOnly, (req, res) => usuariController.registrar(req, res));
+
+/**
+ * @swagger
  * /api/usuaris/update/{id}:
  *   patch:
  *     summary: Actualitza les dades d'un usuari

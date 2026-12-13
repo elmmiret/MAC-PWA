@@ -44,17 +44,27 @@ const options: swaggerJSDoc.Options = {
                         },
                     },
                 },
-                RegisterUsuariDTO: {
+                RegistrarUsuariDTO: {
                     type: 'object',
                     required: ['numeroSoci', 'emailPrincipal', 'dataNaixement', 'nom', 'cognom1', 'cognom2', 'iban'],
                     properties: {
                         numeroSoci: { type: 'string', description: 'Número de soci (únic)' },
                         emailPrincipal: { type: 'string' },
-                        dataNaixement: { type: 'string', format: 'date-time' },
+                        dataNaixement: { type: 'string', format: 'date', description: 'Data de naixement (AAAA-MM-DD)' },
                         nom: { type: 'string' },
                         cognom1: { type: 'string' },
                         cognom2: { type: 'string' },
-                        iban: { type: 'string', description: 'IBAN de l\'usuari' },
+                        iban: { type: 'string', description: "IBAN de l'usuari o del tutor legal" },
+                        tutor: {
+                            type: 'object',
+                            nullable: true,
+                            description: 'Dades del tutor legal (obligatòries si l\'usuari és menor d\'edat)',
+                            properties: {
+                                nomTutor: { type: 'string' },
+                                tipusDocumentTutor: { type: 'string', enum: ['DNI', 'NIF'] },
+                                numeroDocumentTutor: { type: 'string' },
+                            },
+                        },
                     },
                 },
                 UpdateUsuariDTO: {

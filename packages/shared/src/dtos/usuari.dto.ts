@@ -1,15 +1,24 @@
 import type { PaginatedResponseDTO } from './pagination.dto.js';
 
-export interface RegisterUsuariDTO {
-    // Número de soci: és únic i identifica l'usuari dins del club.
+// Dades del tutor legal: obligatòries quan l'usuari és menor d'edat.
+export interface DadesTutorDTO {
+    nomTutor: string;
+    tipusDocumentTutor: 'DNI' | 'NIF';
+    numeroDocumentTutor: string;
+}
+
+// Registre d'un usuari nou. Si l'usuari és menor d'edat, cal enviar també
+// les dades del tutor legal (el backend ho valida a partir de la data de
+// naixement). L'IBAN és el de l'usuari o, en el cas dels menors, el del tutor.
+export interface RegistrarUsuariDTO {
     numeroSoci: string;
     emailPrincipal: string;
     dataNaixement: string;
     nom: string;
     cognom1: string;
     cognom2: string;
-    // IBAN de l'usuari (obligatori en el registre, vegeu el servei).
-    iban?: string;
+    iban: string;
+    tutor?: DadesTutorDTO | null;
 }
 
 export interface GoogleLoginDTO {

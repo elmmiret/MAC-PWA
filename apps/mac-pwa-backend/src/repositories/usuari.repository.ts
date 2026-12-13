@@ -120,6 +120,29 @@ export class UsuariRepository {
         });
     }
 
+    // Crea l'usuari i, si escau, li assigna la categoria oficial calculada a
+    // partir de l'any de naixement. Les dues operacions es fan en una sola
+    // transacció: si l'assignació falla, l'usuari tampoc es crea.
+    async createWithCategory(
+        data: Prisma.UsuariCreateInput,
+        categoriaId: string | null,
+    ): Promise<UsuariWithPayments> {
+        return await prisma.$transaction(async (transaction) => {
+            const usuari = await transaction.usuari.create({
+                data,
+                include: userInclude,
+            });
+
+            if (!categoriaId) return usuari;
+
+            return await transaction.usuari.update({
+                where: { id: usuari.id },
+                data: { categoria: { connect: { id: categoriaId } } },
+                include: userInclude,
+            });
+        });
+    }
+
     async updateFirebaseUid(id: string, firebaseUid: string): Promise<UsuariWithPayments> {
         return await prisma.usuari.update({
             where: { id },

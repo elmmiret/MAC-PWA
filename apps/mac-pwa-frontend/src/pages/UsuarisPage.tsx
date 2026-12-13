@@ -24,6 +24,7 @@ import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton'
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
+import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 
@@ -51,6 +52,8 @@ export function UsuarisPage() {
   // usuaris que encara no estan carregats).
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [registerMessage, setRegisterMessage] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -247,7 +250,22 @@ export function UsuarisPage() {
             </p>
           ) : null}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setIsRegisterOpen(true)}
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">+</span>
+          Registrar
+        </button>
       </header>
+
+      {registerMessage ? (
+        <p role="status" aria-live="polite" className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
+          {registerMessage}
+        </p>
+      ) : null}
 
       <UsuarisFilters
         filters={filters}
@@ -458,6 +476,17 @@ export function UsuarisPage() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {isRegisterOpen ? (
+        <UsuariRegisterDialog
+          onClose={() => setIsRegisterOpen(false)}
+          onRegistered={(usuari) => {
+            setIsRegisterOpen(false);
+            setRegisterMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
+            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+          }}
+        />
       ) : null}
 
       {pagamentsUsuari ? (

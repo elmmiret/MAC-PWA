@@ -1,24 +1,20 @@
-import { Prisma, TEstat } from '@prisma/client';
+import { TEstat } from '@prisma/client';
 import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
-import { CategoriaRepository } from '../repositories/categoria.repository.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
     OperacioUsuariResponseDTO,
-    RegisterUsuariDTO,
     SetAdminDTO,
     UsuariResponseDTO,
 } from 'shared';
 
 export class AuthService implements IAuthService {
     private repository: UsuariRepository;
-    private categoriaRepository: CategoriaRepository;
 
     constructor() {
         this.repository = new UsuariRepository();
-        this.categoriaRepository = new CategoriaRepository();
     }
 
     private mapToUsuariResponseDTO(usuari: UsuariWithPayments, admin = false): UsuariResponseDTO {
@@ -67,85 +63,6 @@ export class AuthService implements IAuthService {
             message,
             ...(usuariId === undefined ? {} : { usuariId }),
         };
-    }
-
-    private mapRegisterDTOToPrisma(dto: RegisterUsuariDTO): Prisma.UsuariCreateInput {
-        return {
-            firebaseUid: null,
-            numeroSoci: dto.numeroSoci.trim(),
-            emailPrincipal: dto.emailPrincipal,
-            dataNaixement: new Date(dto.dataNaixement),
-            nom: dto.nom,
-            cognom1: dto.cognom1,
-            cognom2: dto.cognom2,
-            iban: dto.iban?.trim() || null,
-        };
-    }
-
-    // Comprova si l'error és un error de Prisma amb el codi indicat
-    // (P2002: unicitat).
-    private isPrismaError(error: unknown, code: string): boolean {
-        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
-    }
-
-    private parseDataNaixement(value: string): Date {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) {
-            throw new Error('La data de naixement no té un format vàlid.');
-        }
-        return date;
-    }
-
-    async registrarUsuari(dto: RegisterUsuariDTO): Promise<UsuariResponseDTO> {
-        if (!dto.emailPrincipal?.trim()) {
-            throw new Error('El correu electrònic és obligatori.');
-        }
-        if (!dto.numeroSoci?.trim()) {
-            throw new Error('El número de soci és obligatori.');
-        }
-        if (!dto.iban?.trim()) {
-            throw new Error("L'IBAN és obligatori.");
-        }
-        if (!dto.dataNaixement) {
-            throw new Error('La data de naixement és obligatòria.');
-        }
-        if (!dto.nom?.trim() || !dto.cognom1?.trim() || !dto.cognom2?.trim()) {
-            throw new Error('El nom, el primer cognom i el segon cognom són obligatoris.');
-        }
-
-        const dataNaixement = this.parseDataNaixement(dto.dataNaixement);
-        const existingUser = await this.repository.findByEmail(dto.emailPrincipal);
-        if (existingUser) {
-            throw new Error('Ja existeix un usuari amb aquest correu electrònic.');
-        }
-
-        // El número de soci és únic: es comprova abans de crear per poder
-        // retornar un missatge llegible en lloc d'un error tècnic de Prisma.
-        const existingNumeroSoci = await this.repository.findByNumeroSoci(dto.numeroSoci.trim());
-        if (existingNumeroSoci) {
-            throw new Error(`Ja existeix un usuari amb el número de soci «${dto.numeroSoci.trim()}».`);
-        }
-
-        let usuariDB: UsuariWithPayments;
-        try {
-            usuariDB = await this.repository.create(this.mapRegisterDTOToPrisma(dto));
-        } catch (error: unknown) {
-            // P2002: el número de soci (o el correu) ja existeix (carrera entre
-            // dos registres simultanis). Es tradueix a un missatge llegible.
-            if (this.isPrismaError(error, 'P2002')) {
-                throw new Error(`Ja existeix un usuari amb el número de soci «${dto.numeroSoci.trim()}».`);
-            }
-            throw error;
-        }
-
-        const categoria = await this.categoriaRepository.findByBirthYear(dataNaixement.getFullYear());
-        if (categoria) {
-            usuariDB = await this.repository.updateById(usuariDB.id, {
-                categoria: { connect: { id: categoria.id } },
-            });
-        }
-
-        return this.mapToUsuariResponseDTO(usuariDB, false);
     }
 
     async iniciarSessioGoogle(dto: GoogleLoginDTO): Promise<UsuariResponseDTO> {

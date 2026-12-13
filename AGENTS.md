@@ -34,10 +34,12 @@ From `mac-pwa-backend/`:
 - Prisma uses `prisma.config.ts` to load `DATABASE_URL` from `.env`; the `datasource` block in `schema.prisma` does **not** contain a hardcoded URL.
 - Migrations already exist under `apps/mac-pwa-backend/prisma/migrations/`. Use `npx prisma migrate dev --name <name>` for schema changes, not `db push`. **Migrations are run by the user, never by the agent.**
 - `Usuari.numeroSoci` (`String? @unique`) is the **identifier of a user in the app**: it is unique, it is **mandatory when registering** and the frontend uses it (not `emailPrincipal`) to identify and select users. It is nullable only for users registered before it existed (the admin).
-- `POST /api/auth/register` (`adminOnly`) requires `numeroSoci` and `iban`:
+- `POST /api/usuaris/register` (`adminOnly`) is the **only** way to register a user: it creates the user, assigns the official category and saves the legal tutor's data **in a single transaction** (`UsuariRepository.createWithCategory`). The old `POST /api/auth/register` (and `AuthService.registrarUsuari`, `AuthService.mapRegisterDTOToPrisma`, its `CategoriaRepository` dependency, the shared `RegisterUsuariDTO` and its Swagger schema) **has been removed**: the new endpoint does everything the old one did, plus the tutor and the IBAN.
+  - It requires `numeroSoci` (unique), `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` (AAAA-MM-DD) and `iban`.
   - `numeroSoci` must be unique: a duplicate answers HTTP 400 (`Ja existeix un usuari amb el número de soci «X».`). The service checks it before creating and also translates the Prisma `P2002` error.
-  - `iban` is mandatory (it is the IBAN of the user, or of the legal tutor when the user is a minor).
-  - The registration also assigns the official category from the birth year (`UsuariRepository`/`CategoriaRepository.findByBirthYear`, only the `SUB_*` categories).
+  - `iban` is mandatory and is **only checked for being empty** (no format validation).
+  - The official category is assigned from the birth year (`CategoriaRepository.findByBirthYear`, only the `SUB_*` categories); if no category matches, the user is created without one.
+  - If the user is **under 18** (`isMinor()` in `apps/mac-pwa-backend/src/utils/age.ts`, computed with today's date in `Europe/Madrid`), the `tutor` object (`nomTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) is **mandatory** and the `iban` is the tutor's.
 - `numeroSoci` is **read-only in the frontend**: it appears in the user details (`USUARI_FIELDS`) but it is not part of `UsuariEditForm`'s `EDIT_FIELDS`.
 - Swagger schemas are manually maintained in `src/config/swagger.ts`. Adding a DTO to `shared` does **not** automatically expose it in Swagger.
 - Shared DTO imports use a `.js` extension (e.g., `'./dtos/usuari.dto.js'`) because the backend compiles with NodeNext module resolution.
@@ -178,6 +180,14 @@ From `mac-pwa-backend/`:
 - The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.
 - The page has **no** "Torna a l'inici" link any more.
+
+## Registering a user from the frontend
+
+- The **+ Registrar** button sits at the right of the page header (same style as *Nova Categoria*) and opens `src/components/usuaris/UsuariRegisterDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close).
+- The form asks for the registration data plus the **IBAN**: `numeroSoci`, `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` and `iban`.
+  - The **numeroSoci** is checked against the existing users when the field loses focus (`GET /api/usuaris/allUsuaris/paginated?cerca=…` plus an exact comparison) and an inline warning appears if it already exists; the backend rejects it anyway.
+- If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` (name, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
+- The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
 
 ## Payments of a single user
 
