@@ -88,6 +88,14 @@ export class UsuariRepository {
         });
     }
 
+    // Busca l'usuari pel seu número de soci (identificador únic del club).
+    async findByNumeroSoci(numeroSoci: string): Promise<UsuariWithPayments | null> {
+        return await prisma.usuari.findUnique({
+            where: { numeroSoci },
+            include: userInclude,
+        });
+    }
+
     async findById(id: string): Promise<UsuariWithPayments | null> {
         return await prisma.usuari.findUnique({
             where: { id },

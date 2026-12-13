@@ -2,6 +2,7 @@ import type { UsuariResponseDTO } from 'shared';
 import { formatDate, formatDateTime } from './format';
 
 export const USUARI_FIELD_LABELS = {
+  numeroSoci: 'Número de soci',
   id: 'Identificador',
   firebaseUid: 'UID de Firebase',
   entrenador: 'Entrenador',

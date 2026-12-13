@@ -30,6 +30,7 @@ export class UsuariService implements IUsuariService {
         return {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
+            numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
             admin: false,
             usuariFamiliarId: usuari.usuariFamiliarId,
@@ -68,6 +69,7 @@ export class UsuariService implements IUsuariService {
 
     private mapToMeUsuariResponseDTO(usuari: UsuariWithPayments): MeUsuariResponseDTO {
         return {
+            numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
             usuariFamiliarId: usuari.usuariFamiliarId,
             emailPrincipal: usuari.emailPrincipal,

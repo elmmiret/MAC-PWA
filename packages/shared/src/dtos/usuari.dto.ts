@@ -1,11 +1,15 @@
 import type { PaginatedResponseDTO } from './pagination.dto.js';
 
 export interface RegisterUsuariDTO {
+    // Número de soci: és únic i identifica l'usuari dins del club.
+    numeroSoci: string;
     emailPrincipal: string;
     dataNaixement: string;
     nom: string;
     cognom1: string;
     cognom2: string;
+    // IBAN de l'usuari (obligatori en el registre, vegeu el servei).
+    iban?: string;
 }
 
 export interface GoogleLoginDTO {
@@ -53,6 +57,8 @@ export interface UpdateUsuariDTO {
 export interface UsuariResponseDTO {
     id: string;
     firebaseUid: string | null;
+    // Número de soci (únic). Pot ser null en usuaris registrats abans d'introduir-lo.
+    numeroSoci: string | null;
     entrenador: boolean;
     admin: boolean;
     usuariFamiliarId: string | null;
@@ -90,6 +96,7 @@ export interface UsuariResponseDTO {
 }
 
 export interface MeUsuariResponseDTO {
+    numeroSoci: string | null;
     entrenador: boolean;
     usuariFamiliarId: string | null;
     emailPrincipal: string;

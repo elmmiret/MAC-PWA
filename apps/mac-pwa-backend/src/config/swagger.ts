@@ -46,13 +46,15 @@ const options: swaggerJSDoc.Options = {
                 },
                 RegisterUsuariDTO: {
                     type: 'object',
-                    required: ['emailPrincipal', 'dataNaixement', 'nom', 'cognom1', 'cognom2'],
+                    required: ['numeroSoci', 'emailPrincipal', 'dataNaixement', 'nom', 'cognom1', 'cognom2', 'iban'],
                     properties: {
+                        numeroSoci: { type: 'string', description: 'Número de soci (únic)' },
                         emailPrincipal: { type: 'string' },
                         dataNaixement: { type: 'string', format: 'date-time' },
                         nom: { type: 'string' },
                         cognom1: { type: 'string' },
                         cognom2: { type: 'string' },
+                        iban: { type: 'string', description: 'IBAN de l\'usuari' },
                     },
                 },
                 UpdateUsuariDTO: {
@@ -323,6 +325,7 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         id: { type: 'string' },
                         firebaseUid: { type: 'string', nullable: true },
+                        numeroSoci: { type: 'string', nullable: true },
                         entrenador: { type: 'boolean' },
                         admin: { type: 'boolean' },
                         usuariFamiliarId: { type: 'string', nullable: true },
@@ -441,6 +444,7 @@ const options: swaggerJSDoc.Options = {
                 MeUsuariResponseDTO: {
                     type: 'object',
                     properties: {
+                        numeroSoci: { type: 'string', nullable: true },
                         entrenador: { type: 'boolean' },
                         usuariFamiliarId: { type: 'string', nullable: true },
                         emailPrincipal: { type: 'string' },
