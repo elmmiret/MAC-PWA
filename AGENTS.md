@@ -181,6 +181,9 @@ From `mac-pwa-backend/`:
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
 - The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.
+- The **delete** button is the shared `src/components/ui/DeleteIconButton.tsx` (red inline SVG) in a narrow column at the **very end** of the table, with a `<th scope="col">` that only has `sr-only` text. The mobile card shows it next to the trainer switch.
+  - `ConfirmDialog` asks for confirmation and warns that the operation cannot be undone: the user's payments are deleted (`Pagament.usuariId` is `ON DELETE CASCADE`), the users who had them as a family member lose the link (`ON DELETE SET NULL`) and their Google account is deleted if they had logged in.
+  - `DELETE /api/usuaris/{id}` (admin only) also deletes the Firebase user, so the row disappears optimistically and the list is invalidated afterwards.
 - The page has **no** "Torna a l'inici" link any more.
 
 ## Assigning a family member

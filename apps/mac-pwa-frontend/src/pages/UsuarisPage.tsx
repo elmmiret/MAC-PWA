@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
@@ -29,6 +29,8 @@ import { UsuariFamiliarDialog } from '../components/usuaris/UsuariFamiliarDialog
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 import { ToggleSwitch } from '../components/ui/ToggleSwitch';
+import { DeleteIconButton } from '../components/ui/DeleteIconButton';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { RunnerIcon } from '../components/icons';
 
 // Nombre d'usuaris que es demanen per pàgina.
@@ -60,6 +62,8 @@ export function UsuarisPage() {
   const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
   const [pendingEntrenadorId, setPendingEntrenadorId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<UsuariResponseDTO | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -209,6 +213,53 @@ export function UsuarisPage() {
       );
     } finally {
       setPendingEntrenadorId(null);
+    }
+  }
+
+  // Elimina un usuari. La fila desaparece de la lista al instante (actualización
+  // optimista) y después se vuelve a pedir al servidor para confirmar el cambio.
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+
+    const usuari = pendingDelete;
+    setIsDeleting(true);
+    setActionError(null);
+
+    try {
+      await apiDelete<void>(`/usuaris/${usuari.id}`);
+
+      queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
+        { queryKey: ['usuaris'] },
+        (current) =>
+          current
+            ? {
+                ...current,
+                pages: current.pages.map((page) => ({
+                  ...page,
+                  total: page.total > 0 ? page.total - 1 : page.total,
+                  data: page.data.filter((row) => row.id !== usuari.id),
+                })),
+              }
+            : current,
+      );
+
+      setPendingDelete(null);
+      setActionMessage(
+        `S’ha eliminat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`,
+      );
+
+      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+    } catch (error) {
+      setPendingDelete(null);
+      setActionError(
+        error instanceof ApiError ? error.message : 'No s’ha pogut eliminar l’usuari.',
+      );
+
+      // Si el borrado no se ha hecho, la lista se vuelve a pedir para que el
+      // usuario siga visible (el borrado optimista solo se aplica si la petición va bien).
+      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -408,6 +459,9 @@ export function UsuarisPage() {
                     <span className="sr-only">Entrenador</span>
                   </th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Elimina</span>
+                  </th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
@@ -468,6 +522,12 @@ export function UsuarisPage() {
                           />
                         </div>
                       </td>
+                      <td className="w-12 px-2 py-4 align-middle">
+                        <DeleteIconButton
+                          label={`Elimina l’usuari ${displayName}`}
+                          onClick={() => setPendingDelete(usuari)}
+                        />
+                      </td>
                     </tr>
                   );
                 })}
@@ -513,16 +573,22 @@ export function UsuarisPage() {
                       onClick={() => goToPagamentsPage(usuari)}
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between border-t border-muted pt-2">
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-muted pt-2">
                     <span className="text-xs font-medium text-text-secondary">Entrenador</span>
-                    <ToggleSwitch
-                      tone="brand"
-                      icon={<RunnerIcon className="h-4 w-4" />}
-                      checked={usuari.entrenador}
-                      isPending={pendingEntrenadorId === usuari.id}
-                      label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
-                      onToggle={() => void toggleEntrenador(usuari)}
-                    />
+                    <div className="flex items-center gap-1">
+                      <ToggleSwitch
+                        tone="brand"
+                        icon={<RunnerIcon className="h-4 w-4" />}
+                        checked={usuari.entrenador}
+                        isPending={pendingEntrenadorId === usuari.id}
+                        label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
+                        onToggle={() => void toggleEntrenador(usuari)}
+                      />
+                      <DeleteIconButton
+                        label={`Elimina l’usuari ${displayName}`}
+                        onClick={() => setPendingDelete(usuari)}
+                      />
+                    </div>
                   </div>
                 </li>
               );
@@ -565,6 +631,35 @@ export function UsuarisPage() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Eliminar l’usuari"
+          message={
+            <>
+              <p>
+                Vols eliminar l’usuari{' '}
+                <strong className="text-text">{pendingDelete.numeroSoci ?? pendingDelete.emailPrincipal}</strong>
+                {pendingDelete.nom ? ` (${getUsuariDisplayName(pendingDelete)})` : ''}? L’operació no es pot
+                desfer.
+              </p>
+              <ul className="mt-2 list-disc pl-5">
+                <li>Se’n esborraran els pagaments associats.</li>
+                <li>Els usuaris que el tenen com a familiar perdran aquesta relació.</li>
+                {pendingDelete.firebaseUid ? (
+                  <li> també s’eliminarà el seu compte de Google.</li>
+                ) : null}
+              </ul>
+            </>
+          }
+          confirmLabel="Elimina l’usuari"
+          cancelLabel="Cancel·la"
+          isPending={isDeleting}
+          destructive
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setPendingDelete(null)}
+        />
       ) : null}
 
       {isFamiliarOpen ? (
