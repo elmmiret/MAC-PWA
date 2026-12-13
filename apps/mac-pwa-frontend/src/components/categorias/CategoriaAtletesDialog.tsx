@@ -120,9 +120,11 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Cierra el modal y va a otra página con el filtro de búsqueda aplicado.
-  function goTo(path: string, cerca: string) {
+  // El identificador de la búsqueda es el número de soci (si el usuario no lo tiene,
+  // se va a la página sin filtro).
+  function goTo(path: string, cerca: string | null) {
     onClose();
-    navigate(`${path}?cerca=${encodeURIComponent(cerca)}`);
+    navigate(cerca ? `${path}?cerca=${encodeURIComponent(cerca)}` : path);
   }
 
   const isLoading = atletesQuery.isLoading;
@@ -201,14 +203,14 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                     <tr key={atleta.id} className="hover:bg-brand-50/60">
                       <td className="px-2 py-3">
                         <ProfileIconButton
-                          label={`Vés al perfil de ${atleta.emailPrincipal}`}
-                          onClick={() => goTo('/usuaris', atleta.emailPrincipal)}
+                          label={`Vés al perfil de ${atleta.numeroSoci ?? atleta.emailPrincipal}`}
+                          onClick={() => goTo('/usuaris', atleta.numeroSoci)}
                         />
                       </td>
                       <td className="px-2 py-3">
                         <PaymentsIconButton
-                          label={`Vés als pagaments de ${atleta.emailPrincipal}`}
-                          onClick={() => goTo('/pagaments', atleta.emailPrincipal)}
+                          label={`Vés als pagaments de ${atleta.numeroSoci ?? atleta.emailPrincipal}`}
+                          onClick={() => goTo('/pagaments', atleta.numeroSoci)}
                         />
                       </td>
                       <td className="px-4 py-3 text-text">{getUsuariDisplayName(atleta)}</td>

@@ -23,7 +23,7 @@ export const ESTAT_SELECTOR_OPTIONS: { value: EstatSelector; label: string }[] =
 export type PagamentsFiltersState = {
   // Estat seleccionat al filtre principal.
   estat: EstatSelector;
-  // Text buscat al nom, cognoms i correu principal de l'usuari.
+  // Text buscat al nom, cognoms i número de soci de l'usuari.
   cerca: string;
   // Categoria de la quota config del pagament.
   categoriaId: string;

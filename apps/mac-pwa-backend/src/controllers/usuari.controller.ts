@@ -8,8 +8,8 @@ import { parseLimitQuery, parseCursorQuery } from '../utils/pagination.js';
 import { InvalidCursorError, InvalidFilterError } from '../utils/errors.js';
 import { parseUsuariFilters } from '../services/usuariFilters.service.js';
 
-// El cursor és l'emailPrincipal de l'últim usuari de la pàgina anterior.
-const CURSOR_REGEX = /^[^\s@]+@[^\s@]+$/;
+// El cursor és el número de soci de l'últim usuari de la pàgina anterior.
+const CURSOR_REGEX = /^\S{1,64}$/;
 
 export class UsuariController {
     private service: UsuariService;

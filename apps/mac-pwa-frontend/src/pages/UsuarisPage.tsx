@@ -103,7 +103,8 @@ export function UsuarisPage() {
   // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el correu
   // principal es mostra al camp de cerca de la pàgina).
   function goToPagamentsPage(usuari: UsuariResponseDTO) {
-    navigate(`/pagaments?cerca=${encodeURIComponent(usuari.emailPrincipal)}`);
+    const cerca = usuari.numeroSoci ? `?cerca=${encodeURIComponent(usuari.numeroSoci)}` : '';
+    navigate(`/pagaments${cerca}`);
   }
 
   function handleFiltersChange(next: UsuarisFiltersState) {

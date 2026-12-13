@@ -132,7 +132,7 @@ export interface MeUsuariResponseDTO {
 export interface UsuarisPaginatsFiltersDTO {
     // Categoria exacta de l'usuari (Categoria.id).
     categoriaId?: string;
-    // Text lliure: es cerca al nom, cognoms i correu principal.
+    // Text lliure: es cerca al nom, cognoms i número de soci.
     cerca?: string;
     // Només entrenadors. Si s'omet (o és false) no es filtra per aquest camp.
     entrenador?: boolean;
@@ -148,7 +148,7 @@ export interface UsuarisPaginatsFiltersDTO {
 export interface UsuarisPaginatsQueryDTO extends UsuarisPaginatsFiltersDTO {
     // Nombre màxim d'usuaris per pàgina (1-100).
     limit?: number;
-    // Cursor de la pàgina anterior (emailPrincipal del darrer usuari retornat).
+    // Cursor de la pàgina anterior (numeroSoci del darrer usuari retornat).
     cursor?: string;
 }
 

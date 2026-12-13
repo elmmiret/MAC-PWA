@@ -37,7 +37,7 @@ export function PagamentsFilters({
 
   const cercaField = (
     <div>
-      <label className={labelClasses} htmlFor="pagaments-filtre-cerca">Nom complet / Correu</label>
+      <label className={labelClasses} htmlFor="pagaments-filtre-cerca">Nom complet / Número de soci</label>
       <input
         id="pagaments-filtre-cerca"
         type="search"
@@ -49,7 +49,7 @@ export function PagamentsFilters({
         onChange={(event) => update({ cerca: event.target.value })}
       />
       <p className="mt-1.5 text-xs text-text-secondary">
-        Busca pel nom, cognoms i correu principal de l’usuari.
+        Busca pel nom, cognoms i número de soci de l’usuari.
       </p>
     </div>
   );

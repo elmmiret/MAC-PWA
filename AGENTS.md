@@ -59,8 +59,8 @@ From `mac-pwa-backend/`:
 
 - `GET /api/usuaris/allUsuaris/paginated` returns `PaginatedUsuarisResponseDTO` (`{ data, nextCursor, total }`).
 - Query parameters: `limit` (1-100, default 20) and `cursor` (the `nextCursor` of the previous page). Invalid values return HTTP 400.
-- Pagination is keyset/cursor based on `Usuari.emailPrincipal` (unique, non-nullable), so the order is deterministic and rows are never duplicated or skipped between pages.
-  - The cursor is validated against the filtered set; if the user was deleted or changed their email, the endpoint returns HTTP 400 and the frontend resets the list from the first page.
+- Pagination is keyset/cursor based on `Usuari.numeroSoci` (unique), so the order is deterministic and rows are never duplicated or skipped between pages. The order is `[{ numeroSoci: 'asc' }, { id: 'asc' }]`; the users without a `numeroSoci` (the ones registered before it existed) sort last in PostgreSQL and close the pagination.
+  - The cursor is validated against the filtered set; if the user was deleted or changed their number, the endpoint returns HTTP 400 and the frontend resets the list from the first page. The cursor format is checked with `/^\S{1,64}$/` (`CURSOR_REGEX` in `usuari.controller.ts`).
 - The old `GET /api/usuaris/allUsuaris` endpoint still exists and keeps returning the full array.
 
 ## Shared pagination and filter kernel
@@ -77,7 +77,7 @@ From `mac-pwa-backend/`:
 
 - `GET /api/usuaris/allUsuaris/paginated` accepts these optional query params (all of them are combined with `AND`):
   - `categoriaId` — exact category (must be a UUID, otherwise HTTP 400).
-  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `emailPrincipal` (words are ANDed, fields are ORed).
+  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `numeroSoci` (words are ANDed, fields are ORed). The email is **not** searched any more: `numeroSoci` is the identifier of the user.
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
@@ -170,7 +170,7 @@ From `mac-pwa-backend/`:
 
 - The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column at the **far left** of the table (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
-- At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<emailPrincipal>`.
+- At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.
 - The page has **no** "Torna a l'inici" link any more.
 
 ## Payments of a single user
@@ -180,7 +180,7 @@ From `mac-pwa-backend/`:
   - The filters are **local state** of the dialog (they are not written to the URL): the status selector (`PagamentsEstatSelector`, shared with `PagamentsPage`) plus the collapsible panel with quota type, overdue, minimum/maximum price and the two date ranges. The free-text search and the category filter are hidden (`showCerca` / `showCategoria` of `PagamentsFilters`).
   - Each row shows the payment details (`PagamentDetails` with `showUsuari={false}`, so the email and the name are not repeated), the status icon and the row actions (`PagamentRowActions`, only for pending payments). There are **no selection checkboxes** and **no** "Crea pagaments" button.
   - The dialog reuses the `useInfiniteQuery` + `IntersectionObserver` pattern of `PagamentsPage` (same page size, stale time and gc time).
-  - In the header, at the right of the user's name, there is a **chevron button** that closes the dialog and goes to `/pagaments?cerca=<emailPrincipal>` (the email shows up in the page's search box, like the athletes dialog does).
+  - In the header, at the right of the user's name, there is a **chevron button** that closes the dialog and goes to `/pagaments?cerca=<numeroSoci>` (the number shows up in the page's search box, like the athletes dialog does).
 - The receipt icon button is shared: `src/components/ui/PaymentsIconButton.tsx` is used by `CategoriaAtletesDialog`, by `UsuarisPage` and by the users table.
 - The chevron button is shared too: `src/components/ui/PaymentsPageIconButton.tsx` (it reuses the `ChevronRightIcon` of `src/components/icons.tsx`). It is used in the dialog header and in every row of the users table, **to the right of the receipt icon**.
 
@@ -226,7 +226,7 @@ From `mac-pwa-backend/`:
 - `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).
 - The route is declared **before** `GET /:ususariId`, otherwise Express would match `/paginated` as a user id.
 - Query parameters (all combined with `AND`):
-  - `cerca` — free text, max 100 chars, over the user's name, surnames and main email (every word must match, accent-sensitive `ILIKE`).
+  - `cerca` — free text, max 100 chars, over the user's name, surnames and `numeroSoci` (every word must match, accent-sensitive `ILIKE`).
   - `categoriaId` — the category of the payment's **QuotaConfig** (not the user's category): the payment stays linked to the category that was billed.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
   - `estat` — `PENDENT` | `PAGAT` | `CANCELAT` (omitted = no filter).
@@ -296,7 +296,7 @@ From `mac-pwa-backend/`:
 - Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.
 - The modal lists the athletes of that category with `useInfiniteQuery` on `/usuaris/allUsuaris/paginated` and the `categoriaId` filter (same page size, stale time and gc time as `UsuarisPage`).
 - Columns: two titleless icon buttons, `Nom Complet` and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
-- The first button navigates to `/usuaris?cerca=<emailPrincipal>` (the *Nom complet / Correu* filter) and the second one to `/pagaments?cerca=<emailPrincipal>`; both close the modal first. `PagamentsPage` has no filters yet, so the second one only navigates for now.
+- The first button navigates to `/usuaris?cerca=<numeroSoci>` (the *Nom complet / Número de soci* filter) and the second one to `/pagaments?cerca=<numeroSoci>`; both close the modal first. When the user has no `numeroSoci` (legacy), the page is opened without any filter.
 - The *Usuaris* counter of the table shows `CategoriaResponseDTO.numUsuarisNoAdmin`: the admin status lives only in the Firebase `admin` claim, so the service filters the category members with `AdminClaimsService.getAdminUids()`. The full list stays in `CategoriaResponseDTO.usuaris` (used by the delete confirmation, which affects every member).
 
 ## Deleting categories

@@ -61,7 +61,7 @@ function buildEntrenadorFilter(raw: string): Prisma.UsuariWhereInput | null {
     return raw === 'true' ? { entrenador: true } : null;
 }
 
-// Cerca textual al nom, cognoms i correu principal.
+// Cerca textual al nom, cognoms i número de soci.
 // Totes les paraules han d'aparèixer (AND entre paraules) i cada paraula pot
 // aparèixer en qualsevol dels camps (OR entre camps).
 function buildCercaFilter(raw: string): Prisma.UsuariWhereInput | null {
@@ -79,7 +79,7 @@ function buildCercaFilter(raw: string): Prisma.UsuariWhereInput | null {
                 { nom: { contains: token, mode: 'insensitive' } },
                 { cognom1: { contains: token, mode: 'insensitive' } },
                 { cognom2: { contains: token, mode: 'insensitive' } },
-                { emailPrincipal: { contains: token, mode: 'insensitive' } },
+                { numeroSoci: { contains: token, mode: 'insensitive' } },
             ],
         })),
     };

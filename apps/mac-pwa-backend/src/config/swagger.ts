@@ -366,7 +366,7 @@ const options: swaggerJSDoc.Options = {
                     description: 'Filtres aplicables al llistat paginat d\'usuaris.',
                     properties: {
                         categoriaId: { type: 'string', format: 'uuid', description: 'Només usuaris de la categoria indicada.' },
-                        cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o correu principal).' },
+                        cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o número de soci).' },
                         entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
                         dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
                         dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
