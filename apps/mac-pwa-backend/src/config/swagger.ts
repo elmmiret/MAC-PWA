@@ -268,6 +268,7 @@ const options: swaggerJSDoc.Options = {
                         dataLimit: { type: 'string', format: 'date-time' },
                         motiu: { type: 'string', description: "Motiu del pagament (tipus de quota i categoria). No inclou la data de generació: consta a createdAt." },
                         usuariId: { type: 'string' },
+                        usuariNumeroSoci: { type: 'string', nullable: true, description: "Número de soci de l'usuari del pagament." },
                         usuariEmail: { type: 'string', description: "Correu principal de l'usuari del pagament." },
                         usuariNom: { type: 'string', nullable: true, description: "Nom i cognoms de l'usuari del pagament." },
                         quotaConfigId: { type: 'string' },

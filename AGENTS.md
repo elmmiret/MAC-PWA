@@ -170,6 +170,7 @@ From `mac-pwa-backend/`:
 
 - The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column at the **far left** of the table (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
+- The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.
 - The page has **no** "Torna a l'inici" link any more.
 
@@ -223,7 +224,8 @@ From `mac-pwa-backend/`:
 
 ## Paginated list of payments
 
-- `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).
+- `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user number, email and name, quota name and type, category, price, dates and status).
+  - `PagamentListResponseDTO.usuariNumeroSoci` is the club member number of the user of the payment (`null` for legacy users). The list shows it **instead of** the email (`PagamentDetails`), falling back to the email when there is no number.
 - The route is declared **before** `GET /:ususariId`, otherwise Express would match `/paginated` as a user id.
 - Query parameters (all combined with `AND`):
   - `cerca` — free text, max 100 chars, over the user's name, surnames and `numeroSoci` (every word must match, accent-sensitive `ILIKE`).
@@ -295,7 +297,7 @@ From `mac-pwa-backend/`:
 
 - Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.
 - The modal lists the athletes of that category with `useInfiniteQuery` on `/usuaris/allUsuaris/paginated` and the `categoriaId` filter (same page size, stale time and gc time as `UsuarisPage`).
-- Columns: two titleless icon buttons, `Nom Complet` and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
+- Columns: two titleless icon buttons, `Número de soci` (the member number in bold and the full name below it) and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
 - The first button navigates to `/usuaris?cerca=<numeroSoci>` (the *Nom complet / Número de soci* filter) and the second one to `/pagaments?cerca=<numeroSoci>`; both close the modal first. When the user has no `numeroSoci` (legacy), the page is opened without any filter.
 - The *Usuaris* counter of the table shows `CategoriaResponseDTO.numUsuarisNoAdmin`: the admin status lives only in the Firebase `admin` claim, so the service filters the category members with `AdminClaimsService.getAdminUids()`. The full list stays in `CategoriaResponseDTO.usuaris` (used by the delete confirmation, which affects every member).
 

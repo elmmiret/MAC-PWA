@@ -124,6 +124,7 @@ export class PagamentService implements IPagamentService {
             dataLimit: pagament.dataLimit.toISOString(),
             motiu: pagament.motiu,
             usuariId: pagament.usuari.id,
+            usuariNumeroSoci: pagament.usuari.numeroSoci,
             usuariEmail: pagament.usuari.emailPrincipal,
             usuariNom: usuariNom || null,
             quotaConfigId: pagament.quotaConfig.id,

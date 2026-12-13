@@ -121,6 +121,8 @@ export interface PagamentListResponseDTO {
     dataLimit: string;
     motiu: string;
     usuariId: string;
+    // Número de soci de l'usuari del pagament (identificador del club).
+    usuariNumeroSoci: string | null;
     // Correu principal de l'usuari del pagament.
     usuariEmail: string;
     // Nom i cognoms de l'usuari (null si no en té).

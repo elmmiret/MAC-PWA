@@ -194,7 +194,7 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                     <th scope="col" className="w-12 px-2 py-3">
                       <span className="sr-only">Pagaments de l’usuari</span>
                     </th>
-                    <th scope="col" className="px-4 py-3">Nom Complet</th>
+                    <th scope="col" className="px-4 py-3">Número de soci</th>
                     <th scope="col" className="px-4 py-3 text-center">Pagaments pendents</th>
                   </tr>
                 </TableHeader>
@@ -213,7 +213,14 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                           onClick={() => goTo('/pagaments', atleta.numeroSoci)}
                         />
                       </td>
-                      <td className="px-4 py-3 text-text">{getUsuariDisplayName(atleta)}</td>
+                      <td className="px-4 py-3">
+                        <span className="block break-words font-medium text-text">
+                          {atleta.numeroSoci ?? '—'}
+                        </span>
+                        <span className="block break-words text-xs text-text-secondary">
+                          {getUsuariDisplayName(atleta)}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-center">
                         {atleta.pagamentsPendents > 0 ? (
                           <span

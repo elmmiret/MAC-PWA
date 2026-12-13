@@ -14,7 +14,7 @@ interface PagamentRowActionsProps {
 export function PagamentRowActions({ pagament, isPending, onMarkPaid, onMarkCanceled }: PagamentRowActionsProps) {
   if (pagament.estat !== 'PENDENT') return null;
 
-  const labelBase = `el pagament de ${pagament.usuariEmail}`;
+  const labelBase = `el pagament de ${pagament.usuariNumeroSoci ?? pagament.usuariEmail}`;
 
   return (
     <div className="flex items-center justify-end gap-1">

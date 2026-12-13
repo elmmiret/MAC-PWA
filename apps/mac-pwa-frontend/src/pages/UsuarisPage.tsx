@@ -100,6 +100,12 @@ export function UsuarisPage() {
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
   }
 
+  // Línia secundària de la fila: número de soci i categoria de l'usuari.
+  function getSecondaryLine(usuari: UsuariResponseDTO): string {
+    const numeroSoci = usuari.numeroSoci ? `${usuari.numeroSoci} · ` : '';
+    return `${numeroSoci}${getCategoryName(usuari)}`;
+  }
+
   // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el correu
   // principal es mostra al camp de cerca de la pàgina).
   function goToPagamentsPage(usuari: UsuariResponseDTO) {
@@ -277,7 +283,7 @@ export function UsuarisPage() {
                           <UsuariAvatar usuari={usuari} />
                           <span className="min-w-0">
                             <span className="block break-words font-semibold text-text">{displayName}</span>
-                            <span className="mt-1 block break-words text-xs font-normal text-text-secondary">{getCategoryName(usuari)}</span>
+                            <span className="mt-1 block break-words text-xs font-normal text-text-secondary">{getSecondaryLine(usuari)}</span>
                           </span>
                         </button>
                       </th>
@@ -315,7 +321,7 @@ export function UsuarisPage() {
                       <UsuariAvatar usuari={usuari} />
                       <span className="min-w-0">
                         <span className="block break-words font-semibold text-text">{displayName}</span>
-                        <span className="block break-words text-xs text-text-secondary">{getCategoryName(usuari)}</span>
+                        <span className="block break-words text-xs text-text-secondary">{getSecondaryLine(usuari)}</span>
                       </span>
                     </button>
                     <EditIconButton

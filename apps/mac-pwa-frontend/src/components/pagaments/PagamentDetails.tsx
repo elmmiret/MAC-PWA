@@ -22,7 +22,9 @@ export function PagamentDetails({ pagament, showUsuari = true }: PagamentDetails
     <div className="min-w-0 space-y-2">
       {showUsuari ? (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="break-words font-semibold text-text">{pagament.usuariEmail}</span>
+          <span className="break-words font-semibold text-text">
+            {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
+          </span>
           {pagament.usuariNom ? (
             <span className="break-words text-sm text-text-secondary">{pagament.usuariNom}</span>
           ) : null}
