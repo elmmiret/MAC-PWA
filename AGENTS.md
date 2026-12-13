@@ -168,7 +168,12 @@ From `mac-pwa-backend/`:
 
 ## The users table
 
-- The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column at the **far left** of the table (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
+- The **selection checkboxes** are the first column of the table, to the **left of the pencil**: one per row (desktop table and mobile card) and one in the header. They use the same kernel as `PagamentsPage`:
+  - The header checkbox selects **all the users matching the current filter**, even the ones that are not loaded (two modes: explicit ids and "all matching"; the counter shows `total` in the latter).
+  - Unchecking a row while in "all matching" mode switches back to the explicit mode with the loaded rows.
+  - Changing the filters (including the search text) clears the selection.
+  - The counter "N usuaris seleccionats" is shown under the page title with `role="status"`.
+- The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column right after the checkboxes (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
 - The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.

@@ -47,6 +47,10 @@ export function UsuarisPage() {
   const [selected, setSelected] = useState<SelectedUsuari | null>(null);
   const [pagamentsUsuari, setPagamentsUsuari] = useState<UsuariResponseDTO | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Ids marcats explícitament i flag de «tota la llista filtrada» (per quan hi ha
+  // usuaris que encara no estan carregats).
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -90,6 +94,13 @@ export function UsuarisPage() {
   );
   const total = usuarisQuery.data?.pages[0]?.total ?? 0;
 
+  // Estat de la selecció: quants usuaris hi ha seleccionats i si la casella
+  // de la capçalera s'ha de mostrar a mitges.
+  const allLoadedSelected = usuaris.length > 0 && usuaris.every((usuari) => selectedIds.includes(usuari.id));
+  const someLoadedSelected = selectedIds.length > 0 && !allLoadedSelected;
+  const selectedCount = selectAllMatching ? total : selectedIds.length;
+  const hasSelection = selectedCount > 0;
+
   const categoriesById = useMemo(
     () => new Map((categoriesQuery.data ?? []).map((categoria) => [categoria.id, categoria.tipus])),
     [categoriesQuery.data],
@@ -114,11 +125,14 @@ export function UsuarisPage() {
   }
 
   function handleFiltersChange(next: UsuarisFiltersState) {
+    // La selecció es refereix al filtre anterior: en canviar-lo, es deselecciona tot.
+    clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, next), { preventScrollReset: true });
   }
 
   // La cerca s'escriu a la URL amb "replace" per no omplir l'historial amb cada tecla.
   function handleCercaChange(cerca: string) {
+    clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, cerca }), {
       replace: true,
       preventScrollReset: true,
@@ -154,6 +168,37 @@ export function UsuarisPage() {
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  function clearSelection() {
+    setSelectedIds([]);
+    setSelectAllMatching(false);
+  }
+
+  // Marca o desmarca un usuari. Si estava seleccionat «tot el filtre», en
+  // desmarcar una fila es passa a una selecció explícita de les files carregades.
+  function toggleRow(id: string) {
+    if (selectAllMatching) {
+      setSelectAllMatching(false);
+      setSelectedIds(usuaris.filter((usuari) => usuari.id !== id).map((usuari) => usuari.id));
+      return;
+    }
+
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id],
+    );
+  }
+
+  // La casella de la capçalera selecciona tots els usuaris que compleixen el
+  // filtre actual, encara que no estiguin carregats.
+  function toggleAll() {
+    if (selectAllMatching || allLoadedSelected) {
+      clearSelection();
+      return;
+    }
+
+    setSelectAllMatching(true);
+    setSelectedIds(usuaris.map((usuari) => usuari.id));
+  }
+
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
     // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
     // (invalidar tornaria a demanar totes les pàgines ja carregades).
@@ -186,15 +231,22 @@ export function UsuarisPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          {usuarisQuery.isSuccess
-            ? hasFilters
-              ? `${total} usuaris coincideixen amb els filtres`
-              : `${total} usuaris no administradors`
-            : 'Gestiona les dades dels usuaris del club.'}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {usuarisQuery.isSuccess
+              ? hasFilters
+                ? `${total} usuaris coincideixen amb els filtres`
+                : `${total} usuaris no administradors`
+              : 'Gestiona les dades dels usuaris del club.'}
+          </p>
+          {hasSelection ? (
+            <p role="status" aria-live="polite" className="mt-1 text-sm font-medium text-brand-700">
+              {selectedCount} usuaris seleccionats
+            </p>
+          ) : null}
+        </div>
       </header>
 
       <UsuarisFilters
@@ -255,6 +307,18 @@ export function UsuarisPage() {
               <caption className="sr-only">Usuaris no administradors del club</caption>
               <TableHeader>
                 <tr>
+                  <th scope="col" className="w-12 px-3 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={selectAllMatching || allLoadedSelected}
+                      ref={(node) => {
+                        if (node) node.indeterminate = someLoadedSelected;
+                      }}
+                      onChange={toggleAll}
+                      aria-label="Selecciona tots els usuaris"
+                    />
+                  </th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Edita</span>
                   </th>
@@ -267,6 +331,15 @@ export function UsuarisPage() {
                   const displayName = getUsuariDisplayName(usuari);
                   return (
                     <tr key={usuari.id} className="hover:bg-brand-50/60">
+                      <td className="w-12 px-3 py-4 align-middle text-center">
+                        <input
+                          type="checkbox"
+                          className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                          checked={selectAllMatching || selectedIds.includes(usuari.id)}
+                          onChange={() => toggleRow(usuari.id)}
+                          aria-label={`Selecciona l’usuari ${displayName}`}
+                        />
+                      </td>
                       <td className="px-2 py-4">
                         <EditIconButton
                           label={`Edita l’usuari ${displayName}`}
@@ -312,6 +385,13 @@ export function UsuarisPage() {
               return (
                 <li key={usuari.id} className="rounded-2xl border border-brand-100 bg-surface p-3">
                   <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={selectAllMatching || selectedIds.includes(usuari.id)}
+                      onChange={() => toggleRow(usuari.id)}
+                      aria-label={`Selecciona l’usuari ${displayName}`}
+                    />
                     <button
                       type="button"
                       onClick={() => setSelected({ usuari, mode: 'view' })}
