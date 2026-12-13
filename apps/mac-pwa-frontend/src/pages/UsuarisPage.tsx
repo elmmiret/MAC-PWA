@@ -25,6 +25,7 @@ import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
+import { UsuariFamiliarDialog } from '../components/usuaris/UsuariFamiliarDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 
@@ -53,7 +54,8 @@ export function UsuarisPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectAllMatching, setSelectAllMatching] = useState(false);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
-  const [registerMessage, setRegisterMessage] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -251,19 +253,35 @@ export function UsuarisPage() {
           ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsRegisterOpen(true)}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-        >
-          <span aria-hidden="true" className="text-lg leading-none">+</span>
-          Registrar
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsFamiliarOpen(true)}
+            disabled={!hasSelection || selectAllMatching}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Assigna familiar
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsRegisterOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            <span aria-hidden="true" className="text-lg leading-none">+</span>
+            Registrar
+          </button>
+        </div>
       </header>
 
-      {registerMessage ? (
+      {selectAllMatching ? (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+          Per assignar un familiar cal seleccionar els usuaris explícitament: desmarca la casella de la capçalera.
+        </p>
+      ) : null}
+
+      {actionMessage ? (
         <p role="status" aria-live="polite" className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
-          {registerMessage}
+          {actionMessage}
         </p>
       ) : null}
 
@@ -478,12 +496,25 @@ export function UsuarisPage() {
         </>
       ) : null}
 
+      {isFamiliarOpen ? (
+        <UsuariFamiliarDialog
+          usuariIds={selectedIds}
+          onClose={() => setIsFamiliarOpen(false)}
+          onAssigned={(message) => {
+            setIsFamiliarOpen(false);
+            setActionMessage(message);
+            clearSelection();
+            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+          }}
+        />
+      ) : null}
+
       {isRegisterOpen ? (
         <UsuariRegisterDialog
           onClose={() => setIsRegisterOpen(false)}
           onRegistered={(usuari) => {
             setIsRegisterOpen(false);
-            setRegisterMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
+            setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
             void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
           }}
         />

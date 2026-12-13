@@ -181,6 +181,15 @@ From `mac-pwa-backend/`:
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.
 - The page has **no** "Torna a l'inici" link any more.
 
+## Assigning a family member
+
+- The **Assigna familiar** button sits in the page header, to the **left** of *+ Registrar*. It is **disabled when there is no selection**, and also in the "all matching" mode (that mode has no ids, and the request body needs them): in that case an amber notice explains that the users have to be selected explicitly.
+- `src/components/usuaris/UsuariFamiliarDialog.tsx` (native `<dialog>`) asks for the **numeroSoci** of the family member and resolves it **in the frontend**: `GET /api/usuaris/allUsuaris/paginated?cerca=<numeroSoci>&limit=100` (the search is partial, so the exact `numeroSoci` is picked from the results). No new endpoint is needed.
+  - If no user matches the number exactly, the dialog shows `No s'ha trobat cap usuari amb el número de soci «X».`.
+  - The family member cannot be one of the selected users (the dialog disables the button and the backend also rejects it).
+- The request is `PATCH /api/usuaris/setFamiliar/{idDelFamiliar}` with `{ usuariIds: [...ids seleccionados] }`: the family member is assigned to **all** the selected users in one transaction (the backend validates that the users exist, that nobody is their own family member and that there are no circular relations).
+- After the assignment the dialog closes, the selection is cleared, the users list is invalidated and a `role="status"` message shows how many users were assigned.
+
 ## Registering a user from the frontend
 
 - The **+ Registrar** button sits at the right of the page header (same style as *Nova Categoria*) and opens `src/components/usuaris/UsuariRegisterDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close).
