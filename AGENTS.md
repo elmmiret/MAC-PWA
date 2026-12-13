@@ -170,6 +170,8 @@ From `mac-pwa-backend/`:
 
 ## The users table
 
+- The **trainer** column has no visible header (only `sr-only` text): a `ToggleSwitch` with `tone="brand"` and the `RunnerIcon` (`src/components/icons.tsx`) inside. The track is **blue when the user is a trainer and grey when not** (the default `tone="success"` of the switch stays green/red with the white knob and is used by the quota configs).
+  - Toggling calls `PATCH /api/usuaris/setEntrenador/{id}` or `PATCH /api/usuaris/unsetEntrenador/{id}`; both return the updated user, so the row is updated in place (`queryClient.setQueriesData`) without refetching the list.
 - The **selection checkboxes** are the first column of the table, to the **left of the pencil**: one per row (desktop table and mobile card) and one in the header. They use the same kernel as `PagamentsPage`:
   - The header checkbox selects **all the users matching the current filter**, even the ones that are not loaded (two modes: explicit ids and "all matching"; the counter shows `total` in the latter).
   - Unchecking a row while in "all matching" mode switches back to the explicit mode with the loaded rows.
