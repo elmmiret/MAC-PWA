@@ -373,6 +373,12 @@ From `mac-pwa-backend/`:
 - An invalidated combination that is not active is only marked as invalidated; the request happens when the user switches to it, because changing the query key refetches the queries that are stale (and an invalidated query is always stale).
 - `UsuarisPage` already follows this rule (`invalidateQueries({ queryKey: ['usuaris'] })`).
 
+## Invalidating the queries that depend on the users
+
+- `src/lib/queryClient.ts` exports `invalidateUsuarisDependents()`: it invalidates `['usuaris']`, `['categories']`, `['pagaments']` and `['rankings']`. Any mutation that creates or deletes a user (or changes its category) **must** call it, or the other lists keep showing stale data (the *Usuaris* counter of `CategoriesPage`, the payments of a deleted user, its rankings).
+- The invalidation uses **`refetchType: 'all'`** on purpose: the lists are mounted with `refetchOnMount: false` (to avoid re-requesting the pages already loaded), so with the default `refetchType: 'active'` an inactive list would only be marked as stale and would show the old data when the user opened it again.
+- The keys are invalidated **by prefix**, so every combination of filters of each list is refreshed too.
+
 ## Frontend specifics
 
 - The frontend is a Progressive Web App (PWA) configured with `vite-plugin-pwa`.

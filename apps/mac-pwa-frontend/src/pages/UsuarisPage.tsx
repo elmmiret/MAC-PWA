@@ -7,6 +7,7 @@ import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
+import { invalidateUsuarisDependents } from '../lib/queryClient';
 import {
   EMPTY_USUARIS_FILTERS,
   buildUsuarisApiQuery,
@@ -248,7 +249,9 @@ export function UsuarisPage() {
         `S’ha eliminat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`,
       );
 
-      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+      // El usuario borrado también desaparece de las categorías (contador de
+      // usuarios), de los pagos y de los rankings.
+      await invalidateUsuarisDependents();
     } catch (error) {
       setPendingDelete(null);
       setActionError(
@@ -257,7 +260,7 @@ export function UsuarisPage() {
 
       // Si el borrado no se ha hecho, la lista se vuelve a pedir para que el
       // usuario siga visible (el borrado optimista solo se aplica si la petición va bien).
-      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+      await invalidateUsuarisDependents();
     } finally {
       setIsDeleting(false);
     }
@@ -681,7 +684,7 @@ export function UsuarisPage() {
           onRegistered={(usuari) => {
             setIsRegisterOpen(false);
             setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
-            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+            void invalidateUsuarisDependents();
           }}
         />
       ) : null}
