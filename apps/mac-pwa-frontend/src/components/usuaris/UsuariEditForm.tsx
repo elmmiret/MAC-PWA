@@ -39,6 +39,7 @@ const EDIT_FIELDS = [
   { name: 'tipusDocument', label: 'Tipus de document', type: 'document' },
   { name: 'numeroDocument', label: 'Número de document', type: 'text' },
   { name: 'nomTutor', label: 'Nom del tutor', type: 'text' },
+  { name: 'emailTutor', label: 'Correu electrònic del tutor', type: 'email' },
   { name: 'tipusDocumentTutor', label: 'Tipus de document del tutor', type: 'document' },
   { name: 'numeroDocumentTutor', label: 'Número de document del tutor', type: 'text' },
   { name: 'numAbPatronat', label: 'Número d’abonat al patronat', type: 'number' },
@@ -101,6 +102,7 @@ function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
     tipusDocument: values.tipusDocument === '' ? null : values.tipusDocument as 'DNI' | 'NIF',
     numeroDocument: nullableText(values.numeroDocument),
     nomTutor: nullableText(values.nomTutor),
+    emailTutor: nullableText(values.emailTutor),
     tipusDocumentTutor: values.tipusDocumentTutor === '' ? null : values.tipusDocumentTutor as 'DNI' | 'NIF',
     numeroDocumentTutor: nullableText(values.numeroDocumentTutor),
     numAbPatronat: values.numAbPatronat === '' ? null : Number(values.numAbPatronat),
@@ -119,9 +121,9 @@ function validateForm(values: FormValues): string | null {
   if (Boolean(values.tipusDocument) !== Boolean(values.numeroDocument.trim())) {
     return 'El tipus i el número de document s’han d’emplenar junts.';
   }
-  const tutorValues = [values.nomTutor, values.tipusDocumentTutor, values.numeroDocumentTutor];
+  const tutorValues = [values.nomTutor, values.emailTutor, values.tipusDocumentTutor, values.numeroDocumentTutor];
   if (tutorValues.some((value) => value.trim()) && !tutorValues.every((value) => value.trim())) {
-    return 'El nom, el tipus i el número de document del tutor s’han d’emplenar junts.';
+    return 'El nom, el correu, el tipus i el número de document del tutor s’han d’emplenar junts.';
   }
   return null;
 }

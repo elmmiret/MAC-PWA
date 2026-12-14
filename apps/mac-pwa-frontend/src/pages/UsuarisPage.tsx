@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiDelete, apiGet } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
@@ -27,6 +27,10 @@ import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
 import { UsuariFamiliarDialog } from '../components/usuaris/UsuariFamiliarDialog';
+import {
+  UsuariCategoriaDialog,
+  type UsuariCategoriaDialogMode,
+} from '../components/usuaris/UsuariCategoriaDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 import { DeleteIconButton } from '../components/ui/DeleteIconButton';
@@ -59,6 +63,8 @@ export function UsuarisPage() {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
+  const [categoriaDialogMode, setCategoriaDialogMode] = useState<UsuariCategoriaDialogMode | null>(null);
+  const [isUpdatingCategoria, setIsUpdatingCategoria] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<UsuariResponseDTO | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -115,6 +121,18 @@ export function UsuarisPage() {
   const categoriesById = useMemo(
     () => new Map((categoriesQuery.data ?? []).map((categoria) => [categoria.id, categoria.tipus])),
     [categoriesQuery.data],
+  );
+
+  // Usuarios seleccionados (los marcados explícitamente, que siempre están cargados).
+  const selectedUsuaris = useMemo(
+    () => usuaris.filter((usuari) => selectedIds.includes(usuari.id)),
+    [usuaris, selectedIds],
+  );
+
+  // Categorías distintas de los usuarios seleccionados.
+  const selectedCategoryIds = useMemo(
+    () => [...new Set(selectedUsuaris.map((usuari) => usuari.categoriaId).filter((id): id is string => Boolean(id)))],
+    [selectedUsuaris],
   );
 
   function getCategoryName(usuari: UsuariResponseDTO): string {
@@ -228,6 +246,48 @@ export function UsuarisPage() {
     }
   }
 
+  // Asigna una categoría a los usuarios seleccionados. El diálogo pide cuál es.
+  function handleAssignCategoria() {
+    setCategoriaDialogMode('assign');
+  }
+
+  // Quita la categoría de los usuarios seleccionados. Si todos compartían la
+  // misma categoría se quita directamente; si hay más de una, el diálogo pide
+  // cuál se debe quitar.
+  async function handleRemoveCategoria() {
+    if (selectedCategoryIds.length === 0) {
+      setActionMessage('Els usuaris seleccionats ja estan sense categoria.');
+      return;
+    }
+
+    if (selectedCategoryIds.length > 1) {
+      setCategoriaDialogMode('unset');
+      return;
+    }
+
+    setIsUpdatingCategoria(true);
+    setActionError(null);
+
+    try {
+      await apiPatch(`/categories/unset/${selectedCategoryIds[0]}`, {
+        usuariIds: selectedIds,
+      });
+      // Solo se ven afectados los usuarios que tenían esa categoría.
+      const affected = selectedUsuaris.filter((usuari) => usuari.categoriaId === selectedCategoryIds[0]).length;
+      setActionMessage(
+        `${affected} ${affected === 1 ? 'usuari s’ha quedat' : 'usuaris s’han quedat'} sense categoria.`,
+      );
+      clearSelection();
+      await invalidateUsuarisDependents();
+    } catch (error) {
+      setActionError(
+        error instanceof ApiError ? error.message : 'No s’han pogut treure la categoria dels usuaris.',
+      );
+    } finally {
+      setIsUpdatingCategoria(false);
+    }
+  }
+
   function clearSelection() {
     setSelectedIds([]);
     setSelectAllMatching(false);
@@ -311,6 +371,22 @@ export function UsuarisPage() {
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleAssignCategoria}
+            disabled={!hasSelection || selectAllMatching || isUpdatingCategoria}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Assigna categoria
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRemoveCategoria()}
+            disabled={!hasSelection || selectAllMatching || isUpdatingCategoria}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Sense categoria
+          </button>
+          <button
+            type="button"
             onClick={() => setIsFamiliarOpen(true)}
             disabled={!hasSelection || selectAllMatching}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
@@ -330,7 +406,7 @@ export function UsuarisPage() {
 
       {selectAllMatching ? (
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
-          Per assignar un familiar cal seleccionar els usuaris explícitament: desmarca la casella de la capçalera.
+          Per assignar un familiar o una categoria cal seleccionar els usuaris explícitament: desmarca la casella de la capçalera.
         </p>
       ) : null}
 
@@ -598,6 +674,21 @@ export function UsuarisPage() {
           destructive
           onConfirm={() => void confirmDelete()}
           onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
+
+      {categoriaDialogMode ? (
+        <UsuariCategoriaDialog
+          mode={categoriaDialogMode}
+          usuaris={selectedUsuaris}
+          categories={categoriesQuery.data ?? []}
+          onClose={() => setCategoriaDialogMode(null)}
+          onApplied={(message) => {
+            setCategoriaDialogMode(null);
+            setActionMessage(message);
+            clearSelection();
+            void invalidateUsuarisDependents();
+          }}
         />
       ) : null}
 

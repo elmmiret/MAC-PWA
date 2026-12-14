@@ -58,6 +58,7 @@ export class UsuariService implements IUsuariService {
             tipusDocument: usuari.tipusDocument,
             numeroDocument: usuari.numeroDocument,
             nomTutor: usuari.nomTutor,
+            emailTutor: usuari.emailTutor,
             tipusDocumentTutor: usuari.tipusDocumentTutor,
             numeroDocumentTutor: usuari.numeroDocumentTutor,
             numAbPatronat: usuari.numAbPatronat,
@@ -96,6 +97,7 @@ export class UsuariService implements IUsuariService {
             tipusDocument: usuari.tipusDocument,
             numeroDocument: usuari.numeroDocument,
             nomTutor: usuari.nomTutor,
+            emailTutor: usuari.emailTutor,
             tipusDocumentTutor: usuari.tipusDocumentTutor,
             numeroDocumentTutor: usuari.numeroDocumentTutor,
             numAbPatronat: usuari.numAbPatronat,
@@ -120,9 +122,10 @@ export class UsuariService implements IUsuariService {
     }
 
     // Valida les dades del tutor legal. Són obligatòries quan l'usuari és
-    // menor d'edat, i han d'anar totes tres juntes.
+    // menor d'edat, i han d'anar totes quatre juntes.
     private validateTutor(dto: RegistrarUsuariDTO): {
         nomTutor: string;
+        emailTutor: string;
         tipusDocumentTutor: TDocument;
         numeroDocumentTutor: string;
     } {
@@ -130,12 +133,16 @@ export class UsuariService implements IUsuariService {
         if (!tutor?.nomTutor?.trim() || !tutor.numeroDocumentTutor?.trim()) {
             throw new Error("Un usuari menor d'edat necessita el nom i el número de document del tutor legal.");
         }
+        if (!tutor.emailTutor?.trim()) {
+            throw new Error("Un usuari menor d'edat necessita el correu electrònic del tutor legal.");
+        }
         if (tutor.tipusDocumentTutor !== 'DNI' && tutor.tipusDocumentTutor !== 'NIF') {
             throw new Error("El tipus de document del tutor ha de ser DNI o NIF.");
         }
 
         return {
             nomTutor: tutor.nomTutor.trim(),
+            emailTutor: tutor.emailTutor.trim(),
             tipusDocumentTutor: tutor.tipusDocumentTutor,
             numeroDocumentTutor: tutor.numeroDocumentTutor.trim(),
         };
@@ -247,15 +254,16 @@ export class UsuariService implements IUsuariService {
         }
 
         const finalNomTutor = dto.nomTutor !== undefined ? dto.nomTutor : existing.nomTutor;
+        const finalEmailTutor = dto.emailTutor !== undefined ? dto.emailTutor : existing.emailTutor;
         const finalTipusDocumentTutor = dto.tipusDocumentTutor !== undefined
             ? dto.tipusDocumentTutor
             : existing.tipusDocumentTutor;
         const finalNumeroDocumentTutor = dto.numeroDocumentTutor !== undefined
             ? dto.numeroDocumentTutor
             : existing.numeroDocumentTutor;
-        const tutorFields = [finalNomTutor, finalTipusDocumentTutor, finalNumeroDocumentTutor];
+        const tutorFields = [finalNomTutor, finalEmailTutor, finalTipusDocumentTutor, finalNumeroDocumentTutor];
         if (tutorFields.some((value) => value !== null) && !tutorFields.every((value) => value !== null)) {
-            throw new Error('nomTutor, tipusDocumentTutor i numeroDocumentTutor han d\'anar junts.');
+            throw new Error('nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d\'anar junts.');
         }
 
         const finalDataInscripcio = dto.dataInscripcio !== undefined

@@ -3,6 +3,7 @@ import type { PaginatedResponseDTO } from './pagination.dto.js';
 // Dades del tutor legal: obligatòries quan l'usuari és menor d'edat.
 export interface DadesTutorDTO {
     nomTutor: string;
+    emailTutor: string;
     tipusDocumentTutor: 'DNI' | 'NIF';
     numeroDocumentTutor: string;
 }
@@ -54,6 +55,7 @@ export interface UpdateUsuariDTO {
     tipusDocument?: 'DNI' | 'NIF' | null;
     numeroDocument?: string | null;
     nomTutor?: string | null;
+    emailTutor?: string | null;
     tipusDocumentTutor?: 'DNI' | 'NIF' | null;
     numeroDocumentTutor?: string | null;
     numAbPatronat?: number | null;
@@ -91,6 +93,7 @@ export interface UsuariResponseDTO {
     tipusDocument: string | null;
     numeroDocument: string | null;
     nomTutor: string | null;
+    emailTutor: string | null;
     tipusDocumentTutor: string | null;
     numeroDocumentTutor: string | null;
     numAbPatronat: number | null;
@@ -128,6 +131,7 @@ export interface MeUsuariResponseDTO {
     tipusDocument: string | null;
     numeroDocument: string | null;
     nomTutor: string | null;
+    emailTutor: string | null;
     tipusDocumentTutor: string | null;
     numeroDocumentTutor: string | null;
     numAbPatronat: number | null;

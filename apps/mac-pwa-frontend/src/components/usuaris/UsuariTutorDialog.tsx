@@ -18,6 +18,7 @@ const inputClasses = 'w-full rounded-xl border border-brand-200 bg-surface px-3 
 export function UsuariTutorDialog({ onClose, onConfirm, submitting }: UsuariTutorDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [nomTutor, setNomTutor] = useState('');
+  const [emailTutor, setEmailTutor] = useState('');
   const [tipusDocumentTutor, setTipusDocumentTutor] = useState<'DNI' | 'NIF'>('DNI');
   const [numeroDocumentTutor, setNumeroDocumentTutor] = useState('');
   const [iban, setIban] = useState('');
@@ -45,6 +46,10 @@ export function UsuariTutorDialog({ onClose, onConfirm, submitting }: UsuariTuto
       setValidationError('El número de document del tutor legal és obligatori.');
       return;
     }
+    if (!emailTutor.trim()) {
+      setValidationError('El correu electrònic del tutor legal és obligatori.');
+      return;
+    }
     if (!iban.trim()) {
       setValidationError("L'IBAN del tutor legal és obligatori.");
       return;
@@ -52,7 +57,12 @@ export function UsuariTutorDialog({ onClose, onConfirm, submitting }: UsuariTuto
 
     setValidationError(null);
     onConfirm(
-      { nomTutor: nomTutor.trim(), tipusDocumentTutor, numeroDocumentTutor: numeroDocumentTutor.trim() },
+      {
+        nomTutor: nomTutor.trim(),
+        emailTutor: emailTutor.trim(),
+        tipusDocumentTutor,
+        numeroDocumentTutor: numeroDocumentTutor.trim(),
+      },
       iban.trim(),
     );
   }
@@ -100,6 +110,21 @@ export function UsuariTutorDialog({ onClose, onConfirm, submitting }: UsuariTuto
               value={nomTutor}
               onChange={(event) => setNomTutor(event.target.value)}
               className={inputClasses}
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="usuari-tutor-email" className="mb-1.5 block text-sm font-medium text-text">
+              Correu electrònic del tutor legal *
+            </label>
+            <input
+              id="usuari-tutor-email"
+              type="email"
+              required
+              value={emailTutor}
+              onChange={(event) => setEmailTutor(event.target.value)}
+              className={inputClasses}
+              autoComplete="off"
             />
           </div>
 

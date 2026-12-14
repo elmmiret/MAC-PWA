@@ -26,6 +26,7 @@ export const USUARI_FIELD_LABELS = {
   tipusDocument: 'Tipus de document',
   numeroDocument: 'Número de document',
   nomTutor: 'Nom del tutor',
+  emailTutor: 'Correu electrònic del tutor',
   tipusDocumentTutor: 'Tipus de document del tutor',
   numeroDocumentTutor: 'Número de document del tutor',
   numAbPatronat: 'Número d’abonat al patronat',

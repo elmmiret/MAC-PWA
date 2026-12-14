@@ -39,7 +39,7 @@ From `mac-pwa-backend/`:
   - `numeroSoci` must be unique: a duplicate answers HTTP 400 (`Ja existeix un usuari amb el número de soci «X».`). The service checks it before creating and also translates the Prisma `P2002` error.
   - `iban` is mandatory and is **only checked for being empty** (no format validation).
   - The official category is assigned from the birth year (`CategoriaRepository.findByBirthYear`, only the `SUB_*` categories); if no category matches, the user is created without one.
-  - If the user is **under 18** (`isMinor()` in `apps/mac-pwa-backend/src/utils/age.ts`, computed with today's date in `Europe/Madrid`), the `tutor` object (`nomTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) is **mandatory** and the `iban` is the tutor's.
+  - If the user is **under 18** (`isMinor()` in `apps/mac-pwa-backend/src/utils/age.ts`, computed with today's date in `Europe/Madrid`), the `tutor` object (`nomTutor`, `emailTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) is **mandatory** and the `iban` is the tutor's.
 - `numeroSoci` is **read-only in the frontend**: it appears in the user details (`USUARI_FIELDS`) but it is not part of `UsuariEditForm`'s `EDIT_FIELDS`.
 - Swagger schemas are manually maintained in `src/config/swagger.ts`. Adding a DTO to `shared` does **not** automatically expose it in Swagger.
 - Shared DTO imports use a `.js` extension (e.g., `'./dtos/usuari.dto.js'`) because the backend compiles with NodeNext module resolution.
@@ -203,12 +203,27 @@ From `mac-pwa-backend/`:
 - The request is `PATCH /api/usuaris/setFamiliar/{idDelFamiliar}` with `{ usuariIds: [...ids seleccionados] }`: the family member is assigned to **all** the selected users in one transaction (the backend validates that the users exist, that nobody is their own family member and that there are no circular relations).
 - After the assignment the dialog closes, the selection is cleared, the users list is invalidated and a `role="status"` message shows how many users were assigned.
 
+## Assigning and removing the category of the selected users
+
+- The users page has two more header buttons, to the **left** of *Assigna familiar*: **«Assigna categoria»** and **«Sense categoria»**. Both are **disabled when there is no selection** and also in the "all matching" mode (that mode has no ids, and the request body needs them): the amber notice explains that the users have to be selected explicitly.
+- **«Assigna categoria»** always opens `src/components/usuaris/UsuariCategoriaDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close): a `<select>` with the categories of the club → `PATCH /api/categories/set/{categoriaId}` with `{ usuariIds: [...] }`.
+- **«Sense categoria»** applies the change **directly** when all the selected users share the **same** category (`PATCH /api/categories/unset/{categoriaId}`); if they have **more than one** category, the same dialog is opened in "unset" mode and the admin **picks which category is removed** (the users of the other categories are not touched, because the backend's `unsetUsers` only affects the users whose `categoriaId` matches).
+  - If the selected users have no category at all, the action only shows the message `Els usuaris seleccionats ja estan sense categoria.`
+- The dialog already exists in the backend: `PATCH /api/categories/set/:id` and `PATCH /api/categories/unset/:id` (admin only, body `SetCategoriaDTO { usuariIds }`), both validated by `CategoriaService.updateUsers()` (the category must exist and all the users must exist).
+- After the change the frontend invalidates the users' dependents (`invalidateUsuarisDependents()`), because the category of the users and the *Usuaris* counter of the categories change.
+
+## The legal tutor's data
+
+- `Usuari.emailTutor` (`String?`) is the **legal guardian's email**, next to `nomTutor` in the Prisma model. It is part of the **tutor package**: `nomTutor`, `emailTutor`, `tipusDocumentTutor` and `numeroDocumentTutor` always travel together (the backend rejects the update with `nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d'anar junts.` if only some of them are filled).
+- It is **mandatory when the user is under 18**: the registration (`POST /api/usuaris/register`) refuses a minor without it (`Un usuari menor d'edat necessita el correu electrònic del tutor legal.`).
+- It is editable from the user dialog (`UsuariEditForm`, field `emailTutor`) and it is shown in the user details (`USUARI_FIELD_LABELS`).
+
 ## Registering a user from the frontend
 
 - The **+ Registrar** button sits at the right of the page header (same style as *Nova Categoria*) and opens `src/components/usuaris/UsuariRegisterDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close).
 - The form asks for the registration data plus the **IBAN**: `numeroSoci`, `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` and `iban`.
   - The **numeroSoci** is checked against the existing users when the field loses focus (`GET /api/usuaris/allUsuaris/paginated?cerca=…` plus an exact comparison) and an inline warning appears if it already exists; the backend rejects it anyway.
-- If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` (name, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
+- If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` (name, **email**, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
 - The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
 
 ## Payments of a single user

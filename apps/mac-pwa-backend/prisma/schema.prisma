@@ -102,6 +102,7 @@ model Usuari {
   tipusDocument       TDocument?
   numeroDocument      String?
   nomTutor            String?
+  emailTutor          String?
   tipusDocumentTutor  TDocument?
   numeroDocumentTutor String?
   numAbPatronat       Int?
