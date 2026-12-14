@@ -409,6 +409,8 @@ From `mac-pwa-backend/`:
 - `src/lib/queryClient.ts` exports `invalidateUsuarisDependents()`: it invalidates `['usuaris']`, `['categories']`, `['pagaments']` and `['rankings']`. Any mutation that creates or deletes a user (or changes its category) **must** call it, or the other lists keep showing stale data (the *Usuaris* counter of `CategoriesPage`, the payments of a deleted user, its rankings).
 - The invalidation uses **`refetchType: 'all'`** on purpose: the lists are mounted with `refetchOnMount: false` (to avoid re-requesting the pages already loaded), so with the default `refetchType: 'active'` an inactive list would only be marked as stale and would show the old data when the user opened it again.
 - The keys are invalidated **by prefix**, so every combination of filters of each list is refreshed too.
+- The prefix `['usuaris']` means **the users list and nothing else**. The auxiliary queries have their own keys (`['cercaFamiliar', …]` for the *Assigna familiar* search and `['numeroSociCheck', …]` for the *Número de soci* check of the registration), because their data has no `pages`.
+- To update the cached list **in place** (after saving or deleting a user) use `setQueriesData({ queryKey: ['usuaris', 'infinite'] })`, never the bare `['usuaris']` prefix: the updater assumes the `InfiniteData` shape (`current.pages.map(...)`) and it would throw *Cannot read properties of undefined (reading 'map')* on any query whose data is not a paginated list.
 
 ## Frontend specifics
 

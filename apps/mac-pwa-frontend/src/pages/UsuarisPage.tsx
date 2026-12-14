@@ -209,8 +209,11 @@ export function UsuarisPage() {
     try {
       await apiDelete<void>(`/usuaris/${usuari.id}`);
 
+      // La clave es la de las listas paginadas: bajo el prefijo ['usuaris'] también
+      // viven las consultas auxiliares (búsqueda del familiar, comprobación del
+      // número de soci), que no tienen 'pages' y harían fallar el actualizador.
       queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
-        { queryKey: ['usuaris'] },
+        { queryKey: ['usuaris', 'infinite'] },
         (current) =>
           current
             ? {
@@ -322,8 +325,9 @@ export function UsuarisPage() {
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
     // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
     // (invalidar tornaria a demanar totes les pàgines ja carregades).
+    // La clave es la de las listas paginadas (ver la nota del borrado).
     queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
-      { queryKey: ['usuaris'] },
+      { queryKey: ['usuaris', 'infinite'] },
       (current) =>
         current
           ? {

@@ -34,7 +34,9 @@ export function UsuariFamiliarDialog({ usuariIds, onClose, onAssigned }: UsuariF
   const cercaDebounced = useDebouncedValue(numeroSoci.trim(), 300);
 
   const familiarQuery = useQuery({
-    queryKey: ['usuaris', 'cercaFamiliar', cercaDebounced],
+    // Clave propia: no debe compartir prefijo con la lista de usuarios, porque
+    // su forma de datos es distinta (no tiene 'pages').
+    queryKey: ['cercaFamiliar', cercaDebounced],
     queryFn: () =>
       apiGet<PaginatedUsuarisResponseDTO>(
         `/usuaris/allUsuaris/paginated?cerca=${encodeURIComponent(cercaDebounced)}&limit=100`,
