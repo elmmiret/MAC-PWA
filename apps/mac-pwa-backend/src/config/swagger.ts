@@ -61,6 +61,7 @@ const options: swaggerJSDoc.Options = {
                             description: 'Dades del tutor legal (obligatòries si l\'usuari és menor d\'edat)',
                             properties: {
                                 nomTutor: { type: 'string' },
+                                emailTutor: { type: 'string', description: 'Correu electrònic del tutor legal.' },
                                 tipusDocumentTutor: { type: 'string', enum: ['DNI', 'NIF'] },
                                 numeroDocumentTutor: { type: 'string' },
                             },
@@ -70,6 +71,7 @@ const options: swaggerJSDoc.Options = {
                 UpdateUsuariDTO: {
                     type: 'object',
                     properties: {
+                        entrenador: { type: 'boolean', description: "Marca l'usuari com a entrenador." },
                         emailSecundari: { type: 'string', nullable: true },
                         telefonPrincipal: { type: 'string', nullable: true },
                         telefonSecundari: { type: 'string', nullable: true },
@@ -83,6 +85,7 @@ const options: swaggerJSDoc.Options = {
                         tipusDocument: { type: 'string', enum: ['DNI', 'NIF'], nullable: true },
                         numeroDocument: { type: 'string', nullable: true },
                         nomTutor: { type: 'string', nullable: true },
+                        emailTutor: { type: 'string', nullable: true, description: "Correu electrònic del tutor legal." },
                         tipusDocumentTutor: { type: 'string', enum: ['DNI', 'NIF'], nullable: true },
                         numeroDocumentTutor: { type: 'string', nullable: true },
                         numAbPatronat: { type: 'integer', nullable: true },
@@ -358,6 +361,7 @@ const options: swaggerJSDoc.Options = {
                         tipusDocument: { type: 'string', enum: ['DNI', 'NIF'], nullable: true },
                         numeroDocument: { type: 'string', nullable: true },
                         nomTutor: { type: 'string', nullable: true },
+                        emailTutor: { type: 'string', nullable: true, description: "Correu electrònic del tutor legal." },
                         tipusDocumentTutor: { type: 'string', enum: ['DNI', 'NIF'], nullable: true },
                         numeroDocumentTutor: { type: 'string', nullable: true },
                         numAbPatronat: { type: 'integer', nullable: true },
@@ -379,6 +383,7 @@ const options: swaggerJSDoc.Options = {
                         categoriaId: { type: 'string', format: 'uuid', description: 'Només usuaris de la categoria indicada.' },
                         cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o número de soci).' },
                         entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
+                        senseCategoria: { type: 'boolean', description: 'true només retorna usuaris sense categoria.' },
                         dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
                         dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
                         dataBaixaInici: { type: 'string', format: 'date', nullable: true },
@@ -476,6 +481,7 @@ const options: swaggerJSDoc.Options = {
                         tipusDocument: { type: 'string', enum: ['DNI', 'NIF'], nullable: true },
                         numeroDocument: { type: 'string', nullable: true },
                         nomTutor: { type: 'string', nullable: true },
+                        emailTutor: { type: 'string', nullable: true, description: "Correu electrònic del tutor legal." },
                         tipusDocumentTutor: { type: 'string', enum: ['DNI', 'NIF'], nullable: true },
                         numeroDocumentTutor: { type: 'string', nullable: true },
                         numAbPatronat: { type: 'integer', nullable: true },

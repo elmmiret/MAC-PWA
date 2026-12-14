@@ -39,7 +39,7 @@ From `mac-pwa-backend/`:
   - `numeroSoci` must be unique: a duplicate answers HTTP 400 (`Ja existeix un usuari amb el número de soci «X».`). The service checks it before creating and also translates the Prisma `P2002` error.
   - `iban` is mandatory and is **only checked for being empty** (no format validation).
   - The official category is assigned from the birth year (`CategoriaRepository.findByBirthYear`, only the `SUB_*` categories); if no category matches, the user is created without one.
-  - If the user is **under 18** (`isMinor()` in `apps/mac-pwa-backend/src/utils/age.ts`, computed with today's date in `Europe/Madrid`), the `tutor` object (`nomTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) is **mandatory** and the `iban` is the tutor's.
+  - If the user is **under 18** (`isMinor()` in `apps/mac-pwa-backend/src/utils/age.ts`, computed with today's date in `Europe/Madrid`), the `tutor` object (`nomTutor`, `emailTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) is **mandatory** and the `iban` is the tutor's.
 - `numeroSoci` is **read-only in the frontend**: it appears in the user details (`USUARI_FIELDS`) but it is not part of `UsuariEditForm`'s `EDIT_FIELDS`.
 - Swagger schemas are manually maintained in `src/config/swagger.ts`. Adding a DTO to `shared` does **not** automatically expose it in Swagger.
 - Shared DTO imports use a `.js` extension (e.g., `'./dtos/usuari.dto.js'`) because the backend compiles with NodeNext module resolution.
@@ -82,13 +82,20 @@ From `mac-pwa-backend/`:
   - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `numeroSoci` (words are ANDed, fields are ORed). The email is **not** searched any more: `numeroSoci` is the identifier of the user.
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
+  - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
   - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
     - Users whose date field is `null` are excluded as soon as a filter on that field is active.
 - Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
 - Filter parsing and the Prisma `where` builder live in `src/services/usuariFilters.service.ts`. Adding a new filter means adding one entry to `SIMPLE_FILTERS` or `DATE_RANGE_FILTERS` (plus the DTO field and the UI control).
 - The filter `where` is combined with the admin-exclusion filter using `AND` (never a spread), because the admin filter is an `OR`.
-- The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
+- The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...&senseCategoria=true`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
 - The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
+
+## The checkboxes of the users filters
+
+- The users filter panel has two checkboxes: **«Només entrenadors»** (`entrenador`) and **«Sense categoria»** (`senseCategoria`).
+- Both follow the pattern of the "Vençuts" filter of the payments panel: the `<input>` is **inside** the `<label>` (`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border …`), so the text and the box are aligned and clicking the text toggles the box.
+- The old markup (a `min-h-11` label next to the input, without `flex items-center`) left the text at the top of the 44 px box and the checkbox visually misaligned.
 
 ## Filters for the paginated quota configs endpoint
 
@@ -170,8 +177,9 @@ From `mac-pwa-backend/`:
 
 ## The users table
 
-- The **trainer** column has no visible header (only `sr-only` text): a `ToggleSwitch` with `tone="brand"` and the `RunnerIcon` (`src/components/icons.tsx`) inside. The track is **blue when the user is a trainer and grey when not** (the default `tone="success"` of the switch stays green/red with the white knob and is used by the quota configs).
-  - Toggling calls `PATCH /api/usuaris/setEntrenador/{id}` or `PATCH /api/usuaris/unsetEntrenador/{id}`; both return the updated user, so the row is updated in place (`queryClient.setQueriesData`) without refetching the list.
+- The **trainer** flag is **not** a column of the table: it is edited only from the user dialog. `UsuariEditForm` has it as its **first field**, a `checkbox` ("Entrenador") with the `RunnerIcon` (`src/components/icons.tsx`) next to the label, using the same aligned pattern as the "Vençuts" filter (`flex min-h-11 items-center gap-3`).
+  - The form sends `entrenador` in the `PATCH /api/usuaris/update/{id}` body (`UpdateUsuariDTO.entrenador`), so ticking it makes the user a trainer and unticking it removes the flag (there is no `null`).
+  - The `ToggleSwitch` component keeps only its original look (green/red with the white knob), used by the quota configs.
 - The **selection checkboxes** are the first column of the table, to the **left of the pencil**: one per row (desktop table and mobile card) and one in the header. They use the same kernel as `PagamentsPage`:
   - The header checkbox selects **all the users matching the current filter**, even the ones that are not loaded (two modes: explicit ids and "all matching"; the counter shows `total` in the latter).
   - Unchecking a row while in "all matching" mode switches back to the explicit mode with the loaded rows.
@@ -195,12 +203,35 @@ From `mac-pwa-backend/`:
 - The request is `PATCH /api/usuaris/setFamiliar/{idDelFamiliar}` with `{ usuariIds: [...ids seleccionados] }`: the family member is assigned to **all** the selected users in one transaction (the backend validates that the users exist, that nobody is their own family member and that there are no circular relations).
 - After the assignment the dialog closes, the selection is cleared, the users list is invalidated and a `role="status"` message shows how many users were assigned.
 
+## Assigning and removing the category of the selected users
+
+- The users page has two more header buttons, to the **left** of *Assigna familiar*: **«Assigna categoria»** and **«Sense categoria»**. Both are **disabled when there is no selection** and also in the "all matching" mode (that mode has no ids, and the request body needs them): the amber notice explains that the users have to be selected explicitly.
+- **«Assigna categoria»** always opens `src/components/usuaris/UsuariCategoriaDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close): a `<select>` with the categories of the club → `PATCH /api/categories/set/{categoriaId}` with `{ usuariIds: [...] }`.
+- **«Sense categoria»** applies the change **directly** when all the selected users share the **same** category (`PATCH /api/categories/unset/{categoriaId}`); if they have **more than one** category, the same dialog is opened in "unset" mode and the admin **picks which category is removed** (the users of the other categories are not touched, because the backend's `unsetUsers` only affects the users whose `categoriaId` matches).
+  - If the selected users have no category at all, the action only shows the message `Els usuaris seleccionats ja estan sense categoria.`
+- The dialog already exists in the backend: `PATCH /api/categories/set/:id` and `PATCH /api/categories/unset/:id` (admin only, body `SetCategoriaDTO { usuariIds }`), both validated by `CategoriaService.updateUsers()` (the category must exist and all the users must exist).
+- After the change the frontend invalidates the users' dependents (`invalidateUsuarisDependents()`), because the category of the users and the *Usuaris* counter of the categories change.
+
+## Validating the update of a user
+
+`PATCH /api/usuaris/update/{id}` validates the **final state** of the user (the sent values plus the current ones) in `UsuariService.validateUpdateUsuari()`:
+- The **tutor package** (`nomTutor`, `emailTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) travels together: if one of them is filled, all of them have to be (`nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d'anar junts.`).
+- The **IBAN cannot be emptied** (`L'IBAN no es pot deixar buit.`): sending `iban: ''` or `iban: null` is rejected. The **admin is the only exception** (it has no IBAN): it is detected with `AdminClaimsService.getAdminUids()` (`UsuariService.isAdminUser()`).
+- A **minor** (`isMinor()`, 18 years, `Europe/Madrid`) must always have the complete tutor data (`Un usuari menor d'edat necessita les dades del tutor legal.`) and an IBAN (`Un usuari menor d'edat necessita un IBAN.`). When the birth date changes and the user becomes an adult, the tutor data can be removed.
+- The frontend applies the same rules in `UsuariEditForm.validateForm()` (the IBAN cannot be empty and the tutor fields go together), so the error appears without a round trip.
+
+## The legal tutor's data
+
+- `Usuari.emailTutor` (`String?`) is the **legal guardian's email**, next to `nomTutor` in the Prisma model. It is part of the **tutor package**: `nomTutor`, `emailTutor`, `tipusDocumentTutor` and `numeroDocumentTutor` always travel together (the backend rejects the update with `nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d'anar junts.` if only some of them are filled).
+- It is **mandatory when the user is under 18**: the registration (`POST /api/usuaris/register`) refuses a minor without it (`Un usuari menor d'edat necessita el correu electrònic del tutor legal.`).
+- It is editable from the user dialog (`UsuariEditForm`, field `emailTutor`) and it is shown in the user details (`USUARI_FIELD_LABELS`).
+
 ## Registering a user from the frontend
 
 - The **+ Registrar** button sits at the right of the page header (same style as *Nova Categoria*) and opens `src/components/usuaris/UsuariRegisterDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close).
 - The form asks for the registration data plus the **IBAN**: `numeroSoci`, `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` and `iban`.
   - The **numeroSoci** is checked against the existing users when the field loses focus (`GET /api/usuaris/allUsuaris/paginated?cerca=…` plus an exact comparison) and an inline warning appears if it already exists; the backend rejects it anyway.
-- If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` (name, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
+- If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` (name, **email**, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
 - The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
 
 ## Payments of a single user
@@ -372,6 +403,14 @@ From `mac-pwa-backend/`:
 - **Never invalidate with a key that includes the filters** (`['quotaConfigs', 'infinite', userId, filters]`): React Query compares the filter object *structurally*, and the filter values have to match exactly. Invalidating with `categoriaId: ''` does **not** touch the cached entry of `categoriaId: 'cat-X'`, so the new quota would not show up when the user filters by that category (the list would keep the data cached from the previous visit).
 - An invalidated combination that is not active is only marked as invalidated; the request happens when the user switches to it, because changing the query key refetches the queries that are stale (and an invalidated query is always stale).
 - `UsuarisPage` already follows this rule (`invalidateQueries({ queryKey: ['usuaris'] })`).
+
+## Invalidating the queries that depend on the users
+
+- `src/lib/queryClient.ts` exports `invalidateUsuarisDependents()`: it invalidates `['usuaris']`, `['categories']`, `['pagaments']` and `['rankings']`. Any mutation that creates or deletes a user (or changes its category) **must** call it, or the other lists keep showing stale data (the *Usuaris* counter of `CategoriesPage`, the payments of a deleted user, its rankings).
+- The invalidation uses **`refetchType: 'all'`** on purpose: the lists are mounted with `refetchOnMount: false` (to avoid re-requesting the pages already loaded), so with the default `refetchType: 'active'` an inactive list would only be marked as stale and would show the old data when the user opened it again.
+- The keys are invalidated **by prefix**, so every combination of filters of each list is refreshed too.
+- The prefix `['usuaris']` means **the users list and nothing else**. The auxiliary queries have their own keys (`['cercaFamiliar', …]` for the *Assigna familiar* search and `['numeroSociCheck', …]` for the *Número de soci* check of the registration), because their data has no `pages`.
+- To update the cached list **in place** (after saving or deleting a user) use `setQueriesData({ queryKey: ['usuaris', 'infinite'] })`, never the bare `['usuaris']` prefix: the updater assumes the `InfiniteData` shape (`current.pages.map(...)`) and it would throw *Cannot read properties of undefined (reading 'map')* on any query whose data is not a paginated list.
 
 ## Frontend specifics
 

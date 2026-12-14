@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 interface ToggleSwitchProps {
   // Estado actual del interruptor.
   checked: boolean;
@@ -9,12 +7,6 @@ interface ToggleSwitchProps {
   label: string;
   disabled?: boolean;
   isPending?: boolean;
-  // Tono de la pista:
-  // - 'success' (por defecto): verde cuando está activo y rojo cuando está apagado, con la knob blanca.
-  // - 'brand': azul cuando está activo y gris cuando está apagado, con el icono dentro (sin knob).
-  tone?: 'success' | 'brand';
-  // Icono que se muestra dentro de la pista (solo con el tono 'brand').
-  icon?: ReactNode;
 }
 
 // Interruptor reutilizable con el patrón role="switch" y aria-checked.
@@ -22,27 +14,14 @@ interface ToggleSwitchProps {
 // interior es solo el control visual. No pueden ser el mismo elemento: el
 // proyecto aplica min-height: 44px a todos los botones, así que un botón con
 // h-6 seguiría midiendo 44px y la knob blanca quedaría desligada del borde.
+// La pista es verde cuando está activo y roja cuando está apagado.
 export function ToggleSwitch({
   checked,
   onToggle,
   label,
   disabled = false,
   isPending = false,
-  tone = 'success',
-  icon,
 }: ToggleSwitchProps) {
-  const isBrand = tone === 'brand';
-
-  const trackClasses = isBrand
-    ? checked
-      ? 'bg-brand-500 justify-center'
-      : 'bg-slate-300 justify-center'
-    : checked
-      ? 'bg-green-600'
-      : 'bg-red-500';
-
-  const iconClasses = checked ? 'text-white' : 'text-slate-700';
-
   return (
     <button
       type="button"
@@ -56,21 +35,15 @@ export function ToggleSwitch({
     >
       <span
         aria-hidden="true"
-        className={`inline-flex h-6 shrink-0 items-center rounded-full px-1 transition-colors ${
-          isBrand ? 'w-9' : 'w-13'
-        } ${trackClasses}`}
+        className={`inline-flex h-6 w-13 shrink-0 items-center rounded-full px-1 transition-colors ${
+          checked ? 'bg-green-600' : 'bg-red-500'
+        }`}
       >
-        {isBrand && icon ? (
-          <span className={`pointer-events-none inline-flex h-4 w-4 items-center justify-center ${iconClasses}`}>
-            {icon}
-          </span>
-        ) : (
-          <span
-            className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-              checked ? 'translate-x-7' : 'translate-x-0'
-            }`}
-          />
-        )}
+        <span
+          className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-7' : 'translate-x-0'
+          }`}
+        />
       </span>
     </button>
   );

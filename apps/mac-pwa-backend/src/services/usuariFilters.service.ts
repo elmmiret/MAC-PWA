@@ -10,7 +10,7 @@ const MAX_SEARCH_TOKENS = 10;
 // Camps de data que es poden filtrar per rang.
 type DateField = 'dataInscripcio' | 'dataBaixa' | 'dataAltaProva';
 
-type SimpleFilterParam = 'categoriaId' | 'cerca' | 'entrenador';
+type SimpleFilterParam = 'categoriaId' | 'cerca' | 'entrenador' | 'senseCategoria';
 
 type DateRangeStartParam = 'dataInscripcioInici' | 'dataBaixaInici' | 'dataAltaProvaInici';
 
@@ -22,6 +22,7 @@ const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma
     { param: 'categoriaId', build: buildCategoriaFilter },
     { param: 'cerca', build: buildCercaFilter },
     { param: 'entrenador', build: buildEntrenadorFilter },
+    { param: 'senseCategoria', build: buildSenseCategoriaFilter },
 ];
 
 // Filtres de rang de dates: dos paràmetres (inici i fi) -> una condició de Prisma.
@@ -59,6 +60,12 @@ function buildCategoriaFilter(raw: string): Prisma.UsuariWhereInput {
 function buildEntrenadorFilter(raw: string): Prisma.UsuariWhereInput | null {
     // La casella desmarcada significa "mostra tots els usuaris", és a dir, cap filtre.
     return raw === 'true' ? { entrenador: true } : null;
+}
+
+// Només els usuaris que no tenen categoria assignada.
+function buildSenseCategoriaFilter(raw: string): Prisma.UsuariWhereInput | null {
+    // La casella desmarcada significa "mostra tots els usuaris", és a dir, cap filtre.
+    return raw === 'true' ? { categoriaId: null } : null;
 }
 
 // Cerca textual al nom, cognoms i número de soci.
@@ -139,6 +146,11 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
     const entrenador = getRawValue(query, 'entrenador');
     if (entrenador) {
         filters.entrenador = assertBoolean(entrenador, 'entrenador');
+    }
+
+    const senseCategoria = getRawValue(query, 'senseCategoria');
+    if (senseCategoria) {
+        filters.senseCategoria = assertBoolean(senseCategoria, 'senseCategoria');
     }
 
     const today = todayInAppTimeZone();

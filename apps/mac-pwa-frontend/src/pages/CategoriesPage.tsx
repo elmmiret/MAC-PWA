@@ -13,6 +13,7 @@ import { DiesActivitatBadges } from '../components/categorias/DiesActivitatBadge
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 import { TableHeader } from '../components/ui/TableHeader';
+import { invalidateUsuarisDependents } from '../lib/queryClient';
 
 // Botones de mantenimiento: secundarios respecto al de crear categoría.
 const secondaryButtonClasses = 'min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-wait disabled:opacity-60';
@@ -77,14 +78,16 @@ export function CategoriesPage() {
           : `La categoria «${categoria.tipus}» s’ha eliminat correctament.`,
       );
 
-      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
+      // Los usuarios de la categoría se quedan sin categoría, así que también
+      // cambia el listado de usuarios.
+      await invalidateUsuarisDependents();
     } catch (reason) {
       setPendingDelete(null);
       setActionError(reason instanceof ApiError ? reason.message : 'No s’ha pogut eliminar la categoria.');
 
       // Si el borrado no se ha hecho, la lista se vuelve a pedir para que la categoría
       // siga visible (el borrado optimista solo se aplica cuando la petición va bien).
-      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
+      await invalidateUsuarisDependents();
     } finally {
       setIsDeleting(false);
     }
@@ -161,8 +164,9 @@ export function CategoriesPage() {
           ? 'Cap usuari ha hagut de canviar de categoria.'
           : `${response.updated} ${response.updated === 1 ? 'usuari ha canviat' : 'usuaris han canviat'} de categoria.`,
       );
-      // El contador de usuarios de cada categoría cambia.
-      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey });
+      // El contador de usuarios de cada categoría y la categoría que muestra el
+      // listado de usuarios cambian.
+      await invalidateUsuarisDependents();
     } catch (reason) {
       setActionError(reason instanceof ApiError ? reason.message : 'No s’han pogut assignar les categories.');
     } finally {

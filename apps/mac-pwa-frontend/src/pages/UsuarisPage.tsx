@@ -7,6 +7,7 @@ import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
+import { invalidateUsuarisDependents } from '../lib/queryClient';
 import {
   EMPTY_USUARIS_FILTERS,
   buildUsuarisApiQuery,
@@ -26,12 +27,14 @@ import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
 import { UsuariFamiliarDialog } from '../components/usuaris/UsuariFamiliarDialog';
+import {
+  UsuariCategoriaDialog,
+  type UsuariCategoriaDialogMode,
+} from '../components/usuaris/UsuariCategoriaDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
-import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { RunnerIcon } from '../components/icons';
 
 // Nombre d'usuaris que es demanen per pàgina.
 const USUARIS_PAGE_SIZE = 10;
@@ -60,7 +63,8 @@ export function UsuarisPage() {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
-  const [pendingEntrenadorId, setPendingEntrenadorId] = useState<string | null>(null);
+  const [categoriaDialogMode, setCategoriaDialogMode] = useState<UsuariCategoriaDialogMode | null>(null);
+  const [isUpdatingCategoria, setIsUpdatingCategoria] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<UsuariResponseDTO | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -117,6 +121,18 @@ export function UsuarisPage() {
   const categoriesById = useMemo(
     () => new Map((categoriesQuery.data ?? []).map((categoria) => [categoria.id, categoria.tipus])),
     [categoriesQuery.data],
+  );
+
+  // Usuarios seleccionados (los marcados explícitamente, que siempre están cargados).
+  const selectedUsuaris = useMemo(
+    () => usuaris.filter((usuari) => selectedIds.includes(usuari.id)),
+    [usuaris, selectedIds],
+  );
+
+  // Categorías distintas de los usuarios seleccionados.
+  const selectedCategoryIds = useMemo(
+    () => [...new Set(selectedUsuaris.map((usuari) => usuari.categoriaId).filter((id): id is string => Boolean(id)))],
+    [selectedUsuaris],
   );
 
   function getCategoryName(usuari: UsuariResponseDTO): string {
@@ -181,41 +197,6 @@ export function UsuarisPage() {
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  // Activa o desactiva el rol de entrenador del usuario. El backend devuelve el
-  // usuario actualizado, així que la fila es|refleja el canvi sense tornar a
-  // demanar tota la llista.
-  async function toggleEntrenador(usuari: UsuariResponseDTO) {
-    setPendingEntrenadorId(usuari.id);
-    setActionError(null);
-
-    try {
-      const action = usuari.entrenador ? 'unsetEntrenador' : 'setEntrenador';
-      const updated = await apiPatch<UsuariResponseDTO>(`/usuaris/${action}/${usuari.id}`, {});
-
-      queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
-        { queryKey: ['usuaris'] },
-        (current) =>
-          current
-            ? {
-                ...current,
-                pages: current.pages.map((page) => ({
-                  ...page,
-                  data: page.data.map((row) => (row.id === updated.id ? updated : row)),
-                })),
-              }
-            : current,
-      );
-    } catch (error) {
-      setActionError(
-        error instanceof ApiError
-          ? error.message
-          : 'No s\'ha pogut canviar l\'estat d\'entrenador.',
-      );
-    } finally {
-      setPendingEntrenadorId(null);
-    }
-  }
-
   // Elimina un usuari. La fila desaparece de la lista al instante (actualización
   // optimista) y después se vuelve a pedir al servidor para confirmar el cambio.
   async function confirmDelete() {
@@ -228,8 +209,11 @@ export function UsuarisPage() {
     try {
       await apiDelete<void>(`/usuaris/${usuari.id}`);
 
+      // La clave es la de las listas paginadas: bajo el prefijo ['usuaris'] también
+      // viven las consultas auxiliares (búsqueda del familiar, comprobación del
+      // número de soci), que no tienen 'pages' y harían fallar el actualizador.
       queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
-        { queryKey: ['usuaris'] },
+        { queryKey: ['usuaris', 'infinite'] },
         (current) =>
           current
             ? {
@@ -248,7 +232,9 @@ export function UsuarisPage() {
         `S’ha eliminat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`,
       );
 
-      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+      // El usuario borrado también desaparece de las categorías (contador de
+      // usuarios), de los pagos y de los rankings.
+      await invalidateUsuarisDependents();
     } catch (error) {
       setPendingDelete(null);
       setActionError(
@@ -257,9 +243,51 @@ export function UsuarisPage() {
 
       // Si el borrado no se ha hecho, la lista se vuelve a pedir para que el
       // usuario siga visible (el borrado optimista solo se aplica si la petición va bien).
-      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+      await invalidateUsuarisDependents();
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  // Asigna una categoría a los usuarios seleccionados. El diálogo pide cuál es.
+  function handleAssignCategoria() {
+    setCategoriaDialogMode('assign');
+  }
+
+  // Quita la categoría de los usuarios seleccionados. Si todos compartían la
+  // misma categoría se quita directamente; si hay más de una, el diálogo pide
+  // cuál se debe quitar.
+  async function handleRemoveCategoria() {
+    if (selectedCategoryIds.length === 0) {
+      setActionMessage('Els usuaris seleccionats ja estan sense categoria.');
+      return;
+    }
+
+    if (selectedCategoryIds.length > 1) {
+      setCategoriaDialogMode('unset');
+      return;
+    }
+
+    setIsUpdatingCategoria(true);
+    setActionError(null);
+
+    try {
+      await apiPatch(`/categories/unset/${selectedCategoryIds[0]}`, {
+        usuariIds: selectedIds,
+      });
+      // Solo se ven afectados los usuarios que tenían esa categoría.
+      const affected = selectedUsuaris.filter((usuari) => usuari.categoriaId === selectedCategoryIds[0]).length;
+      setActionMessage(
+        `${affected} ${affected === 1 ? 'usuari s’ha quedat' : 'usuaris s’han quedat'} sense categoria.`,
+      );
+      clearSelection();
+      await invalidateUsuarisDependents();
+    } catch (error) {
+      setActionError(
+        error instanceof ApiError ? error.message : 'No s’han pogut treure la categoria dels usuaris.',
+      );
+    } finally {
+      setIsUpdatingCategoria(false);
     }
   }
 
@@ -297,8 +325,9 @@ export function UsuarisPage() {
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
     // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
     // (invalidar tornaria a demanar totes les pàgines ja carregades).
+    // La clave es la de las listas paginadas (ver la nota del borrado).
     queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
-      { queryKey: ['usuaris'] },
+      { queryKey: ['usuaris', 'infinite'] },
       (current) =>
         current
           ? {
@@ -346,6 +375,22 @@ export function UsuarisPage() {
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleAssignCategoria}
+            disabled={!hasSelection || selectAllMatching || isUpdatingCategoria}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Assigna categoria
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRemoveCategoria()}
+            disabled={!hasSelection || selectAllMatching || isUpdatingCategoria}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Sense categoria
+          </button>
+          <button
+            type="button"
             onClick={() => setIsFamiliarOpen(true)}
             disabled={!hasSelection || selectAllMatching}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
@@ -365,7 +410,7 @@ export function UsuarisPage() {
 
       {selectAllMatching ? (
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
-          Per assignar un familiar cal seleccionar els usuaris explícitament: desmarca la casella de la capçalera.
+          Per assignar un familiar o una categoria cal seleccionar els usuaris explícitament: desmarca la casella de la capçalera.
         </p>
       ) : null}
 
@@ -455,9 +500,6 @@ export function UsuarisPage() {
                     <span className="sr-only">Edita</span>
                   </th>
                   <th scope="col" className="px-5 py-3">Usuari</th>
-                  <th scope="col" className="w-16 px-2 py-3">
-                    <span className="sr-only">Entrenador</span>
-                  </th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Elimina</span>
@@ -498,18 +540,6 @@ export function UsuarisPage() {
                           </span>
                         </button>
                       </th>
-                      <td className="w-16 px-2 py-4 align-middle">
-                        <div className="flex justify-center">
-                          <ToggleSwitch
-                            tone="brand"
-                            icon={<RunnerIcon className="h-4 w-4" />}
-                            checked={usuari.entrenador}
-                            isPending={pendingEntrenadorId === usuari.id}
-                            label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
-                            onToggle={() => void toggleEntrenador(usuari)}
-                          />
-                        </div>
-                      </td>
                       <td className="w-24 px-2 py-4">
                         <div className="flex items-center justify-end gap-1">
                           <PaymentsIconButton
@@ -573,22 +603,11 @@ export function UsuarisPage() {
                       onClick={() => goToPagamentsPage(usuari)}
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-muted pt-2">
-                    <span className="text-xs font-medium text-text-secondary">Entrenador</span>
-                    <div className="flex items-center gap-1">
-                      <ToggleSwitch
-                        tone="brand"
-                        icon={<RunnerIcon className="h-4 w-4" />}
-                        checked={usuari.entrenador}
-                        isPending={pendingEntrenadorId === usuari.id}
-                        label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
-                        onToggle={() => void toggleEntrenador(usuari)}
-                      />
-                      <DeleteIconButton
-                        label={`Elimina l’usuari ${displayName}`}
-                        onClick={() => setPendingDelete(usuari)}
-                      />
-                    </div>
+                  <div className="mt-2 flex items-center justify-end border-t border-muted pt-2">
+                    <DeleteIconButton
+                      label={`Elimina l’usuari ${displayName}`}
+                      onClick={() => setPendingDelete(usuari)}
+                    />
                   </div>
                 </li>
               );
@@ -662,6 +681,21 @@ export function UsuarisPage() {
         />
       ) : null}
 
+      {categoriaDialogMode ? (
+        <UsuariCategoriaDialog
+          mode={categoriaDialogMode}
+          usuaris={selectedUsuaris}
+          categories={categoriesQuery.data ?? []}
+          onClose={() => setCategoriaDialogMode(null)}
+          onApplied={(message) => {
+            setCategoriaDialogMode(null);
+            setActionMessage(message);
+            clearSelection();
+            void invalidateUsuarisDependents();
+          }}
+        />
+      ) : null}
+
       {isFamiliarOpen ? (
         <UsuariFamiliarDialog
           usuariIds={selectedIds}
@@ -681,7 +715,7 @@ export function UsuarisPage() {
           onRegistered={(usuari) => {
             setIsRegisterOpen(false);
             setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
-            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+            void invalidateUsuarisDependents();
           }}
         />
       ) : null}

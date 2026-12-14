@@ -148,6 +148,13 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *         description: >
  *           true només retorna entrenadors. Si s'omet o és false no es filtra per aquest camp.
  *       - in: query
+ *         name: senseCategoria
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *         description: >
+ *           true només retorna usuaris sense categoria. Si s'omet o és false no es filtra per aquest camp.
+ *       - in: query
  *         name: dataInscripcioInici
  *         required: false
  *         schema:

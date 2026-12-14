@@ -6,6 +6,7 @@ export type UsuarisFiltersState = {
   categoriaId: string;
   cerca: string;
   entrenador: boolean;
+  senseCategoria: boolean;
   dataInscripcioInici: string;
   dataInscripcioFi: string;
   dataBaixaInici: string;
@@ -18,6 +19,7 @@ export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
   categoriaId: '',
   cerca: '',
   entrenador: false,
+  senseCategoria: false,
   dataInscripcioInici: '',
   dataInscripcioFi: '',
   dataBaixaInici: '',
@@ -31,6 +33,7 @@ const FILTER_PARAM_KEYS = [
   'categoriaId',
   'cerca',
   'entrenador',
+  'senseCategoria',
   'dataInscripcioInici',
   'dataInscripcioFi',
   'dataBaixaInici',
@@ -45,6 +48,7 @@ export function parseUsuarisFilters(searchParams: URLSearchParams): UsuarisFilte
     categoriaId: searchParams.get('categoriaId') ?? '',
     cerca: searchParams.get('cerca') ?? '',
     entrenador: searchParams.get('entrenador') === 'true',
+    senseCategoria: searchParams.get('senseCategoria') === 'true',
     dataInscripcioInici: searchParams.get('dataInscripcioInici') ?? '',
     dataInscripcioFi: searchParams.get('dataInscripcioFi') ?? '',
     dataBaixaInici: searchParams.get('dataBaixaInici') ?? '',
@@ -61,6 +65,7 @@ export function usuarisFiltersToSearchParams(filters: UsuarisFiltersState): URLS
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.cerca) params.set('cerca', filters.cerca);
   if (filters.entrenador) params.set('entrenador', 'true');
+  if (filters.senseCategoria) params.set('senseCategoria', 'true');
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
   if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
   if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
@@ -80,6 +85,7 @@ export function mergeUsuarisFilters(
     categoriaId: filters.categoriaId,
     cerca: filters.cerca,
     entrenador: filters.entrenador,
+    senseCategoria: filters.senseCategoria,
     dataInscripcioInici: filters.dataInscripcioInici,
     dataInscripcioFi: filters.dataInscripcioFi,
     dataBaixaInici: filters.dataBaixaInici,
@@ -97,6 +103,7 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.cerca) params.set('cerca', filters.cerca);
   if (filters.entrenador) params.set('entrenador', 'true');
+  if (filters.senseCategoria) params.set('senseCategoria', 'true');
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
   if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
   if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);

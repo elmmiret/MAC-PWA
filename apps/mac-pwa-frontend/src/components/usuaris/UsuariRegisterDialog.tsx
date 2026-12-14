@@ -52,7 +52,9 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
 
   // Comprova si el número de soci ja existeix (només quan el camp es deixa).
   const duplicatQuery = useQuery({
-    queryKey: ['usuaris', 'checkNumeroSoci', numeroSociComprovat],
+    // Clave propia: no debe compartir prefijo con la lista de usuarios, porque
+    // su forma de datos es distinta (no tiene 'pages').
+    queryKey: ['numeroSociCheck', numeroSociComprovat],
     queryFn: () =>
       apiGet<PaginatedUsuarisResponseDTO>(
         `/usuaris/allUsuaris/paginated?cerca=${encodeURIComponent(numeroSociComprovat ?? '')}`,

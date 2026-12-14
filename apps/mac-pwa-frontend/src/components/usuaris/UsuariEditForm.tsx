@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { UpdateUsuariDTO, UsuariResponseDTO } from 'shared';
 import { apiPatch } from '../../lib/api';
+import { RunnerIcon } from '../icons';
 
 type EditableField = keyof UpdateUsuariDTO;
 type FormValues = Record<EditableField, string>;
 
-type FieldType = 'text' | 'email' | 'tel' | 'date' | 'datetime-local' | 'number' | 'textarea' | 'sex' | 'document';
+type FieldType = 'text' | 'email' | 'tel' | 'date' | 'datetime-local' | 'number' | 'textarea' | 'sex' | 'document' | 'checkbox';
 
 interface FieldDefinition {
   name: EditableField;
@@ -14,6 +15,8 @@ interface FieldDefinition {
   type: FieldType;
   required?: boolean;
   wide?: boolean;
+  // Icona que se muestra junto a la etiqueta (solo en los campos de tipo casilla).
+  icon?: ReactNode;
 }
 
 interface UpdateUsuariResponse {
@@ -22,6 +25,7 @@ interface UpdateUsuariResponse {
 }
 
 const EDIT_FIELDS = [
+  { name: 'entrenador', label: 'Entrenador', type: 'checkbox', wide: true, icon: <RunnerIcon className="h-4 w-4" /> },
   { name: 'emailSecundari', label: 'Correu secundari', type: 'email' },
   { name: 'telefonPrincipal', label: 'Telèfon principal', type: 'tel' },
   { name: 'telefonSecundari', label: 'Telèfon secundari', type: 'tel' },
@@ -35,6 +39,7 @@ const EDIT_FIELDS = [
   { name: 'tipusDocument', label: 'Tipus de document', type: 'document' },
   { name: 'numeroDocument', label: 'Número de document', type: 'text' },
   { name: 'nomTutor', label: 'Nom del tutor', type: 'text' },
+  { name: 'emailTutor', label: 'Correu electrònic del tutor', type: 'email' },
   { name: 'tipusDocumentTutor', label: 'Tipus de document del tutor', type: 'document' },
   { name: 'numeroDocumentTutor', label: 'Número de document del tutor', type: 'text' },
   { name: 'numAbPatronat', label: 'Número d’abonat al patronat', type: 'number' },
@@ -59,6 +64,7 @@ function toDateTimeInput(value: string | null): string {
 function getDefaultValue(usuari: UsuariResponseDTO, field: FieldDefinition): string {
   const value = usuari[field.name];
   if (value === null) return '';
+  if (field.type === 'checkbox') return value ? 'on' : '';
   if (field.type === 'date') return toDateInput(value as string | null);
   if (field.type === 'datetime-local') return toDateTimeInput(value as string | null);
   return String(value ?? '');
@@ -82,6 +88,7 @@ function nullableDateTime(value: string): string | null {
 
 function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
   return {
+    entrenador: values.entrenador === 'on',
     emailSecundari: nullableText(values.emailSecundari),
     telefonPrincipal: nullableText(values.telefonPrincipal),
     telefonSecundari: nullableText(values.telefonSecundari),
@@ -95,6 +102,7 @@ function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
     tipusDocument: values.tipusDocument === '' ? null : values.tipusDocument as 'DNI' | 'NIF',
     numeroDocument: nullableText(values.numeroDocument),
     nomTutor: nullableText(values.nomTutor),
+    emailTutor: nullableText(values.emailTutor),
     tipusDocumentTutor: values.tipusDocumentTutor === '' ? null : values.tipusDocumentTutor as 'DNI' | 'NIF',
     numeroDocumentTutor: nullableText(values.numeroDocumentTutor),
     numAbPatronat: values.numAbPatronat === '' ? null : Number(values.numAbPatronat),
@@ -113,9 +121,12 @@ function validateForm(values: FormValues): string | null {
   if (Boolean(values.tipusDocument) !== Boolean(values.numeroDocument.trim())) {
     return 'El tipus i el número de document s’han d’emplenar junts.';
   }
-  const tutorValues = [values.nomTutor, values.tipusDocumentTutor, values.numeroDocumentTutor];
+  if (!values.iban.trim()) {
+    return 'L’IBAN no es pot deixar buit.';
+  }
+  const tutorValues = [values.nomTutor, values.emailTutor, values.tipusDocumentTutor, values.numeroDocumentTutor];
   if (tutorValues.some((value) => value.trim()) && !tutorValues.every((value) => value.trim())) {
-    return 'El nom, el tipus i el número de document del tutor s’han d’emplenar junts.';
+    return 'El nom, el correu, el tipus i el número de document del tutor s’han d’emplenar junts.';
   }
   return null;
 }
@@ -136,6 +147,29 @@ function UsuariEditField({ field, usuari }: UsuariEditFieldProps) {
     autoComplete: 'off',
     className: inputClasses,
   };
+
+  if (field.type === 'checkbox') {
+    return (
+      <div className={field.wide ? 'sm:col-span-2' : undefined}>
+        <label
+          htmlFor={id}
+          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors hover:border-brand-400"
+        >
+          <input
+            id={id}
+            name={field.name}
+            type="checkbox"
+            defaultChecked={defaultValue === 'on'}
+            className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          />
+          <span className="flex items-center gap-1.5 text-sm font-medium text-text">
+            {field.icon}
+            {field.label}
+          </span>
+        </label>
+      </div>
+    );
+  }
 
   return (
     <div className={field.wide ? 'sm:col-span-2' : undefined}>

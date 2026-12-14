@@ -58,6 +58,7 @@ export class UsuariService implements IUsuariService {
             tipusDocument: usuari.tipusDocument,
             numeroDocument: usuari.numeroDocument,
             nomTutor: usuari.nomTutor,
+            emailTutor: usuari.emailTutor,
             tipusDocumentTutor: usuari.tipusDocumentTutor,
             numeroDocumentTutor: usuari.numeroDocumentTutor,
             numAbPatronat: usuari.numAbPatronat,
@@ -96,6 +97,7 @@ export class UsuariService implements IUsuariService {
             tipusDocument: usuari.tipusDocument,
             numeroDocument: usuari.numeroDocument,
             nomTutor: usuari.nomTutor,
+            emailTutor: usuari.emailTutor,
             tipusDocumentTutor: usuari.tipusDocumentTutor,
             numeroDocumentTutor: usuari.numeroDocumentTutor,
             numAbPatronat: usuari.numAbPatronat,
@@ -120,9 +122,10 @@ export class UsuariService implements IUsuariService {
     }
 
     // Valida les dades del tutor legal. Són obligatòries quan l'usuari és
-    // menor d'edat, i han d'anar totes tres juntes.
+    // menor d'edat, i han d'anar totes quatre juntes.
     private validateTutor(dto: RegistrarUsuariDTO): {
         nomTutor: string;
+        emailTutor: string;
         tipusDocumentTutor: TDocument;
         numeroDocumentTutor: string;
     } {
@@ -130,12 +133,16 @@ export class UsuariService implements IUsuariService {
         if (!tutor?.nomTutor?.trim() || !tutor.numeroDocumentTutor?.trim()) {
             throw new Error("Un usuari menor d'edat necessita el nom i el número de document del tutor legal.");
         }
+        if (!tutor.emailTutor?.trim()) {
+            throw new Error("Un usuari menor d'edat necessita el correu electrònic del tutor legal.");
+        }
         if (tutor.tipusDocumentTutor !== 'DNI' && tutor.tipusDocumentTutor !== 'NIF') {
             throw new Error("El tipus de document del tutor ha de ser DNI o NIF.");
         }
 
         return {
             nomTutor: tutor.nomTutor.trim(),
+            emailTutor: tutor.emailTutor.trim(),
             tipusDocumentTutor: tutor.tipusDocumentTutor,
             numeroDocumentTutor: tutor.numeroDocumentTutor.trim(),
         };
@@ -199,6 +206,27 @@ export class UsuariService implements IUsuariService {
         }
     }
 
+    // Indica si l'usuari és l'administrador (l'estat d'admin viu només en el
+    // claim de Firebase). L'admin és l'únic usuari que pot quedar sense IBAN.
+    private async isAdminUser(usuari: UsuariWithPayments): Promise<boolean> {
+        if (!usuari.firebaseUid) return false;
+        const adminUids = await this.adminClaimsService.getAdminUids();
+        return adminUids.has(usuari.firebaseUid);
+    }
+
+    // Normalitza una data de naixement a AAAA-MM-DD. Les dates s'emmagatzemen
+    // a la mediana nit UTC, així que la part de la data en UTC és la del calendari.
+    private toDateOnly(value: string | Date | null | undefined): string | null {
+        if (!value) return null;
+        if (typeof value === 'string') {
+            if (isValidDateOnly(value)) return value;
+            const parsed = new Date(value);
+            if (Number.isNaN(parsed.getTime())) return null;
+            return parsed.toISOString().slice(0, 10);
+        }
+        return value.toISOString().slice(0, 10);
+    }
+
     private parseDate(value: string | null | undefined): Date | null {
         if (value === null || value === undefined) return null;
         const date = new Date(value);
@@ -239,7 +267,7 @@ export class UsuariService implements IUsuariService {
         return data;
     }
 
-    private validateUpdateUsuari(existing: UsuariWithPayments, dto: UpdateUsuariDTO): void {
+    private async validateUpdateUsuari(existing: UsuariWithPayments, dto: UpdateUsuariDTO): Promise<void> {
         const finalTipusDocument = dto.tipusDocument !== undefined ? dto.tipusDocument : existing.tipusDocument;
         const finalNumeroDocument = dto.numeroDocument !== undefined ? dto.numeroDocument : existing.numeroDocument;
         if ((finalTipusDocument !== null) !== (finalNumeroDocument !== null)) {
@@ -247,15 +275,37 @@ export class UsuariService implements IUsuariService {
         }
 
         const finalNomTutor = dto.nomTutor !== undefined ? dto.nomTutor : existing.nomTutor;
+        const finalEmailTutor = dto.emailTutor !== undefined ? dto.emailTutor : existing.emailTutor;
         const finalTipusDocumentTutor = dto.tipusDocumentTutor !== undefined
             ? dto.tipusDocumentTutor
             : existing.tipusDocumentTutor;
         const finalNumeroDocumentTutor = dto.numeroDocumentTutor !== undefined
             ? dto.numeroDocumentTutor
             : existing.numeroDocumentTutor;
-        const tutorFields = [finalNomTutor, finalTipusDocumentTutor, finalNumeroDocumentTutor];
+        const tutorFields = [finalNomTutor, finalEmailTutor, finalTipusDocumentTutor, finalNumeroDocumentTutor];
         if (tutorFields.some((value) => value !== null) && !tutorFields.every((value) => value !== null)) {
-            throw new Error('nomTutor, tipusDocumentTutor i numeroDocumentTutor han d\'anar junts.');
+            throw new Error('nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d\'anar junts.');
+        }
+
+        // L'IBAN no es pot buidar. L'admin és l'única excepció: no en té.
+        const isAdmin = await this.isAdminUser(existing);
+        const finalIban = dto.iban !== undefined ? dto.iban : existing.iban;
+        if (!isAdmin && dto.iban !== undefined && !dto.iban?.trim()) {
+            throw new Error('L\'IBAN no es pot deixar buit.');
+        }
+
+        // Un menor d'edat sempre ha de tenir les dades del tutor legal i l'IBAN.
+        const finalDataNaixement = this.toDateOnly(dto.dataNaixement ?? existing.dataNaixement);
+        if (finalDataNaixement && isMinor(finalDataNaixement)) {
+            const tutorComplet = tutorFields.every(
+                (value) => typeof value === 'string' && value.trim() !== '',
+            );
+            if (!tutorComplet) {
+                throw new Error("Un usuari menor d'edat necessita les dades del tutor legal.");
+            }
+            if (!finalIban?.trim()) {
+                throw new Error("Un usuari menor d'edat necessita un IBAN.");
+            }
         }
 
         const finalDataInscripcio = dto.dataInscripcio !== undefined
@@ -283,7 +333,7 @@ export class UsuariService implements IUsuariService {
             throw new Error("L'usuari no existeix a la base de dades.");
         }
 
-        this.validateUpdateUsuari(usuariExistent, dto);
+        await this.validateUpdateUsuari(usuariExistent, dto);
 
         const usuariActualitzat = await this.repository.updateById(
             id,

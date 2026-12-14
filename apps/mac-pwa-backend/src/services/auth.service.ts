@@ -43,6 +43,7 @@ export class AuthService implements IAuthService {
             tipusDocument: usuari.tipusDocument,
             numeroDocument: usuari.numeroDocument,
             nomTutor: usuari.nomTutor,
+            emailTutor: usuari.emailTutor,
             tipusDocumentTutor: usuari.tipusDocumentTutor,
             numeroDocumentTutor: usuari.numeroDocumentTutor,
             numAbPatronat: usuari.numAbPatronat,
