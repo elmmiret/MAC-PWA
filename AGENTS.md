@@ -212,6 +212,14 @@ From `mac-pwa-backend/`:
 - The dialog already exists in the backend: `PATCH /api/categories/set/:id` and `PATCH /api/categories/unset/:id` (admin only, body `SetCategoriaDTO { usuariIds }`), both validated by `CategoriaService.updateUsers()` (the category must exist and all the users must exist).
 - After the change the frontend invalidates the users' dependents (`invalidateUsuarisDependents()`), because the category of the users and the *Usuaris* counter of the categories change.
 
+## Validating the update of a user
+
+`PATCH /api/usuaris/update/{id}` validates the **final state** of the user (the sent values plus the current ones) in `UsuariService.validateUpdateUsuari()`:
+- The **tutor package** (`nomTutor`, `emailTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) travels together: if one of them is filled, all of them have to be (`nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d'anar junts.`).
+- The **IBAN cannot be emptied** (`L'IBAN no es pot deixar buit.`): sending `iban: ''` or `iban: null` is rejected. The **admin is the only exception** (it has no IBAN): it is detected with `AdminClaimsService.getAdminUids()` (`UsuariService.isAdminUser()`).
+- A **minor** (`isMinor()`, 18 years, `Europe/Madrid`) must always have the complete tutor data (`Un usuari menor d'edat necessita les dades del tutor legal.`) and an IBAN (`Un usuari menor d'edat necessita un IBAN.`). When the birth date changes and the user becomes an adult, the tutor data can be removed.
+- The frontend applies the same rules in `UsuariEditForm.validateForm()` (the IBAN cannot be empty and the tutor fields go together), so the error appears without a round trip.
+
 ## The legal tutor's data
 
 - `Usuari.emailTutor` (`String?`) is the **legal guardian's email**, next to `nomTutor` in the Prisma model. It is part of the **tutor package**: `nomTutor`, `emailTutor`, `tipusDocumentTutor` and `numeroDocumentTutor` always travel together (the backend rejects the update with `nomTutor, emailTutor, tipusDocumentTutor i numeroDocumentTutor han d'anar junts.` if only some of them are filled).

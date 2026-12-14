@@ -121,6 +121,9 @@ function validateForm(values: FormValues): string | null {
   if (Boolean(values.tipusDocument) !== Boolean(values.numeroDocument.trim())) {
     return 'El tipus i el número de document s’han d’emplenar junts.';
   }
+  if (!values.iban.trim()) {
+    return 'L’IBAN no es pot deixar buit.';
+  }
   const tutorValues = [values.nomTutor, values.emailTutor, values.tipusDocumentTutor, values.numeroDocumentTutor];
   if (tutorValues.some((value) => value.trim()) && !tutorValues.every((value) => value.trim())) {
     return 'El nom, el correu, el tipus i el número de document del tutor s’han d’emplenar junts.';
