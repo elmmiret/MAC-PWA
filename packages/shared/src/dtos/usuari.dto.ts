@@ -147,6 +147,8 @@ export interface UsuarisPaginatsFiltersDTO {
     cerca?: string;
     // Només entrenadors. Si s'omet (o és false) no es filtra per aquest camp.
     entrenador?: boolean;
+    // Només usuaris sense categoria (categoriaId = null).
+    senseCategoria?: boolean;
     dataInscripcioInici?: string;
     dataInscripcioFi?: string;
     dataBaixaInici?: string;

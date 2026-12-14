@@ -55,8 +55,9 @@ export function UsuarisFilters({
           <label className={labelClasses} htmlFor="usuaris-filtre-categoria">Categoria</label>
           <select
             id="usuaris-filtre-categoria"
-            className={inputClasses}
+            className={`${inputClasses} disabled:cursor-not-allowed disabled:opacity-60`}
             value={filters.categoriaId}
+            disabled={filters.senseCategoria}
             onChange={(event) => update({ categoriaId: event.target.value })}
           >
             <option value="">Totes les categories</option>
@@ -64,19 +65,46 @@ export function UsuarisFilters({
               <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
             ))}
           </select>
+          {filters.senseCategoria ? (
+            <p className="mt-1.5 text-xs text-text-secondary">
+              El filtre «Sense categoria» i el de categoria no es poden combinar.
+            </p>
+          ) : null}
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <input
-          id="usuaris-filtre-entrenador"
-          type="checkbox"
-          className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-          checked={filters.entrenador}
-          onChange={(event) => update({ entrenador: event.target.checked })}
-        />
-        <label className="min-h-11 text-sm font-medium text-text" htmlFor="usuaris-filtre-entrenador">
-          Només entrenadors
+      <div className="grid gap-4 md:grid-cols-2">
+        <label
+          htmlFor="usuaris-filtre-entrenador"
+          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors hover:border-brand-400"
+        >
+          <input
+            id="usuaris-filtre-entrenador"
+            type="checkbox"
+            className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+            checked={filters.entrenador}
+            onChange={(event) => update({ entrenador: event.target.checked })}
+          />
+          <span className="text-sm font-medium text-text">Només entrenadors</span>
+        </label>
+
+        <label
+          htmlFor="usuaris-filtre-sense-categoria"
+          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors hover:border-brand-400"
+        >
+          <input
+            id="usuaris-filtre-sense-categoria"
+            type="checkbox"
+            className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+            checked={filters.senseCategoria}
+            onChange={(event) => update({
+              senseCategoria: event.target.checked,
+              // Los dos filtros son contradictorios: al marcar "Sense categoria"
+              // se limpia la categoría seleccionada.
+              categoriaId: event.target.checked ? '' : filters.categoriaId,
+            })}
+          />
+          <span className="text-sm font-medium text-text">Sense categoria</span>
         </label>
       </div>
 

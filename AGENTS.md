@@ -82,13 +82,20 @@ From `mac-pwa-backend/`:
   - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `numeroSoci` (words are ANDed, fields are ORed). The email is **not** searched any more: `numeroSoci` is the identifier of the user.
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
+  - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
   - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
     - Users whose date field is `null` are excluded as soon as a filter on that field is active.
 - Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
 - Filter parsing and the Prisma `where` builder live in `src/services/usuariFilters.service.ts`. Adding a new filter means adding one entry to `SIMPLE_FILTERS` or `DATE_RANGE_FILTERS` (plus the DTO field and the UI control).
 - The filter `where` is combined with the admin-exclusion filter using `AND` (never a spread), because the admin filter is an `OR`.
-- The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
+- The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...&senseCategoria=true`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
 - The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
+
+## The checkboxes of the users filters
+
+- The users filter panel has two checkboxes: **«Només entrenadors»** (`entrenador`) and **«Sense categoria»** (`senseCategoria`).
+- Both follow the pattern of the "Vençuts" filter of the payments panel: the `<input>` is **inside** the `<label>` (`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border …`), so the text and the box are aligned and clicking the text toggles the box.
+- The old markup (a `min-h-11` label next to the input, without `flex items-center`) left the text at the top of the 44 px box and the checkbox visually misaligned.
 
 ## Filters for the paginated quota configs endpoint
 

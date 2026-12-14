@@ -380,6 +380,7 @@ const options: swaggerJSDoc.Options = {
                         categoriaId: { type: 'string', format: 'uuid', description: 'Només usuaris de la categoria indicada.' },
                         cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o número de soci).' },
                         entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
+                        senseCategoria: { type: 'boolean', description: 'true només retorna usuaris sense categoria.' },
                         dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
                         dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
                         dataBaixaInici: { type: 'string', format: 'date', nullable: true },
