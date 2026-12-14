@@ -13,7 +13,7 @@ export type PagamentWithRelations = Prisma.PagamentGetPayload<{
 // Dades relacionades que mostra el llistat administratiu de pagaments.
 const pagamentListInclude = {
     usuari: {
-        select: { id: true, emailPrincipal: true, nom: true, cognom1: true, cognom2: true },
+        select: { id: true, numeroSoci: true, emailPrincipal: true, nom: true, cognom1: true, cognom2: true },
     },
     quotaConfig: {
         select: {

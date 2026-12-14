@@ -129,10 +129,11 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
   }
 
   // Tanca el diàleg i va a la pàgina de pagaments amb el filtre de l'usuari aplicat
-  // (el correu principal es mostra al camp de cerca de la pàgina).
+  // (el número de soci es mostra al camp de cerca de la pàgina).
   function goToPagamentsPage() {
     onClose();
-    navigate(`/pagaments?cerca=${encodeURIComponent(usuari.emailPrincipal)}`);
+    const cerca = usuari.numeroSoci ? `?cerca=${encodeURIComponent(usuari.numeroSoci)}` : '';
+    navigate(`/pagaments${cerca}`);
   }
 
   const isLoading = pagamentsQuery.isLoading;

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiGet } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
@@ -24,8 +24,14 @@ import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton'
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
+import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
+import { UsuariFamiliarDialog } from '../components/usuaris/UsuariFamiliarDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
+import { DeleteIconButton } from '../components/ui/DeleteIconButton';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { RunnerIcon } from '../components/icons';
 
 // Nombre d'usuaris que es demanen per pàgina.
 const USUARIS_PAGE_SIZE = 10;
@@ -47,6 +53,17 @@ export function UsuarisPage() {
   const [selected, setSelected] = useState<SelectedUsuari | null>(null);
   const [pagamentsUsuari, setPagamentsUsuari] = useState<UsuariResponseDTO | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Ids marcats explícitament i flag de «tota la llista filtrada» (per quan hi ha
+  // usuaris que encara no estan carregats).
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
+  const [pendingEntrenadorId, setPendingEntrenadorId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<UsuariResponseDTO | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -90,6 +107,13 @@ export function UsuarisPage() {
   );
   const total = usuarisQuery.data?.pages[0]?.total ?? 0;
 
+  // Estat de la selecció: quants usuaris hi ha seleccionats i si la casella
+  // de la capçalera s'ha de mostrar a mitges.
+  const allLoadedSelected = usuaris.length > 0 && usuaris.every((usuari) => selectedIds.includes(usuari.id));
+  const someLoadedSelected = selectedIds.length > 0 && !allLoadedSelected;
+  const selectedCount = selectAllMatching ? total : selectedIds.length;
+  const hasSelection = selectedCount > 0;
+
   const categoriesById = useMemo(
     () => new Map((categoriesQuery.data ?? []).map((categoria) => [categoria.id, categoria.tipus])),
     [categoriesQuery.data],
@@ -100,18 +124,28 @@ export function UsuarisPage() {
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
   }
 
+  // Línia secundària de la fila: número de soci i categoria de l'usuari.
+  function getSecondaryLine(usuari: UsuariResponseDTO): string {
+    const numeroSoci = usuari.numeroSoci ? `${usuari.numeroSoci} · ` : '';
+    return `${numeroSoci}${getCategoryName(usuari)}`;
+  }
+
   // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el correu
   // principal es mostra al camp de cerca de la pàgina).
   function goToPagamentsPage(usuari: UsuariResponseDTO) {
-    navigate(`/pagaments?cerca=${encodeURIComponent(usuari.emailPrincipal)}`);
+    const cerca = usuari.numeroSoci ? `?cerca=${encodeURIComponent(usuari.numeroSoci)}` : '';
+    navigate(`/pagaments${cerca}`);
   }
 
   function handleFiltersChange(next: UsuarisFiltersState) {
+    // La selecció es refereix al filtre anterior: en canviar-lo, es deselecciona tot.
+    clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, next), { preventScrollReset: true });
   }
 
   // La cerca s'escriu a la URL amb "replace" per no omplir l'historial amb cada tecla.
   function handleCercaChange(cerca: string) {
+    clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, cerca }), {
       replace: true,
       preventScrollReset: true,
@@ -147,6 +181,119 @@ export function UsuarisPage() {
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  // Activa o desactiva el rol de entrenador del usuario. El backend devuelve el
+  // usuario actualizado, així que la fila es|refleja el canvi sense tornar a
+  // demanar tota la llista.
+  async function toggleEntrenador(usuari: UsuariResponseDTO) {
+    setPendingEntrenadorId(usuari.id);
+    setActionError(null);
+
+    try {
+      const action = usuari.entrenador ? 'unsetEntrenador' : 'setEntrenador';
+      const updated = await apiPatch<UsuariResponseDTO>(`/usuaris/${action}/${usuari.id}`, {});
+
+      queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
+        { queryKey: ['usuaris'] },
+        (current) =>
+          current
+            ? {
+                ...current,
+                pages: current.pages.map((page) => ({
+                  ...page,
+                  data: page.data.map((row) => (row.id === updated.id ? updated : row)),
+                })),
+              }
+            : current,
+      );
+    } catch (error) {
+      setActionError(
+        error instanceof ApiError
+          ? error.message
+          : 'No s\'ha pogut canviar l\'estat d\'entrenador.',
+      );
+    } finally {
+      setPendingEntrenadorId(null);
+    }
+  }
+
+  // Elimina un usuari. La fila desaparece de la lista al instante (actualización
+  // optimista) y después se vuelve a pedir al servidor para confirmar el cambio.
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+
+    const usuari = pendingDelete;
+    setIsDeleting(true);
+    setActionError(null);
+
+    try {
+      await apiDelete<void>(`/usuaris/${usuari.id}`);
+
+      queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
+        { queryKey: ['usuaris'] },
+        (current) =>
+          current
+            ? {
+                ...current,
+                pages: current.pages.map((page) => ({
+                  ...page,
+                  total: page.total > 0 ? page.total - 1 : page.total,
+                  data: page.data.filter((row) => row.id !== usuari.id),
+                })),
+              }
+            : current,
+      );
+
+      setPendingDelete(null);
+      setActionMessage(
+        `S’ha eliminat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`,
+      );
+
+      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+    } catch (error) {
+      setPendingDelete(null);
+      setActionError(
+        error instanceof ApiError ? error.message : 'No s’ha pogut eliminar l’usuari.',
+      );
+
+      // Si el borrado no se ha hecho, la lista se vuelve a pedir para que el
+      // usuario siga visible (el borrado optimista solo se aplica si la petición va bien).
+      await queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
+  function clearSelection() {
+    setSelectedIds([]);
+    setSelectAllMatching(false);
+  }
+
+  // Marca o desmarca un usuari. Si estava seleccionat «tot el filtre», en
+  // desmarcar una fila es passa a una selecció explícita de les files carregades.
+  function toggleRow(id: string) {
+    if (selectAllMatching) {
+      setSelectAllMatching(false);
+      setSelectedIds(usuaris.filter((usuari) => usuari.id !== id).map((usuari) => usuari.id));
+      return;
+    }
+
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id],
+    );
+  }
+
+  // La casella de la capçalera selecciona tots els usuaris que compleixen el
+  // filtre actual, encara que no estiguin carregats.
+  function toggleAll() {
+    if (selectAllMatching || allLoadedSelected) {
+      clearSelection();
+      return;
+    }
+
+    setSelectAllMatching(true);
+    setSelectedIds(usuaris.map((usuari) => usuari.id));
+  }
+
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
     // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
     // (invalidar tornaria a demanar totes les pàgines ja carregades).
@@ -179,16 +326,60 @@ export function UsuarisPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          {usuarisQuery.isSuccess
-            ? hasFilters
-              ? `${total} usuaris coincideixen amb els filtres`
-              : `${total} usuaris no administradors`
-            : 'Gestiona les dades dels usuaris del club.'}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Usuaris</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {usuarisQuery.isSuccess
+              ? hasFilters
+                ? `${total} usuaris coincideixen amb els filtres`
+                : `${total} usuaris no administradors`
+              : 'Gestiona les dades dels usuaris del club.'}
+          </p>
+          {hasSelection ? (
+            <p role="status" aria-live="polite" className="mt-1 text-sm font-medium text-brand-700">
+              {selectedCount} usuaris seleccionats
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsFamiliarOpen(true)}
+            disabled={!hasSelection || selectAllMatching}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Assigna familiar
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsRegisterOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            <span aria-hidden="true" className="text-lg leading-none">+</span>
+            Registrar
+          </button>
+        </div>
       </header>
+
+      {selectAllMatching ? (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+          Per assignar un familiar cal seleccionar els usuaris explícitament: desmarca la casella de la capçalera.
+        </p>
+      ) : null}
+
+      {actionMessage ? (
+        <p role="status" aria-live="polite" className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
+          {actionMessage}
+        </p>
+      ) : null}
+
+      {actionError ? (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-800">
+          {actionError}
+        </p>
+      ) : null}
 
       <UsuarisFilters
         filters={filters}
@@ -248,11 +439,29 @@ export function UsuarisPage() {
               <caption className="sr-only">Usuaris no administradors del club</caption>
               <TableHeader>
                 <tr>
+                  <th scope="col" className="w-12 px-3 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={selectAllMatching || allLoadedSelected}
+                      ref={(node) => {
+                        if (node) node.indeterminate = someLoadedSelected;
+                      }}
+                      onChange={toggleAll}
+                      aria-label="Selecciona tots els usuaris"
+                    />
+                  </th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Edita</span>
                   </th>
                   <th scope="col" className="px-5 py-3">Usuari</th>
+                  <th scope="col" className="w-16 px-2 py-3">
+                    <span className="sr-only">Entrenador</span>
+                  </th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
+                  <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Elimina</span>
+                  </th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
@@ -260,6 +469,15 @@ export function UsuarisPage() {
                   const displayName = getUsuariDisplayName(usuari);
                   return (
                     <tr key={usuari.id} className="hover:bg-brand-50/60">
+                      <td className="w-12 px-3 py-4 align-middle text-center">
+                        <input
+                          type="checkbox"
+                          className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                          checked={selectAllMatching || selectedIds.includes(usuari.id)}
+                          onChange={() => toggleRow(usuari.id)}
+                          aria-label={`Selecciona l’usuari ${displayName}`}
+                        />
+                      </td>
                       <td className="px-2 py-4">
                         <EditIconButton
                           label={`Edita l’usuari ${displayName}`}
@@ -276,10 +494,22 @@ export function UsuarisPage() {
                           <UsuariAvatar usuari={usuari} />
                           <span className="min-w-0">
                             <span className="block break-words font-semibold text-text">{displayName}</span>
-                            <span className="mt-1 block break-words text-xs font-normal text-text-secondary">{getCategoryName(usuari)}</span>
+                            <span className="mt-1 block break-words text-xs font-normal text-text-secondary">{getSecondaryLine(usuari)}</span>
                           </span>
                         </button>
                       </th>
+                      <td className="w-16 px-2 py-4 align-middle">
+                        <div className="flex justify-center">
+                          <ToggleSwitch
+                            tone="brand"
+                            icon={<RunnerIcon className="h-4 w-4" />}
+                            checked={usuari.entrenador}
+                            isPending={pendingEntrenadorId === usuari.id}
+                            label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
+                            onToggle={() => void toggleEntrenador(usuari)}
+                          />
+                        </div>
+                      </td>
                       <td className="w-24 px-2 py-4">
                         <div className="flex items-center justify-end gap-1">
                           <PaymentsIconButton
@@ -291,6 +521,12 @@ export function UsuarisPage() {
                             onClick={() => goToPagamentsPage(usuari)}
                           />
                         </div>
+                      </td>
+                      <td className="w-12 px-2 py-4 align-middle">
+                        <DeleteIconButton
+                          label={`Elimina l’usuari ${displayName}`}
+                          onClick={() => setPendingDelete(usuari)}
+                        />
                       </td>
                     </tr>
                   );
@@ -305,6 +541,13 @@ export function UsuarisPage() {
               return (
                 <li key={usuari.id} className="rounded-2xl border border-brand-100 bg-surface p-3">
                   <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={selectAllMatching || selectedIds.includes(usuari.id)}
+                      onChange={() => toggleRow(usuari.id)}
+                      aria-label={`Selecciona l’usuari ${displayName}`}
+                    />
                     <button
                       type="button"
                       onClick={() => setSelected({ usuari, mode: 'view' })}
@@ -314,7 +557,7 @@ export function UsuarisPage() {
                       <UsuariAvatar usuari={usuari} />
                       <span className="min-w-0">
                         <span className="block break-words font-semibold text-text">{displayName}</span>
-                        <span className="block break-words text-xs text-text-secondary">{getCategoryName(usuari)}</span>
+                        <span className="block break-words text-xs text-text-secondary">{getSecondaryLine(usuari)}</span>
                       </span>
                     </button>
                     <EditIconButton
@@ -329,6 +572,23 @@ export function UsuarisPage() {
                       label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
                       onClick={() => goToPagamentsPage(usuari)}
                     />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-muted pt-2">
+                    <span className="text-xs font-medium text-text-secondary">Entrenador</span>
+                    <div className="flex items-center gap-1">
+                      <ToggleSwitch
+                        tone="brand"
+                        icon={<RunnerIcon className="h-4 w-4" />}
+                        checked={usuari.entrenador}
+                        isPending={pendingEntrenadorId === usuari.id}
+                        label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
+                        onToggle={() => void toggleEntrenador(usuari)}
+                      />
+                      <DeleteIconButton
+                        label={`Elimina l’usuari ${displayName}`}
+                        onClick={() => setPendingDelete(usuari)}
+                      />
+                    </div>
                   </div>
                 </li>
               );
@@ -371,6 +631,59 @@ export function UsuarisPage() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Eliminar l’usuari"
+          message={
+            <>
+              <p>
+                Vols eliminar l’usuari{' '}
+                <strong className="text-text">{pendingDelete.numeroSoci ?? pendingDelete.emailPrincipal}</strong>
+                {pendingDelete.nom ? ` (${getUsuariDisplayName(pendingDelete)})` : ''}? L’operació no es pot
+                desfer.
+              </p>
+              <ul className="mt-2 list-disc pl-5">
+                <li>Se’n esborraran els pagaments associats.</li>
+                <li>Els usuaris que el tenen com a familiar perdran aquesta relació.</li>
+                {pendingDelete.firebaseUid ? (
+                  <li> també s’eliminarà el seu compte de Google.</li>
+                ) : null}
+              </ul>
+            </>
+          }
+          confirmLabel="Elimina l’usuari"
+          cancelLabel="Cancel·la"
+          isPending={isDeleting}
+          destructive
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
+
+      {isFamiliarOpen ? (
+        <UsuariFamiliarDialog
+          usuariIds={selectedIds}
+          onClose={() => setIsFamiliarOpen(false)}
+          onAssigned={(message) => {
+            setIsFamiliarOpen(false);
+            setActionMessage(message);
+            clearSelection();
+            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+          }}
+        />
+      ) : null}
+
+      {isRegisterOpen ? (
+        <UsuariRegisterDialog
+          onClose={() => setIsRegisterOpen(false)}
+          onRegistered={(usuari) => {
+            setIsRegisterOpen(false);
+            setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
+            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+          }}
+        />
       ) : null}
 
       {pagamentsUsuari ? (

@@ -244,10 +244,11 @@ function AdminPagaments() {
     try {
       await apiPatch<{ updated: number }>(`/pagaments/${action}`, { ids: [pagament.id] });
 
+      const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
       setSuccess(
         action === 'paid'
-          ? `El pagament de ${pagament.usuariEmail} s’ha marcat com a pagat.`
-          : `El pagament de ${pagament.usuariEmail} s’ha marcat com a cancel·lat.`,
+          ? `El pagament de ${usuariLabel} s’ha marcat com a pagat.`
+          : `El pagament de ${usuariLabel} s’ha marcat com a cancel·lat.`,
       );
 
       // Se invalidan todas las combinaciones de filtros: el cambio de estado puede
@@ -576,7 +577,7 @@ function AdminPagaments() {
                         className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
                         checked={selectAllMatching || selectedIds.includes(pagament.id)}
                         onChange={() => toggleRow(pagament.id)}
-                        aria-label={`Selecciona el pagament de ${pagament.usuariEmail}`}
+                        aria-label={`Selecciona el pagament de ${pagament.usuariNumeroSoci ?? pagament.usuariEmail}`}
                       />
                     </td>
                     <th scope="row" className="px-5 py-5 text-left font-normal">
@@ -608,7 +609,7 @@ function AdminPagaments() {
                     className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
                     checked={selectAllMatching || selectedIds.includes(pagament.id)}
                     onChange={() => toggleRow(pagament.id)}
-                    aria-label={`Selecciona el pagament de ${pagament.usuariEmail}`}
+                    aria-label={`Selecciona el pagament de ${pagament.usuariNumeroSoci ?? pagament.usuariEmail}`}
                   />
                   <div className="min-w-0 flex-1">
                     <PagamentDetails pagament={pagament} />

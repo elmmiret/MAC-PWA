@@ -22,8 +22,11 @@ export class UsuariRepository {
     }
 
     // Retorna una pàgina d'usuaris usant paginació per cursor.
-    // El cursor és l'emailPrincipal (únic i no nullable) del darrer usuari de la pàgina anterior,
+    // El cursor és el número de soci (únic) del darrer usuari de la pàgina anterior,
     // de manera que l'ordre és determinista i no hi ha empats entre files.
+    // Els usuaris sense número de soci (els registrat abans que existís) es
+    // col·lquen al final (PostgreSQL posa els NULL al final en orderBy ASC) i
+    // tanquen la paginació.
     async findPaginated(args: {
         limit: number;
         cursor?: string | undefined;
@@ -34,16 +37,16 @@ export class UsuariRepository {
         try {
             rows = await prisma.usuari.findMany({
                 where: args.where,
-                orderBy: { emailPrincipal: 'asc' },
+                orderBy: [{ numeroSoci: 'asc' }, { id: 'asc' }],
                 // Es demana una fila extra per saber si hi ha més pàgines sense fer un count extra.
                 take: args.limit + 1,
                 ...(args.cursor
-                    ? { cursor: { emailPrincipal: args.cursor }, skip: 1 }
+                    ? { cursor: { numeroSoci: args.cursor }, skip: 1 }
                     : {}),
                 include: userInclude,
             });
         } catch (error: unknown) {
-            // P2025: el cursor no correspon a cap usuari existent (p. ex. el correu ha canviat).
+            // P2025: el cursor no correspon a cap usuari existent (p. ex. s'ha esborrat).
             if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2025') {
                 throw new InvalidCursorError();
             }
@@ -55,7 +58,7 @@ export class UsuariRepository {
 
         return {
             items,
-            nextCursor: hasMore ? items[items.length - 1]?.emailPrincipal ?? null : null,
+            nextCursor: hasMore ? items[items.length - 1]?.numeroSoci ?? null : null,
         };
     }
 
@@ -65,10 +68,10 @@ export class UsuariRepository {
     }
 
     // Indica si el cursor correspon a un usuari que encara forma part delconjunt filtrat.
-    // Si l'usuari s'ha eliminat o ha canviat el correu, el cursor ja no és vàlid.
-    async cursorExists(where: Prisma.UsuariWhereInput, emailPrincipal: string): Promise<boolean> {
+    // Si l'usuari s'ha eliminat o ha canviat el número de soci, el cursor ja no és vàlid.
+    async cursorExists(where: Prisma.UsuariWhereInput, numeroSoci: string): Promise<boolean> {
         const row = await prisma.usuari.findFirst({
-            where: { AND: [{ emailPrincipal }, where] },
+            where: { AND: [{ numeroSoci }, where] },
             select: { id: true },
         });
         return row !== null;
@@ -84,6 +87,14 @@ export class UsuariRepository {
     async findByEmail(emailPrincipal: string): Promise<UsuariWithPayments | null> {
         return await prisma.usuari.findUnique({
             where: { emailPrincipal },
+            include: userInclude,
+        });
+    }
+
+    // Busca l'usuari pel seu número de soci (identificador únic del club).
+    async findByNumeroSoci(numeroSoci: string): Promise<UsuariWithPayments | null> {
+        return await prisma.usuari.findUnique({
+            where: { numeroSoci },
             include: userInclude,
         });
     }
@@ -106,6 +117,29 @@ export class UsuariRepository {
         return await prisma.usuari.create({
             data,
             include: userInclude,
+        });
+    }
+
+    // Crea l'usuari i, si escau, li assigna la categoria oficial calculada a
+    // partir de l'any de naixement. Les dues operacions es fan en una sola
+    // transacció: si l'assignació falla, l'usuari tampoc es crea.
+    async createWithCategory(
+        data: Prisma.UsuariCreateInput,
+        categoriaId: string | null,
+    ): Promise<UsuariWithPayments> {
+        return await prisma.$transaction(async (transaction) => {
+            const usuari = await transaction.usuari.create({
+                data,
+                include: userInclude,
+            });
+
+            if (!categoriaId) return usuari;
+
+            return await transaction.usuari.update({
+                where: { id: usuari.id },
+                data: { categoria: { connect: { id: categoriaId } } },
+                include: userInclude,
+            });
         });
     }
 

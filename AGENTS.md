@@ -32,7 +32,15 @@ From `mac-pwa-backend/`:
 ## Backend specifics
 
 - Prisma uses `prisma.config.ts` to load `DATABASE_URL` from `.env`; the `datasource` block in `schema.prisma` does **not** contain a hardcoded URL.
-- Migrations already exist under `apps/mac-pwa-backend/prisma/migrations/`. Use `npx prisma migrate dev --name <name>` for schema changes, not `db push`.
+- Migrations already exist under `apps/mac-pwa-backend/prisma/migrations/`. Use `npx prisma migrate dev --name <name>` for schema changes, not `db push`. **Migrations are run by the user, never by the agent.**
+- `Usuari.numeroSoci` (`String? @unique`) is the **identifier of a user in the app**: it is unique, it is **mandatory when registering** and the frontend uses it (not `emailPrincipal`) to identify and select users. It is nullable only for users registered before it existed (the admin).
+- `POST /api/usuaris/register` (`adminOnly`) is the **only** way to register a user: it creates the user, assigns the official category and saves the legal tutor's data **in a single transaction** (`UsuariRepository.createWithCategory`). The old `POST /api/auth/register` (and `AuthService.registrarUsuari`, `AuthService.mapRegisterDTOToPrisma`, its `CategoriaRepository` dependency, the shared `RegisterUsuariDTO` and its Swagger schema) **has been removed**: the new endpoint does everything the old one did, plus the tutor and the IBAN.
+  - It requires `numeroSoci` (unique), `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` (AAAA-MM-DD) and `iban`.
+  - `numeroSoci` must be unique: a duplicate answers HTTP 400 (`Ja existeix un usuari amb el número de soci «X».`). The service checks it before creating and also translates the Prisma `P2002` error.
+  - `iban` is mandatory and is **only checked for being empty** (no format validation).
+  - The official category is assigned from the birth year (`CategoriaRepository.findByBirthYear`, only the `SUB_*` categories); if no category matches, the user is created without one.
+  - If the user is **under 18** (`isMinor()` in `apps/mac-pwa-backend/src/utils/age.ts`, computed with today's date in `Europe/Madrid`), the `tutor` object (`nomTutor`, `tipusDocumentTutor`, `numeroDocumentTutor`) is **mandatory** and the `iban` is the tutor's.
+- `numeroSoci` is **read-only in the frontend**: it appears in the user details (`USUARI_FIELDS`) but it is not part of `UsuariEditForm`'s `EDIT_FIELDS`.
 - Swagger schemas are manually maintained in `src/config/swagger.ts`. Adding a DTO to `shared` does **not** automatically expose it in Swagger.
 - Shared DTO imports use a `.js` extension (e.g., `'./dtos/usuari.dto.js'`) because the backend compiles with NodeNext module resolution.
 - Backend TypeScript enables `verbatimModuleSyntax`. Prisma model types (e.g., `Pagament`, `Usuari`) must be imported with `import type`; enums (e.g., `TEstat`, `TQuota`) are values and import normally.
@@ -53,8 +61,8 @@ From `mac-pwa-backend/`:
 
 - `GET /api/usuaris/allUsuaris/paginated` returns `PaginatedUsuarisResponseDTO` (`{ data, nextCursor, total }`).
 - Query parameters: `limit` (1-100, default 20) and `cursor` (the `nextCursor` of the previous page). Invalid values return HTTP 400.
-- Pagination is keyset/cursor based on `Usuari.emailPrincipal` (unique, non-nullable), so the order is deterministic and rows are never duplicated or skipped between pages.
-  - The cursor is validated against the filtered set; if the user was deleted or changed their email, the endpoint returns HTTP 400 and the frontend resets the list from the first page.
+- Pagination is keyset/cursor based on `Usuari.numeroSoci` (unique), so the order is deterministic and rows are never duplicated or skipped between pages. The order is `[{ numeroSoci: 'asc' }, { id: 'asc' }]`; the users without a `numeroSoci` (the ones registered before it existed) sort last in PostgreSQL and close the pagination.
+  - The cursor is validated against the filtered set; if the user was deleted or changed their number, the endpoint returns HTTP 400 and the frontend resets the list from the first page. The cursor format is checked with `/^\S{1,64}$/` (`CURSOR_REGEX` in `usuari.controller.ts`).
 - The old `GET /api/usuaris/allUsuaris` endpoint still exists and keeps returning the full array.
 
 ## Shared pagination and filter kernel
@@ -71,7 +79,7 @@ From `mac-pwa-backend/`:
 
 - `GET /api/usuaris/allUsuaris/paginated` accepts these optional query params (all of them are combined with `AND`):
   - `categoriaId` — exact category (must be a UUID, otherwise HTTP 400).
-  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `emailPrincipal` (words are ANDed, fields are ORed).
+  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1`, `cognom2` or `numeroSoci` (words are ANDed, fields are ORed). The email is **not** searched any more: `numeroSoci` is the identifier of the user.
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
@@ -162,10 +170,38 @@ From `mac-pwa-backend/`:
 
 ## The users table
 
-- The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column at the **far left** of the table (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
+- The **trainer** column has no visible header (only `sr-only` text): a `ToggleSwitch` with `tone="brand"` and the `RunnerIcon` (`src/components/icons.tsx`) inside. The track is **blue when the user is a trainer and grey when not** (the default `tone="success"` of the switch stays green/red with the white knob and is used by the quota configs).
+  - Toggling calls `PATCH /api/usuaris/setEntrenador/{id}` or `PATCH /api/usuaris/unsetEntrenador/{id}`; both return the updated user, so the row is updated in place (`queryClient.setQueriesData`) without refetching the list.
+- The **selection checkboxes** are the first column of the table, to the **left of the pencil**: one per row (desktop table and mobile card) and one in the header. They use the same kernel as `PagamentsPage`:
+  - The header checkbox selects **all the users matching the current filter**, even the ones that are not loaded (two modes: explicit ids and "all matching"; the counter shows `total` in the latter).
+  - Unchecking a row while in "all matching" mode switches back to the explicit mode with the loaded rows.
+  - Changing the filters (including the search text) clears the selection.
+  - The counter "N usuaris seleccionats" is shown under the page title with `role="status"`.
+- The **edit** button is the shared pencil `src/components/ui/EditIconButton.tsx`, in a narrow column right after the checkboxes (with a `<th scope="col">` that only has `sr-only` text), exactly as in `CategoriesPage` and `QuotesConfigPage`. The mobile card shows the same pencil on the right of the user data.
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
-- At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<emailPrincipal>`.
+- The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
+- At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?cerca=<numeroSoci>`.
+- The **delete** button is the shared `src/components/ui/DeleteIconButton.tsx` (red inline SVG) in a narrow column at the **very end** of the table, with a `<th scope="col">` that only has `sr-only` text. The mobile card shows it next to the trainer switch.
+  - `ConfirmDialog` asks for confirmation and warns that the operation cannot be undone: the user's payments are deleted (`Pagament.usuariId` is `ON DELETE CASCADE`), the users who had them as a family member lose the link (`ON DELETE SET NULL`) and their Google account is deleted if they had logged in.
+  - `DELETE /api/usuaris/{id}` (admin only) also deletes the Firebase user, so the row disappears optimistically and the list is invalidated afterwards.
 - The page has **no** "Torna a l'inici" link any more.
+
+## Assigning a family member
+
+- The **Assigna familiar** button sits in the page header, to the **left** of *+ Registrar*. It is **disabled when there is no selection**, and also in the "all matching" mode (that mode has no ids, and the request body needs them): in that case an amber notice explains that the users have to be selected explicitly.
+- `src/components/usuaris/UsuariFamiliarDialog.tsx` (native `<dialog>`) asks for the **numeroSoci** of the family member and resolves it **in the frontend**: `GET /api/usuaris/allUsuaris/paginated?cerca=<numeroSoci>&limit=100` (the search is partial, so the exact `numeroSoci` is picked from the results). No new endpoint is needed.
+  - If no user matches the number exactly, the dialog shows `No s'ha trobat cap usuari amb el número de soci «X».`.
+  - The family member cannot be one of the selected users (the dialog disables the button and the backend also rejects it).
+- The request is `PATCH /api/usuaris/setFamiliar/{idDelFamiliar}` with `{ usuariIds: [...ids seleccionados] }`: the family member is assigned to **all** the selected users in one transaction (the backend validates that the users exist, that nobody is their own family member and that there are no circular relations).
+- After the assignment the dialog closes, the selection is cleared, the users list is invalidated and a `role="status"` message shows how many users were assigned.
+
+## Registering a user from the frontend
+
+- The **+ Registrar** button sits at the right of the page header (same style as *Nova Categoria*) and opens `src/components/usuaris/UsuariRegisterDialog.tsx` (native `<dialog>`, blurred backdrop, ESC to close).
+- The form asks for the registration data plus the **IBAN**: `numeroSoci`, `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` and `iban`.
+  - The **numeroSoci** is checked against the existing users when the field loses focus (`GET /api/usuaris/allUsuaris/paginated?cerca=…` plus an exact comparison) and an inline warning appears if it already exists; the backend rejects it anyway.
+- If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` (name, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
+- The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
 
 ## Payments of a single user
 
@@ -174,7 +210,7 @@ From `mac-pwa-backend/`:
   - The filters are **local state** of the dialog (they are not written to the URL): the status selector (`PagamentsEstatSelector`, shared with `PagamentsPage`) plus the collapsible panel with quota type, overdue, minimum/maximum price and the two date ranges. The free-text search and the category filter are hidden (`showCerca` / `showCategoria` of `PagamentsFilters`).
   - Each row shows the payment details (`PagamentDetails` with `showUsuari={false}`, so the email and the name are not repeated), the status icon and the row actions (`PagamentRowActions`, only for pending payments). There are **no selection checkboxes** and **no** "Crea pagaments" button.
   - The dialog reuses the `useInfiniteQuery` + `IntersectionObserver` pattern of `PagamentsPage` (same page size, stale time and gc time).
-  - In the header, at the right of the user's name, there is a **chevron button** that closes the dialog and goes to `/pagaments?cerca=<emailPrincipal>` (the email shows up in the page's search box, like the athletes dialog does).
+  - In the header, at the right of the user's name, there is a **chevron button** that closes the dialog and goes to `/pagaments?cerca=<numeroSoci>` (the number shows up in the page's search box, like the athletes dialog does).
 - The receipt icon button is shared: `src/components/ui/PaymentsIconButton.tsx` is used by `CategoriaAtletesDialog`, by `UsuarisPage` and by the users table.
 - The chevron button is shared too: `src/components/ui/PaymentsPageIconButton.tsx` (it reuses the `ChevronRightIcon` of `src/components/icons.tsx`). It is used in the dialog header and in every row of the users table, **to the right of the receipt icon**.
 
@@ -217,10 +253,11 @@ From `mac-pwa-backend/`:
 
 ## Paginated list of payments
 
-- `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user email and name, quota name and type, category, price, dates and status).
+- `GET /api/pagaments/paginated` (admin only) returns `PaginatedPagamentsResponseDTO` (`{ data, nextCursor, total }`) with `PagamentListResponseDTO` rows (user number, email and name, quota name and type, category, price, dates and status).
+  - `PagamentListResponseDTO.usuariNumeroSoci` is the club member number of the user of the payment (`null` for legacy users). The list shows it **instead of** the email (`PagamentDetails`), falling back to the email when there is no number.
 - The route is declared **before** `GET /:ususariId`, otherwise Express would match `/paginated` as a user id.
 - Query parameters (all combined with `AND`):
-  - `cerca` — free text, max 100 chars, over the user's name, surnames and main email (every word must match, accent-sensitive `ILIKE`).
+  - `cerca` — free text, max 100 chars, over the user's name, surnames and `numeroSoci` (every word must match, accent-sensitive `ILIKE`).
   - `categoriaId` — the category of the payment's **QuotaConfig** (not the user's category): the payment stays linked to the category that was billed.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
   - `estat` — `PENDENT` | `PAGAT` | `CANCELAT` (omitted = no filter).
@@ -289,8 +326,8 @@ From `mac-pwa-backend/`:
 
 - Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.
 - The modal lists the athletes of that category with `useInfiniteQuery` on `/usuaris/allUsuaris/paginated` and the `categoriaId` filter (same page size, stale time and gc time as `UsuarisPage`).
-- Columns: two titleless icon buttons, `Nom Complet` and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
-- The first button navigates to `/usuaris?cerca=<emailPrincipal>` (the *Nom complet / Correu* filter) and the second one to `/pagaments?cerca=<emailPrincipal>`; both close the modal first. `PagamentsPage` has no filters yet, so the second one only navigates for now.
+- Columns: two titleless icon buttons, `Número de soci` (the member number in bold and the full name below it) and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
+- The first button navigates to `/usuaris?cerca=<numeroSoci>` (the *Nom complet / Número de soci* filter) and the second one to `/pagaments?cerca=<numeroSoci>`; both close the modal first. When the user has no `numeroSoci` (legacy), the page is opened without any filter.
 - The *Usuaris* counter of the table shows `CategoriaResponseDTO.numUsuarisNoAdmin`: the admin status lives only in the Firebase `admin` claim, so the service filters the category members with `AdminClaimsService.getAdminUids()`. The full list stays in `CategoriaResponseDTO.usuaris` (used by the delete confirmation, which affects every member).
 
 ## Deleting categories

@@ -80,7 +80,7 @@ export type PagamentEstat = 'PENDENT' | 'PAGAT' | 'CANCELAT';
 // Els filtres no aplicats s'ometen; cada rang de dates és independent
 // (es pot filtrar només per l'inici, només pel fi o per tots dos).
 export interface PagamentsPaginatsFiltersDTO {
-    // Text lliure: es cerca al nom, cognoms i correu principal de l'usuari.
+    // Text lliure: es cerca al nom, cognoms i número de soci de l'usuari.
     cerca?: string;
     // Categoria de la QuotaConfig del pagament (Categoria.id).
     categoriaId?: string;
@@ -121,6 +121,8 @@ export interface PagamentListResponseDTO {
     dataLimit: string;
     motiu: string;
     usuariId: string;
+    // Número de soci de l'usuari del pagament (identificador del club).
+    usuariNumeroSoci: string | null;
     // Correu principal de l'usuari del pagament.
     usuariEmail: string;
     // Nom i cognoms de l'usuari (null si no en té).

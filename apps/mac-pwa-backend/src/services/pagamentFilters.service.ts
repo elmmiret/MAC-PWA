@@ -46,7 +46,7 @@ const DATE_RANGE_FILTERS: {
     },
 ];
 
-// Cerca textual al nom, cognoms i correu principal de l'usuari del pagament.
+// Cerca textual al nom, cognoms i número de soci de l'usuari del pagament.
 // Totes les paraules han d'aparèixer (AND entre paraules) i cada paraula pot
 // aparèixer en qualsevol dels camps (OR entre camps).
 function buildCercaFilter(raw: string): Prisma.PagamentWhereInput | null {
@@ -65,7 +65,7 @@ function buildCercaFilter(raw: string): Prisma.PagamentWhereInput | null {
                     { nom: { contains: token, mode: 'insensitive' } },
                     { cognom1: { contains: token, mode: 'insensitive' } },
                     { cognom2: { contains: token, mode: 'insensitive' } },
-                    { emailPrincipal: { contains: token, mode: 'insensitive' } },
+                    { numeroSoci: { contains: token, mode: 'insensitive' } },
                 ],
             })),
         },

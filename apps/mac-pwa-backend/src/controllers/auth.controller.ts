@@ -1,33 +1,13 @@
 import type { Request, Response } from 'express';
 import { AuthService } from '../services/auth.service.js';
 import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
-import type { GoogleLoginDTO, RegisterUsuariDTO, SetAdminDTO } from 'shared';
+import type { GoogleLoginDTO, SetAdminDTO } from 'shared';
 
 export class AuthController {
     private service: AuthService;
 
     constructor() {
         this.service = new AuthService();
-    }
-
-    async register(req: AuthenticatedRequest, res: Response): Promise<void> {
-        try {
-            const dto = req.body as RegisterUsuariDTO;
-
-            if (!dto.emailPrincipal) {
-                res.status(400).json({ message: 'El correu electrònic és obligatori.' });
-                return;
-            }
-
-            const usuariDto = await this.service.registrarUsuari(dto);
-
-            res.status(201).json({
-                message: 'Pre-registre creat correctament a PostgreSQL. L\'usuari podrà accedir amb Google.',
-                usuari: usuariDto
-            });
-        } catch (error: any) {
-            res.status(400).json({ message: error.message });
-        }
     }
 
     async google(req: Request<{}, {}, GoogleLoginDTO>, res: Response): Promise<void> {

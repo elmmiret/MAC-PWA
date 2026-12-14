@@ -1,11 +1,24 @@
 import type { PaginatedResponseDTO } from './pagination.dto.js';
 
-export interface RegisterUsuariDTO {
+// Dades del tutor legal: obligatòries quan l'usuari és menor d'edat.
+export interface DadesTutorDTO {
+    nomTutor: string;
+    tipusDocumentTutor: 'DNI' | 'NIF';
+    numeroDocumentTutor: string;
+}
+
+// Registre d'un usuari nou. Si l'usuari és menor d'edat, cal enviar també
+// les dades del tutor legal (el backend ho valida a partir de la data de
+// naixement). L'IBAN és el de l'usuari o, en el cas dels menors, el del tutor.
+export interface RegistrarUsuariDTO {
+    numeroSoci: string;
     emailPrincipal: string;
     dataNaixement: string;
     nom: string;
     cognom1: string;
     cognom2: string;
+    iban: string;
+    tutor?: DadesTutorDTO | null;
 }
 
 export interface GoogleLoginDTO {
@@ -53,6 +66,8 @@ export interface UpdateUsuariDTO {
 export interface UsuariResponseDTO {
     id: string;
     firebaseUid: string | null;
+    // Número de soci (únic). Pot ser null en usuaris registrats abans d'introduir-lo.
+    numeroSoci: string | null;
     entrenador: boolean;
     admin: boolean;
     usuariFamiliarId: string | null;
@@ -90,6 +105,7 @@ export interface UsuariResponseDTO {
 }
 
 export interface MeUsuariResponseDTO {
+    numeroSoci: string | null;
     entrenador: boolean;
     usuariFamiliarId: string | null;
     emailPrincipal: string;
@@ -125,7 +141,7 @@ export interface MeUsuariResponseDTO {
 export interface UsuarisPaginatsFiltersDTO {
     // Categoria exacta de l'usuari (Categoria.id).
     categoriaId?: string;
-    // Text lliure: es cerca al nom, cognoms i correu principal.
+    // Text lliure: es cerca al nom, cognoms i número de soci.
     cerca?: string;
     // Només entrenadors. Si s'omet (o és false) no es filtra per aquest camp.
     entrenador?: boolean;
@@ -141,7 +157,7 @@ export interface UsuarisPaginatsFiltersDTO {
 export interface UsuarisPaginatsQueryDTO extends UsuarisPaginatsFiltersDTO {
     // Nombre màxim d'usuaris per pàgina (1-100).
     limit?: number;
-    // Cursor de la pàgina anterior (emailPrincipal del darrer usuari retornat).
+    // Cursor de la pàgina anterior (numeroSoci del darrer usuari retornat).
     cursor?: string;
 }
 

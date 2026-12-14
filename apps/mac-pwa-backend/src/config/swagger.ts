@@ -44,15 +44,27 @@ const options: swaggerJSDoc.Options = {
                         },
                     },
                 },
-                RegisterUsuariDTO: {
+                RegistrarUsuariDTO: {
                     type: 'object',
-                    required: ['emailPrincipal', 'dataNaixement', 'nom', 'cognom1', 'cognom2'],
+                    required: ['numeroSoci', 'emailPrincipal', 'dataNaixement', 'nom', 'cognom1', 'cognom2', 'iban'],
                     properties: {
+                        numeroSoci: { type: 'string', description: 'Número de soci (únic)' },
                         emailPrincipal: { type: 'string' },
-                        dataNaixement: { type: 'string', format: 'date-time' },
+                        dataNaixement: { type: 'string', format: 'date', description: 'Data de naixement (AAAA-MM-DD)' },
                         nom: { type: 'string' },
                         cognom1: { type: 'string' },
                         cognom2: { type: 'string' },
+                        iban: { type: 'string', description: "IBAN de l'usuari o del tutor legal" },
+                        tutor: {
+                            type: 'object',
+                            nullable: true,
+                            description: 'Dades del tutor legal (obligatòries si l\'usuari és menor d\'edat)',
+                            properties: {
+                                nomTutor: { type: 'string' },
+                                tipusDocumentTutor: { type: 'string', enum: ['DNI', 'NIF'] },
+                                numeroDocumentTutor: { type: 'string' },
+                            },
+                        },
                     },
                 },
                 UpdateUsuariDTO: {
@@ -266,6 +278,7 @@ const options: swaggerJSDoc.Options = {
                         dataLimit: { type: 'string', format: 'date-time' },
                         motiu: { type: 'string', description: "Motiu del pagament (tipus de quota i categoria). No inclou la data de generació: consta a createdAt." },
                         usuariId: { type: 'string' },
+                        usuariNumeroSoci: { type: 'string', nullable: true, description: "Número de soci de l'usuari del pagament." },
                         usuariEmail: { type: 'string', description: "Correu principal de l'usuari del pagament." },
                         usuariNom: { type: 'string', nullable: true, description: "Nom i cognoms de l'usuari del pagament." },
                         quotaConfigId: { type: 'string' },
@@ -323,6 +336,7 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         id: { type: 'string' },
                         firebaseUid: { type: 'string', nullable: true },
+                        numeroSoci: { type: 'string', nullable: true },
                         entrenador: { type: 'boolean' },
                         admin: { type: 'boolean' },
                         usuariFamiliarId: { type: 'string', nullable: true },
@@ -363,7 +377,7 @@ const options: swaggerJSDoc.Options = {
                     description: 'Filtres aplicables al llistat paginat d\'usuaris.',
                     properties: {
                         categoriaId: { type: 'string', format: 'uuid', description: 'Només usuaris de la categoria indicada.' },
-                        cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o correu principal).' },
+                        cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o número de soci).' },
                         entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
                         dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
                         dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
@@ -441,6 +455,7 @@ const options: swaggerJSDoc.Options = {
                 MeUsuariResponseDTO: {
                     type: 'object',
                     properties: {
+                        numeroSoci: { type: 'string', nullable: true },
                         entrenador: { type: 'boolean' },
                         usuariFamiliarId: { type: 'string', nullable: true },
                         emailPrincipal: { type: 'string' },

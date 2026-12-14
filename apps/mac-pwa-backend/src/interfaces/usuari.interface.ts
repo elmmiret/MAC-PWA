@@ -2,6 +2,7 @@ import type {
     MeUsuariResponseDTO,
     OperacioUsuariResponseDTO,
     PaginatedUsuarisResponseDTO,
+    RegistrarUsuariDTO,
     SetFamiliarDTO,
     UpdateUsuariDTO,
     UsuarisPaginatsFiltersDTO,
@@ -10,6 +11,7 @@ import type {
 
 export interface IUsuariService {
     actualitzarUsuari(id: string, dto: UpdateUsuariDTO): Promise<UsuariResponseDTO>;
+    registrarUsuari(dto: RegistrarUsuariDTO): Promise<UsuariResponseDTO>;
     obtenirUsuariPerId(id: string): Promise<UsuariResponseDTO>;
     obtenirUsuariPerFirebaseId(firebaseUid: string): Promise<UsuariResponseDTO>;
     obtenirUsuariAutenticat(firebaseUid: string): Promise<MeUsuariResponseDTO>;

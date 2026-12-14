@@ -1,30 +1,27 @@
-import { Prisma, TEstat } from '@prisma/client';
+import { TEstat } from '@prisma/client';
 import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
-import { CategoriaRepository } from '../repositories/categoria.repository.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
     OperacioUsuariResponseDTO,
-    RegisterUsuariDTO,
     SetAdminDTO,
     UsuariResponseDTO,
 } from 'shared';
 
 export class AuthService implements IAuthService {
     private repository: UsuariRepository;
-    private categoriaRepository: CategoriaRepository;
 
     constructor() {
         this.repository = new UsuariRepository();
-        this.categoriaRepository = new CategoriaRepository();
     }
 
     private mapToUsuariResponseDTO(usuari: UsuariWithPayments, admin = false): UsuariResponseDTO {
         return {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
+            numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
             admin,
             usuariFamiliarId: usuari.usuariFamiliarId,
@@ -66,54 +63,6 @@ export class AuthService implements IAuthService {
             message,
             ...(usuariId === undefined ? {} : { usuariId }),
         };
-    }
-
-    private mapRegisterDTOToPrisma(dto: RegisterUsuariDTO): Prisma.UsuariCreateInput {
-        return {
-            firebaseUid: null,
-            emailPrincipal: dto.emailPrincipal,
-            dataNaixement: new Date(dto.dataNaixement),
-            nom: dto.nom,
-            cognom1: dto.cognom1,
-            cognom2: dto.cognom2,
-        };
-    }
-
-    private parseDataNaixement(value: string): Date {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) {
-            throw new Error('La data de naixement no té un format vàlid.');
-        }
-        return date;
-    }
-
-    async registrarUsuari(dto: RegisterUsuariDTO): Promise<UsuariResponseDTO> {
-        if (!dto.emailPrincipal?.trim()) {
-            throw new Error('El correu electrònic és obligatori.');
-        }
-        if (!dto.dataNaixement) {
-            throw new Error('La data de naixement és obligatòria.');
-        }
-        if (!dto.nom?.trim() || !dto.cognom1?.trim() || !dto.cognom2?.trim()) {
-            throw new Error('El nom, el primer cognom i el segon cognom són obligatoris.');
-        }
-
-        const dataNaixement = this.parseDataNaixement(dto.dataNaixement);
-        const existingUser = await this.repository.findByEmail(dto.emailPrincipal);
-        if (existingUser) {
-            throw new Error('Ja existeix un usuari amb aquest correu electrònic.');
-        }
-
-        let usuariDB = await this.repository.create(this.mapRegisterDTOToPrisma(dto));
-
-        const categoria = await this.categoriaRepository.findByBirthYear(dataNaixement.getFullYear());
-        if (categoria) {
-            usuariDB = await this.repository.updateById(usuariDB.id, {
-                categoria: { connect: { id: categoria.id } },
-            });
-        }
-
-        return this.mapToUsuariResponseDTO(usuariDB, false);
     }
 
     async iniciarSessioGoogle(dto: GoogleLoginDTO): Promise<UsuariResponseDTO> {

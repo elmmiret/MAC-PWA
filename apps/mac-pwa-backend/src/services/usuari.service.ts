@@ -1,13 +1,17 @@
 import { Prisma, TDocument, TEstat, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
+import { CategoriaRepository } from '../repositories/categoria.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildUsuariWhere } from './usuariFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
+import { isValidDateOnly } from '../utils/zoned-date.js';
+import { isMinor } from '../utils/age.js';
 import { firebaseAdmin } from '../config/firebase.js';
 import type {
     MeUsuariResponseDTO,
     OperacioUsuariResponseDTO,
     PaginatedUsuarisResponseDTO,
+    RegistrarUsuariDTO,
     SetFamiliarDTO,
     UpdateUsuariDTO,
     UsuarisPaginatsFiltersDTO,
@@ -17,10 +21,12 @@ import type { IUsuariService } from '../interfaces/usuari.interface.js';
 
 export class UsuariService implements IUsuariService {
     private repository: UsuariRepository;
+    private categoriaRepository: CategoriaRepository;
     private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new UsuariRepository();
+        this.categoriaRepository = new CategoriaRepository();
         this.adminClaimsService = new AdminClaimsService();
     }
 
@@ -30,6 +36,7 @@ export class UsuariService implements IUsuariService {
         return {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
+            numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
             admin: false,
             usuariFamiliarId: usuari.usuariFamiliarId,
@@ -68,6 +75,7 @@ export class UsuariService implements IUsuariService {
 
     private mapToMeUsuariResponseDTO(usuari: UsuariWithPayments): MeUsuariResponseDTO {
         return {
+            numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
             usuariFamiliarId: usuari.usuariFamiliarId,
             emailPrincipal: usuari.emailPrincipal,
@@ -104,6 +112,91 @@ export class UsuariService implements IUsuariService {
             message,
             ...(usuariId === undefined ? {} : { usuariId }),
         };
+    }
+
+    // Comprova si l'error és un error de Prisma amb el codi indicat (P2002: unicitat).
+    private isPrismaError(error: unknown, code: string): boolean {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
+    }
+
+    // Valida les dades del tutor legal. Són obligatòries quan l'usuari és
+    // menor d'edat, i han d'anar totes tres juntes.
+    private validateTutor(dto: RegistrarUsuariDTO): {
+        nomTutor: string;
+        tipusDocumentTutor: TDocument;
+        numeroDocumentTutor: string;
+    } {
+        const tutor = dto.tutor;
+        if (!tutor?.nomTutor?.trim() || !tutor.numeroDocumentTutor?.trim()) {
+            throw new Error("Un usuari menor d'edat necessita el nom i el número de document del tutor legal.");
+        }
+        if (tutor.tipusDocumentTutor !== 'DNI' && tutor.tipusDocumentTutor !== 'NIF') {
+            throw new Error("El tipus de document del tutor ha de ser DNI o NIF.");
+        }
+
+        return {
+            nomTutor: tutor.nomTutor.trim(),
+            tipusDocumentTutor: tutor.tipusDocumentTutor,
+            numeroDocumentTutor: tutor.numeroDocumentTutor.trim(),
+        };
+    }
+
+    // Registra un usuari nou (pre-registre): crea l'usuari, li assigna la categoria
+    // oficial segons l'any de naixement i, si és menor d'edat, desa les dades del
+    // tutor legal. L'usuari i la categoria es creen en una sola transacció.
+    async registrarUsuari(dto: RegistrarUsuariDTO): Promise<UsuariResponseDTO> {
+        const numeroSoci = dto.numeroSoci?.trim() ?? '';
+        const emailPrincipal = dto.emailPrincipal?.trim() ?? '';
+        const iban = dto.iban?.trim() ?? '';
+
+        if (!numeroSoci) throw new Error('El número de soci és obligatori.');
+        if (!emailPrincipal) throw new Error('El correu electrònic és obligatori.');
+        if (!iban) throw new Error("L'IBAN és obligatori.");
+        if (!dto.nom?.trim() || !dto.cognom1?.trim() || !dto.cognom2?.trim()) {
+            throw new Error('El nom, el primer cognom i el segon cognom són obligatoris.');
+        }
+        if (!dto.dataNaixement || !isValidDateOnly(dto.dataNaixement)) {
+            throw new Error('La data de naixement és obligatòria i ha de tenir el format AAAA-MM-DD.');
+        }
+
+        // El número de soci i el correu electrònic han de ser únics.
+        const existingNumeroSoci = await this.repository.findByNumeroSoci(numeroSoci);
+        if (existingNumeroSoci) {
+            throw new Error(`Ja existeix un usuari amb el número de soci «${numeroSoci}».`);
+        }
+        const existingUser = await this.repository.findByEmail(emailPrincipal);
+        if (existingUser) {
+            throw new Error('Ja existeix un usuari amb aquest correu electrònic.');
+        }
+
+        // Si l'usuari és menor d'edat cal el tutor legal; si és major, les dades
+        // del tutor s'ignorEN (no tenen sentit).
+        const tutor = isMinor(dto.dataNaixement) ? this.validateTutor(dto) : null;
+
+        const categoria = await this.categoriaRepository.findByBirthYear(Number(dto.dataNaixement.slice(0, 4)));
+
+        try {
+            const usuari = await this.repository.createWithCategory({
+                firebaseUid: null,
+                numeroSoci,
+                emailPrincipal,
+                dataNaixement: new Date(dto.dataNaixement),
+                nom: dto.nom.trim(),
+                cognom1: dto.cognom1.trim(),
+                cognom2: dto.cognom2.trim(),
+                iban,
+                ...(tutor ?? {}),
+            }, categoria?.id ?? null);
+
+            return this.mapToUsuariResponseDTO(usuari);
+        } catch (error: unknown) {
+            // P2002: el número de soci o el correu ja existeixen (carrera entre
+            // dos registres simultanis). Es tradueix a un missatge llegible.
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix un usuari amb el número de soci «${numeroSoci}».`);
+            }
+            throw error;
+        }
     }
 
     private parseDate(value: string | null | undefined): Date | null {

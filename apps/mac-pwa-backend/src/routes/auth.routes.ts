@@ -16,34 +16,6 @@ const authenticated = [verifyFirebaseToken];
 
 /**
  * @swagger
- * /api/auth/register:
- *   post:
- *     summary: Pre-registra un nou usuari a PostgreSQL
- *     tags: [Auth]
- *     security:
- *        - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/RegisterUsuariDTO'
- *           example:
- *             emailPrincipal: "pere@gmail.com"
- *             dataNaixement: "2015-06-15T00:00:00.000Z"
- *             nom: "Pere"
- *             cognom1: "Martorell"
- *             cognom2: "Atlètic"
- *     responses:
- *       201:
- *         description: Usuari registrat correctament
- *       400:
- *         description: Falten camps obligatoris o error en el registre
- */
-router.post('/register', ...adminOnly, (req, res) => authController.register(req, res));
-
-/**
- * @swagger
  * /api/auth/google:
  *   post:
  *     summary: Inicia sessió amb Google mitjançant Firebase

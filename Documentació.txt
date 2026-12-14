@@ -88,13 +88,23 @@
 - DONE ---> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
 - Mirar de reutilitzar el maxim de components / utils possibles, tant al front com al back
 - DONE ---> Al desplegar un Usuari (o a la mateixa fila de la taula), implementar un boto per a poder veure els seus Pagaments a traves d'un modal (que tingui alguns filtres, menys Categoria y Usuari)
-- Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
 - Implementar Rankings i Noticies
 
 - PRIORITARI !!!!!!!
     - Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
     - Implementació de la generació dels archius XML. Abans caldrà:
-        - Obligar a que quan un atleta es menor d'edat, se li ha d'assignar un tutor (amb els seus atributs obligatoris) amb el seu IBAN.
+        - Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
+
+    (OBLIGATORI QUE ELS TOTS ELS CORREUS PRINCIPALS SIGUIN DIFERENTS PER A PODER INICIAR SESSIÓ, encara que siguin menors)
+    - DONE ---> Boto per a CREAR / REGISTRAR Usuari
+    - DONE ---> Boto per a ASSIGNAR familiars
+    - Boto per a enviar correus electrònics massius als Usuaris seleccionats (si son menors, com han de tenir tutor legal, que s'enviin al tutor legal)
+    - Crear 3-4 Usuaris per Categoria per a veure com funciona
+    - Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
+    - DONE ---> Afegir atribut a Usuari que sigui un enter "numeroSoci", UNIQUE, que serveixi per a identificar els Usuaris (possiblement el correuPrincipal ja no serà únic, en un futur proper)
+    - Quan un Usuari es menor d'edat, el més segur es que el correu principal sigui el del tutor legal. Això pot comportar que més d'un Usuari tingui el mateix correu principal.
+        Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari
+        Com que aquest correuTutorLegal pot repetir-se en diferents Usuaris, quan s'enviin correus massius, si 2 o més Usuaris menors tenen el mateix correuTutorLegal, llavors s'enviarà un únic, no 2 o més cops
     - Que funcionin les imatges
 
 

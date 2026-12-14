@@ -4,7 +4,7 @@ import { formatPagamentMotiu } from '../../lib/pagaments';
 
 interface PagamentDetailsProps {
   pagament: PagamentListResponseDTO;
-  // Si és false, no es mostra el correu ni el nom de l'usuari (diàleg de pagaments
+  // Si és false, no es mostra el número de soci ni el nom de l'usuari (diàleg de pagaments
   // d'un usuari concret, on l'usuari ja és a la capçalera).
   showUsuari?: boolean;
 }
@@ -22,7 +22,9 @@ export function PagamentDetails({ pagament, showUsuari = true }: PagamentDetails
     <div className="min-w-0 space-y-2">
       {showUsuari ? (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="break-words font-semibold text-text">{pagament.usuariEmail}</span>
+          <span className="break-words font-semibold text-text">
+            {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
+          </span>
           {pagament.usuariNom ? (
             <span className="break-words text-sm text-text-secondary">{pagament.usuariNom}</span>
           ) : null}

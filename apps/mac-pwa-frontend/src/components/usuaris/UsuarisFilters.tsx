@@ -35,7 +35,7 @@ export function UsuarisFilters({
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
       <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet / Correu</label>
+          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet / Número de soci</label>
           <input
             id="usuaris-filtre-cerca"
             type="search"
@@ -47,7 +47,7 @@ export function UsuarisFilters({
             onChange={(event) => onCercaInputChange(event.target.value)}
           />
           <p className="mt-1.5 text-xs text-text-secondary">
-            Buscar pel nom, cognoms i correu principal.
+            Buscar pel nom, cognoms i número de soci.
           </p>
         </div>
 
