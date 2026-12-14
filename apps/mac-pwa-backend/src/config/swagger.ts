@@ -70,6 +70,7 @@ const options: swaggerJSDoc.Options = {
                 UpdateUsuariDTO: {
                     type: 'object',
                     properties: {
+                        entrenador: { type: 'boolean', description: "Marca l'usuari com a entrenador." },
                         emailSecundari: { type: 'string', nullable: true },
                         telefonPrincipal: { type: 'string', nullable: true },
                         telefonSecundari: { type: 'string', nullable: true },

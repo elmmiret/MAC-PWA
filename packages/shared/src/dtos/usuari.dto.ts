@@ -39,6 +39,8 @@ export interface SetFamiliarDTO {
 }
 
 export interface UpdateUsuariDTO {
+    // Marca l'usuari com a entrenador (es pot desmarcar, però mai deixar null).
+    entrenador?: boolean;
     emailSecundari?: string | null;
     telefonPrincipal?: string | null;
     telefonSecundari?: string | null;

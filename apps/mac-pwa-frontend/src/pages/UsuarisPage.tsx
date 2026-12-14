@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
@@ -29,10 +29,8 @@ import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog
 import { UsuariFamiliarDialog } from '../components/usuaris/UsuariFamiliarDialog';
 import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
-import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { RunnerIcon } from '../components/icons';
 
 // Nombre d'usuaris que es demanen per pàgina.
 const USUARIS_PAGE_SIZE = 10;
@@ -61,7 +59,6 @@ export function UsuarisPage() {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
-  const [pendingEntrenadorId, setPendingEntrenadorId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<UsuariResponseDTO | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -181,41 +178,6 @@ export function UsuarisPage() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  // Activa o desactiva el rol de entrenador del usuario. El backend devuelve el
-  // usuario actualizado, així que la fila es|refleja el canvi sense tornar a
-  // demanar tota la llista.
-  async function toggleEntrenador(usuari: UsuariResponseDTO) {
-    setPendingEntrenadorId(usuari.id);
-    setActionError(null);
-
-    try {
-      const action = usuari.entrenador ? 'unsetEntrenador' : 'setEntrenador';
-      const updated = await apiPatch<UsuariResponseDTO>(`/usuaris/${action}/${usuari.id}`, {});
-
-      queryClient.setQueriesData<InfiniteData<PaginatedUsuarisResponseDTO>>(
-        { queryKey: ['usuaris'] },
-        (current) =>
-          current
-            ? {
-                ...current,
-                pages: current.pages.map((page) => ({
-                  ...page,
-                  data: page.data.map((row) => (row.id === updated.id ? updated : row)),
-                })),
-              }
-            : current,
-      );
-    } catch (error) {
-      setActionError(
-        error instanceof ApiError
-          ? error.message
-          : 'No s\'ha pogut canviar l\'estat d\'entrenador.',
-      );
-    } finally {
-      setPendingEntrenadorId(null);
-    }
-  }
 
   // Elimina un usuari. La fila desaparece de la lista al instante (actualización
   // optimista) y después se vuelve a pedir al servidor para confirmar el cambio.
@@ -458,9 +420,6 @@ export function UsuarisPage() {
                     <span className="sr-only">Edita</span>
                   </th>
                   <th scope="col" className="px-5 py-3">Usuari</th>
-                  <th scope="col" className="w-16 px-2 py-3">
-                    <span className="sr-only">Entrenador</span>
-                  </th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Elimina</span>
@@ -501,18 +460,6 @@ export function UsuarisPage() {
                           </span>
                         </button>
                       </th>
-                      <td className="w-16 px-2 py-4 align-middle">
-                        <div className="flex justify-center">
-                          <ToggleSwitch
-                            tone="brand"
-                            icon={<RunnerIcon className="h-4 w-4" />}
-                            checked={usuari.entrenador}
-                            isPending={pendingEntrenadorId === usuari.id}
-                            label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
-                            onToggle={() => void toggleEntrenador(usuari)}
-                          />
-                        </div>
-                      </td>
                       <td className="w-24 px-2 py-4">
                         <div className="flex items-center justify-end gap-1">
                           <PaymentsIconButton
@@ -576,22 +523,11 @@ export function UsuarisPage() {
                       onClick={() => goToPagamentsPage(usuari)}
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-muted pt-2">
-                    <span className="text-xs font-medium text-text-secondary">Entrenador</span>
-                    <div className="flex items-center gap-1">
-                      <ToggleSwitch
-                        tone="brand"
-                        icon={<RunnerIcon className="h-4 w-4" />}
-                        checked={usuari.entrenador}
-                        isPending={pendingEntrenadorId === usuari.id}
-                        label={`${usuari.entrenador ? 'Desactiva' : 'Activa'} l'entrenador de ${displayName}`}
-                        onToggle={() => void toggleEntrenador(usuari)}
-                      />
-                      <DeleteIconButton
-                        label={`Elimina l’usuari ${displayName}`}
-                        onClick={() => setPendingDelete(usuari)}
-                      />
-                    </div>
+                  <div className="mt-2 flex items-center justify-end border-t border-muted pt-2">
+                    <DeleteIconButton
+                      label={`Elimina l’usuari ${displayName}`}
+                      onClick={() => setPendingDelete(usuari)}
+                    />
                   </div>
                 </li>
               );

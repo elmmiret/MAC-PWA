@@ -170,8 +170,9 @@ From `mac-pwa-backend/`:
 
 ## The users table
 
-- The **trainer** column has no visible header (only `sr-only` text): a `ToggleSwitch` with `tone="brand"` and the `RunnerIcon` (`src/components/icons.tsx`) inside. The track is **blue when the user is a trainer and grey when not** (the default `tone="success"` of the switch stays green/red with the white knob and is used by the quota configs).
-  - Toggling calls `PATCH /api/usuaris/setEntrenador/{id}` or `PATCH /api/usuaris/unsetEntrenador/{id}`; both return the updated user, so the row is updated in place (`queryClient.setQueriesData`) without refetching the list.
+- The **trainer** flag is **not** a column of the table: it is edited only from the user dialog. `UsuariEditForm` has it as its **first field**, a `checkbox` ("Entrenador") with the `RunnerIcon` (`src/components/icons.tsx`) next to the label, using the same aligned pattern as the "Vençuts" filter (`flex min-h-11 items-center gap-3`).
+  - The form sends `entrenador` in the `PATCH /api/usuaris/update/{id}` body (`UpdateUsuariDTO.entrenador`), so ticking it makes the user a trainer and unticking it removes the flag (there is no `null`).
+  - The `ToggleSwitch` component keeps only its original look (green/red with the white knob), used by the quota configs.
 - The **selection checkboxes** are the first column of the table, to the **left of the pencil**: one per row (desktop table and mobile card) and one in the header. They use the same kernel as `PagamentsPage`:
   - The header checkbox selects **all the users matching the current filter**, even the ones that are not loaded (two modes: explicit ids and "all matching"; the counter shows `total` in the latter).
   - Unchecking a row while in "all matching" mode switches back to the explicit mode with the loaded rows.
