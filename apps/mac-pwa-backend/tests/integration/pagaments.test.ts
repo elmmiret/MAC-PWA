@@ -150,6 +150,47 @@ describe('Generació de pagaments', { skip: urlTest ? false : reason }, () => {
         assert.equal(pagaments.length, 2);
     });
 
+    it('torna a facturar un rebut anul·lat amb un intent nou', async () => {
+        // Un rebut anul·lat no bloqueja el cobrament del mateix període, però el
+        // rebut nou ha de dur un intent nou: l'índex únic
+        // (usuariId, quotaConfigId, periodeFacturacio, numeroIntent) ho impedeix.
+        const pagament = await prisma.pagament.findFirst({ where: { usuariId: USUARI_1 } });
+        assert.ok(pagament);
+
+        await prisma.pagament.update({
+            where: { id: pagament.id },
+            data: { estat: 'ANULLAT', periodeFacturacio: '2027-02' },
+        });
+
+        const resultat = await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: '2027-02',
+        });
+
+        // Els dos usuaris es facturen: l'anul·lat no bloqueja i l'altre encara
+        // no tenia cap rebut del període.
+        assert.equal(resultat.creats, 2);
+        assert.equal(resultat.omesosJaExistents, 0);
+
+        const rebuts = await prisma.pagament.findMany({
+            where: { usuariId: USUARI_1, periodeFacturacio: '2027-02' },
+            orderBy: { numeroIntent: 'asc' },
+        });
+
+        assert.equal(rebuts.length, 2);
+        assert.deepEqual(rebuts.map((r) => r.numeroIntent), [1, 2]);
+        assert.equal(rebuts[1]?.estat, 'PENDENT');
+
+        // Es deixa el fixture tal com estava per a les proves següents.
+        await prisma.pagament.deleteMany({
+            where: { usuariId: { in: USUARIS }, periodeFacturacio: '2027-02', id: { not: pagament.id } },
+        });
+        await prisma.pagament.update({
+            where: { id: pagament.id },
+            data: { estat: 'PENDENT', periodeFacturacio: PERIODE },
+        });
+    });
+
     it('permet facturar el mateix mes per a un altre període', async () => {
         // Un altre mes és un altre període: l'usuari pot tenir un pagament de
         // la mateixa quota config per cada mes.

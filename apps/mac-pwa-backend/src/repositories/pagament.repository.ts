@@ -157,6 +157,26 @@ export class PagamentRepository {
         return pagament?.numeroIntent ?? 0;
     }
 
+    // Número d'intent més alt per cada usuari (amb la seva quota i període).
+    // Els rebuts anul·lats no bloquegen el cobrament, però el seu intent sí que
+    // compta: el rebut nou ha de dur un intent nou, perquè l'índex únic
+    // (usuariId, quotaConfigId, periodeFacturacio, numeroIntent) ho exigeix.
+    async findMaxNumeroIntentPerUsuari(
+        usuariIds: string[],
+        quotaConfigId: string,
+        periodeFacturacio: string,
+    ): Promise<Map<string, number>> {
+        if (usuariIds.length === 0) return new Map();
+
+        const files = await prisma.pagament.groupBy({
+            by: ['usuariId'],
+            where: { usuariId: { in: usuariIds }, quotaConfigId, periodeFacturacio },
+            _max: { numeroIntent: true },
+        });
+
+        return new Map(files.map((fila) => [fila.usuariId, fila._max.numeroIntent ?? 0]));
+    }
+
     // Reintent que encara està viu (pendent, en remesa o pagat) del rebut original.
     async findReintentActiu(pagamentId: string): Promise<{ id: string } | null> {
         return prisma.pagament.findFirst({

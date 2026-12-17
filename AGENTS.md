@@ -126,6 +126,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - The billing period of a receipt (`Pagament.periodeFacturacio`) is a **month**: the format `AAAA-MM` (`2026-12`). It is the idempotency key of the generation, so it has to be unambiguous.
 - **One receipt per (member, quota config, month)**: the same member can be billed once per month with the same quota, and once per month with **each** quota (a licence and an activity are two different receipts of the same month).
 - The **exceptions** are the ones that create a new row on purpose: the `ANULLAT` receipts (they do not block a new charge) and the **retries** (`POST /api/pagaments/{id}/reintentar`, which creates a new row with `numeroIntent = max + 1`).
+- The **number of attempts is always `max + 1`**, never a fixed 1: the generation asks the repository for the highest attempt of each member (`findMaxNumeroIntentPerUsuari()`) and creates the new receipt with the next one. It is **mandatory**: the unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` would reject a second receipt with attempt 1, so a member whose receipt of that month was cancelled (`ANULLAT`) would make the **whole generation fail** with a `P2002` error.
 - The `temporadesAplicada` of the quota config are **not** part of the key: they are only used by the `temporada` filter of the quota configs endpoint and by the UI. What the generation does check is that the quota config is **active**.
 
 ## The SEPA kernel (backend)

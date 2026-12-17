@@ -206,6 +206,7 @@ export class PagamentService implements IPagamentService {
             dataLimit: Date;
             concepte: string;
             periodeFacturacio: string;
+            numeroIntent: number;
             metodePagament: TMetodePagament;
             tipusSequencia: TTipusSequencia;
             idExtremAExtrem: string;
@@ -229,6 +230,16 @@ export class PagamentService implements IPagamentService {
                 ),
             );
 
+            // Intent que correspon a cada usuari: si ja té rebuts del mateix
+            // període (per exemple, un d'anul·lat, que no bloqueja el cobrament),
+            // el rebut nou ha de dur un intent nou. L'índex únic
+            // (usuariId, quotaConfigId, periodeFacturacio, numeroIntent) ho exigeix.
+            const intentsPerUsuari = await this.pagamentRepository.findMaxNumeroIntentPerUsuari(
+                categoria.usuaris.map((usuari) => usuari.id),
+                quotaConfig.id,
+                periodeFacturacio,
+            );
+
             for (const usuari of categoria.usuaris) {
                 if (jaTenenPagament.has(usuari.id)) {
                     omesosJaExistents++;
@@ -247,6 +258,7 @@ export class PagamentService implements IPagamentService {
                     dataLimit,
                     concepte,
                     periodeFacturacio,
+                    numeroIntent: (intentsPerUsuari.get(usuari.id) ?? 0) + 1,
                     // El mètode de pagament el mana l'usuari i la seqüència, la quota.
                     metodePagament: usuari.metodePagamentDefecte,
                     tipusSequencia: quotaConfig.tipusSequenciaDefecte,
