@@ -128,6 +128,55 @@ describe('Generació de pagaments', { skip: urlTest ? false : reason }, () => {
         assert.equal(pagaments.length, 2);
     });
 
+    it('rebutja un període que no té el format AAAA-MM', async () => {
+        await assert.rejects(
+            service.createByCategories('LLICENCIA', {
+                categoriaIds: [CATEGORIA],
+                periodeFacturacio: '2026/2027',
+            }),
+            /format AAAA-MM/,
+        );
+
+        await assert.rejects(
+            service.createByCategories('LLICENCIA', {
+                categoriaIds: [CATEGORIA],
+                periodeFacturacio: '2026-13',
+            }),
+            /format AAAA-MM/,
+        );
+
+        // No s'ha creat cap pagament.
+        const pagaments = await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } });
+        assert.equal(pagaments.length, 2);
+    });
+
+    it('permet facturar el mateix mes per a un altre període', async () => {
+        // Un altre mes és un altre període: l'usuari pot tenir un pagament de
+        // la mateixa quota config per cada mes.
+        const resultat = await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: '2026-11',
+        });
+
+        assert.equal(resultat.creats, 2);
+        assert.equal(resultat.omesosJaExistents, 0);
+
+        const pagaments = await prisma.pagament.findMany({
+            where: { usuariId: { in: USUARIS } },
+            orderBy: { periodeFacturacio: 'asc' },
+        });
+
+        assert.equal(pagaments.length, 4);
+        assert.deepEqual(
+            [...new Set(pagaments.map((pagament) => pagament.periodeFacturacio))],
+            ['2026-11', '2026-12'],
+        );
+        // Cada rebut del mateix mes té el seu propi intent.
+        for (const pagament of pagaments) {
+            assert.equal(pagament.numeroIntent, 1);
+        }
+    });
+
     it('omet les categories sense quota activa i les informa', async () => {
         // Es desactiva la quota: la categoria queda sense quota facturable.
         await prisma.quotaConfig.update({ where: { id: QUOTA }, data: { activa: false } });
