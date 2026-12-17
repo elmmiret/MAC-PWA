@@ -92,6 +92,10 @@
 - Implementar Rankings i Noticies
 
 - PRIORITARI !!!!!!!
+    - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
+    - [ Un usuari que ja té rebut del mateix període (amb estat ≠ ANULLAT) s'omet i es compta a omesosJaExistents (l'índex únic de la BD és la xarxa de seguretat) ]
+        aixo es el que s'ha fet, pero realment vull que es puguin fer més pagaments (1 o 3 a l'any depenent del tipus de quota, aixi que s'ha d'editar abans de passar a la fase 4)
+
     - DONE ---> Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
     - DONE ---> (Segons indicacions del club, no ha d'haber res per a gestionar aquests Usuaris 'extra') Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
     - Implementació de la generació dels archius XML. Abans caldrà:
@@ -637,5 +641,33 @@ Estructura fidel al fitxer de mostra proporcionat (incloent `<InitgPty>/<PrvtId>
 - [ ] Comprovar que marcar un pagament com a `RETORNAT` no esborra el seu `remesa_id`.
 - [ ] Comparar un XML generat amb el fitxer real d'exemple del club per confirmar que les etiquetes `<InitgPty>`, `<BtchBookg>`, `<PstlAdr>`, `<UltmtCdtr>`, `<DbtrAgt><FinInstnId/></DbtrAgt>` i `<Dbtr>/<Id>` coincideixen exactament.
 - [ ] Escriure tests unitaris per a: `validarIban` (MOD 97-10), `validarNif`, `netejarTextSepa` (incloent-hi accents catalans, `ç` i `l·l`), compactació d'UUID a <= 35 caràcters, càlcul exacte de `CtrlSum` en cèntims, idempotència en generar quotes, prevenció de doble inclusió en remeses i flux de reintent després d'un retorn.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 

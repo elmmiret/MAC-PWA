@@ -1,5 +1,10 @@
 import { Prisma, TEstat, TMetodePagament, TQuota, TTipusSequencia } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import {
+    decodeTimestampCursor,
+    encodeTimestampCursor,
+    type TimestampCursor,
+} from '../utils/pagination.js';
 
 const pagamentInclude = {
     usuari: { select: { id: true } },
@@ -32,31 +37,17 @@ export type PagamentWithListRelations = Prisma.PagamentGetPayload<{
 // Cursor de paginació: la marca de temps i l'id de l'última fila de la pàgina anterior.
 // createdAt no és únic (dos pagaments poden compartir la mateixa marca de temps), així que
 // l'id actua com a desempata perquè la paginació no repeteixi ni salti files.
-export interface PagamentCursor {
-    createdAt: Date;
-    id: string;
-}
+// El codificador és el genèric de la utilitat de paginació, compartit amb les remeses.
+export type PagamentCursor = TimestampCursor;
 
 // Codifica el cursor en base64url perquè sigui opaco i segur d'enviar per la URL.
 export function encodePagamentCursor(pagament: { createdAt: Date; id: string }): string {
-    return Buffer.from(`${pagament.createdAt.toISOString()}|${pagament.id}`, 'utf8').toString('base64url');
+    return encodeTimestampCursor(pagament);
 }
 
 // Descodifica el cursor. Retorna null si el valor no té el format expected.
 export function decodePagamentCursor(cursor: string): PagamentCursor | null {
-    try {
-        const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
-        const separator = decoded.indexOf('|');
-        if (separator <= 0) return null;
-
-        const createdAt = new Date(decoded.slice(0, separator));
-        const id = decoded.slice(separator + 1);
-        if (Number.isNaN(createdAt.getTime()) || !id) return null;
-
-        return { createdAt, id };
-    } catch {
-        return null;
-    }
+    return decodeTimestampCursor(cursor);
 }
 
 export type CategoryWithUsersAndConfig = {

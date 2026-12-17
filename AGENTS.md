@@ -86,6 +86,23 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - `DELETE /api/pagaments` **never deletes the receipts that already belong to a remittance** (`remesaId`): the response is `{ deleted, ambRemesa }`.
 - The new filters of `GET /api/pagaments/paginated` are `metodePagament`, `periodeFacturacio` and `remesaId`; the free text search also looks at the `EndToEndId` (the reference the bank returns when a receipt is returned).
 
+## The SEPA remittances backend
+
+- `POST /api/remeses/preview` (body `RemesaFiltresDTO`) does **not** create anything: it splits the receipts into the ones that can enter the remittance and the ones that cannot, **with the exact reason** of each exclusion.
+  - Without ids, the candidates are the `PENDENT` receipts with the `SEPA` method; with ids, the receipts are returned as they are (whatever their state) so the admin sees why each one cannot enter.
+  - The reasons are centralized in `MOTIUS_EXCLUSIO` (`src/utils/sepa/elegibilitat.ts`): missing/invalid IBAN, missing holder, missing/invalid NIF, missing mandate, missing or future signature date, non-positive amount, missing `EndToEndId`, already in a remittance, not pending, not SEPA.
+  - The eligibility check reuses the IBAN and NIF validators (`src/utils/sepa/iban.ts`, `src/utils/sepa/nif.ts`).
+- `POST /api/remeses` (body `CreateRemesaDTO`: `nom`, `dataCobrament` + the filters) creates the remittance **in a transaction**: the remittance row is created and the receipts move to `EN_REMESA` with their `remesaId`, or nothing is created at all.
+  - The `MsgId` is `buildMsgId()` (`REM` + timestamp + 12 characters) and the `CtrlSum` is computed in integer cents (`sumCents`), so the total is exact.
+  - Without the club configuration (`ConfiguracioClub`) there is no remittance: the XML could not be built.
+- `GET /api/remeses/paginated` returns `PaginatedRemesesResponseDTO` (`{ data, nextCursor, total }`) with the filters `estat`, `cerca` (name or `MsgId`) and the `dataCobrament` range. The cursor is the generic timestamp cursor of `src/utils/pagination.ts` (`encodeTimestampCursor`), the same one the payments use.
+- `GET /api/remeses/{id}` returns the detail with its receipts (`RemesaDetallDTO`).
+- `GET /api/remeses/{id}/xml` downloads the `pain.008` file. The XML is **generated from the stored data** (the remittance, its receipts, the users' bank data and the club configuration), so the file that is sent to the bank and the one that is downloaded again are always the same. The `CreDtTm` is the creation timestamp of the remittance, not the moment of the download.
+- `PATCH /api/remeses/{id}/marcar-enviada` moves the remittance from `GENERADA` to `ENVIADA` (with `enviatEl`). The receipts stay in `EN_REMESA`.
+- `POST /api/remeses/{id}/anullar` moves the remittance to `ANULLADA` and **releases the receipts**: they go back to `PENDENT` and their `remesaId` is cleared, so they can be billed in another remittance. A `CONCILIADA` remittance cannot be cancelled.
+- `POST /api/remeses/{id}/conciliar` (body `ConciliarRemesaDTO`) reconciles the remittance with the bank: the returned receipts go to `RETORNAT` (with `retornatEl` and `motiuRetorn`, and without `dataPagament`) and the rest go to `PAGAT` (with `dataPagament`). Only an `ENVIADA` remittance can be reconciled, and the returned receipts must belong to it.
+- `GET /api/configuracioClub` and `PUT /api/configuracioClub` manage the SEPA creditor of the club (a **single row**): the presenter, the creditor, the country (ISO-3166 alpha-2), the address, the IBAN (validated and stored normalized), the BIC, the SEPA creditor id, the final creditor and the `BtchBookg` flag.
+
 ## The billing period
 
 - The billing period of a receipt (`Pagament.periodeFacturacio`) is a **month**: the format `AAAA-MM` (`2026-12`). It is the idempotency key of the generation, so it has to be unambiguous.

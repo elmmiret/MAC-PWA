@@ -26,14 +26,8 @@ export interface RemesaResponseDTO {
     updatedAt: string;
 }
 
-// Creació d'una remesa: es selecciona el període facturat i, si s'envien, els ids
-// dels rebuts que hi han d'anar (normalment, els que ha retornat la
-// previsualització).
-export interface CreateRemesaDTO {
-    // Nom descriptiu de la remesa.
-    nom: string;
-    // Data sol·licitada de càrrec al banc (AAAA-MM-DD).
-    dataCobrament: string;
+// Filtres per triar els rebuts elegibles d'una remesa.
+export interface RemesaFiltresDTO {
     // Ids concrets dels rebuts que entren a la remesa. Si s'ometen, entren tots
     // els rebuts elegibles que compleixin els filtres.
     pagamentIds?: string[];
@@ -41,6 +35,16 @@ export interface CreateRemesaDTO {
     periodeFacturacio?: string;
     // Filtre opcional del tipus de quota dels rebuts elegibles.
     tipus?: QuotaTipus;
+}
+
+// Creació d'una remesa: es selecciona el període facturat i, si s'envien, els ids
+// dels rebuts que hi han d'anar (normalment, els que ha retornat la
+// previsualització).
+export interface CreateRemesaDTO extends RemesaFiltresDTO {
+    // Nom descriptiu de la remesa.
+    nom: string;
+    // Data sol·licitada de càrrec al banc (AAAA-MM-DD).
+    dataCobrament: string;
 }
 
 // Rebut retornat pel banc dins d'una conciliació.
@@ -94,6 +98,12 @@ export interface RemesaPagamentExclosDTO {
     usuariNumeroSoci: string | null;
     usuariNom: string | null;
     usuariEmail: string;
+}
+
+// Detall d'una remesa: la remesa i els rebuts que hi ha entrat.
+export interface RemesaDetallDTO extends RemesaResponseDTO {
+    // Rebuts de la remesa, amb les dades que surten al fitxer XML.
+    pagaments: RemesaPagamentDTO[];
 }
 
 // Previsualització d'una remesa: quins rebuts hi entren, quins queden fora i per què.

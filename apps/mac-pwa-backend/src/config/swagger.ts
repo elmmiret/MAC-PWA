@@ -425,6 +425,186 @@ const options: swaggerJSDoc.Options = {
                         total: { type: 'integer' },
                     },
                 },
+                RemesaResponseDTO: {
+                    type: 'object',
+                    description: 'Remesa SEPA: un fitxer XML pain.008.001.02 enviat al banc.',
+                    properties: {
+                        id: { type: 'string' },
+                        idMissatge: { type: 'string', description: "Identificador únic del fitxer XML (MsgId)." },
+                        nom: { type: 'string' },
+                        dataCobrament: { type: 'string', example: '2026-12-01', description: 'Data sol·licitada de càrrec al banc (AAAA-MM-DD).' },
+                        estat: { type: 'string', enum: ['GENERADA', 'ENVIADA', 'CONCILIADA', 'ANULLADA'] },
+                        importTotal: { type: 'number', description: 'Suma exacta dels imports dels rebuts inclosos (CtrlSum).' },
+                        nombrePagaments: { type: 'integer', description: 'Nombre de rebuts inclosos (NbOfTxs).' },
+                        enviatEl: { type: 'string', format: 'date-time', nullable: true },
+                        conciliatEl: { type: 'string', format: 'date-time', nullable: true },
+                        createdAt: { type: 'string', format: 'date-time' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                RemesaPagamentDTO: {
+                    type: 'object',
+                    description: 'Rebut elegible per a una remesa, amb les dades necessàries per al XML.',
+                    properties: {
+                        id: { type: 'string' },
+                        preu: { type: 'number' },
+                        concepte: { type: 'string' },
+                        idExtremAExtrem: { type: 'string', description: 'Referència única del rebut a SEPA (EndToEndId).' },
+                        tipusSequencia: { type: 'string', enum: ['RCUR', 'OOFF', 'FRST', 'FNAL'] },
+                        usuariNumeroSoci: { type: 'string', nullable: true },
+                        usuariNom: { type: 'string', nullable: true },
+                        usuariEmail: { type: 'string' },
+                        nomTitularCompte: { type: 'string' },
+                        nifTitularCompte: { type: 'string' },
+                        iban: { type: 'string' },
+                        idMandat: { type: 'string', description: "Referència única de l'ordre de domiciliació (MndtId)." },
+                        dataSignaturaMandat: { type: 'string', example: '2026-01-15', description: 'Data de signatura del mandat (AAAA-MM-DD).' },
+                    },
+                },
+                RemesaPagamentExclosDTO: {
+                    type: 'object',
+                    description: "Rebut exclòs d'una remesa, amb el motiu exacte pel qual no hi entra.",
+                    properties: {
+                        id: { type: 'string' },
+                        preu: { type: 'number' },
+                        concepte: { type: 'string' },
+                        motius: { type: 'array', items: { type: 'string' } },
+                        usuariNumeroSoci: { type: 'string', nullable: true },
+                        usuariNom: { type: 'string', nullable: true },
+                        usuariEmail: { type: 'string' },
+                    },
+                },
+                RemesaPreviewResponseDTO: {
+                    type: 'object',
+                    description: "Previsualització d'una remesa: quins rebuts hi entren, quins queden fora i per què.",
+                    properties: {
+                        pagamentsValids: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/RemesaPagamentDTO' },
+                        },
+                        pagamentsExclusos: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/RemesaPagamentExclosDTO' },
+                        },
+                        importTotal: { type: 'number', description: 'Suma exacta dels rebuts vàlids (CtrlSum).' },
+                        nombrePagaments: { type: 'integer', description: 'Nombre de rebuts vàlids (NbOfTxs).' },
+                    },
+                },
+                RemesaDetallDTO: {
+                    allOf: [
+                        { $ref: '#/components/schemas/RemesaResponseDTO' },
+                        {
+                            type: 'object',
+                            properties: {
+                                pagaments: {
+                                    type: 'array',
+                                    items: { $ref: '#/components/schemas/RemesaPagamentDTO' },
+                                },
+                            },
+                        },
+                    ],
+                },
+                RemesaFiltresDTO: {
+                    type: 'object',
+                    description: "Filtres per triar els rebuts elegibles d'una remesa.",
+                    properties: {
+                        pagamentIds: { type: 'array', items: { type: 'string' }, description: 'Ids concrets dels rebuts que entren a la remesa.' },
+                        periodeFacturacio: { type: 'string', example: '2026-12', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' },
+                        tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
+                    },
+                },
+                CreateRemesaDTO: {
+                    allOf: [
+                        { $ref: '#/components/schemas/RemesaFiltresDTO' },
+                        {
+                            type: 'object',
+                            required: ['nom', 'dataCobrament'],
+                            properties: {
+                                nom: { type: 'string', example: 'Mensualitat Desembre 2026' },
+                                dataCobrament: { type: 'string', example: '2026-12-01', description: 'Data sol·licitada de càrrec al banc (AAAA-MM-DD).' },
+                            },
+                        },
+                    ],
+                },
+                ConciliarRemesaDTO: {
+                    type: 'object',
+                    required: ['pagamentsRetornats'],
+                    properties: {
+                        pagamentsRetornats: {
+                            type: 'array',
+                            description: 'Rebuts que el banc ha retornat. La resta passen a PAGAT.',
+                            items: {
+                                type: 'object',
+                                required: ['pagamentId'],
+                                properties: {
+                                    pagamentId: { type: 'string' },
+                                    motiu: { type: 'string', example: 'AM04 - Saldo insuficient' },
+                                },
+                            },
+                        },
+                    },
+                },
+                PaginatedRemesesResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/RemesaResponseDTO' },
+                        },
+                        nextCursor: { type: 'string', nullable: true },
+                        total: { type: 'integer' },
+                    },
+                },
+                ConfiguracioClubResponseDTO: {
+                    type: 'object',
+                    description: 'Configuració SEPA del club (creditor): un únic registre.',
+                    properties: {
+                        id: { type: 'string' },
+                        nomPresentador: { type: 'string' },
+                        idPresentador: { type: 'string' },
+                        nomCreditor: { type: 'string' },
+                        paisCreditor: { type: 'string', example: 'ES' },
+                        adrecaCreditor: { type: 'string' },
+                        ibanCreditor: { type: 'string', example: 'ES9121000418450200051332' },
+                        bicCreditor: { type: 'string', example: 'CAIXESBBXXX' },
+                        idCreditorSepa: { type: 'string' },
+                        nomCreditorFinal: { type: 'string' },
+                        idCreditorFinal: { type: 'string' },
+                        apuntamentAgrupat: { type: 'boolean', description: 'Valor de BtchBookg: false deixa els rebuts desglossats al compte.' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                UpdateConfiguracioClubDTO: {
+                    type: 'object',
+                    required: [
+                        'nomPresentador',
+                        'idPresentador',
+                        'nomCreditor',
+                        'paisCreditor',
+                        'adrecaCreditor',
+                        'ibanCreditor',
+                        'bicCreditor',
+                        'idCreditorSepa',
+                        'nomCreditorFinal',
+                        'idCreditorFinal',
+                        'apuntamentAgrupat',
+                    ],
+                    properties: {
+                        nomPresentador: { type: 'string' },
+                        idPresentador: { type: 'string' },
+                        nomCreditor: { type: 'string' },
+                        paisCreditor: { type: 'string', example: 'ES' },
+                        adrecaCreditor: { type: 'string' },
+                        ibanCreditor: { type: 'string', example: 'ES9121000418450200051332' },
+                        bicCreditor: { type: 'string', example: 'CAIXESBBXXX' },
+                        idCreditorSepa: { type: 'string' },
+                        nomCreditorFinal: { type: 'string' },
+                        idCreditorFinal: { type: 'string' },
+                        apuntamentAgrupat: { type: 'boolean' },
+                    },
+                },
                 CategoriaResponseDTO: {
                     type: 'object',
                     properties: {
