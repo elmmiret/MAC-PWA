@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { BottomNav } from './BottomNav';
 import { Sidebar } from './Sidebar';
 import {
+  BankIcon,
   CardIcon,
   GearIcon,
   GridIcon,
@@ -26,6 +27,7 @@ const ALL_NAV_ITEMS: NavItemDef[] = [
   { to: '/usuaris', label: 'Usuaris', icon: <UsersIcon className="h-5 w-5" />, adminOnly: true },
   { to: '/perfil', label: 'Perfil', icon: <UserIcon className="h-5 w-5" /> },
   { to: '/pagaments', label: 'Pagaments', icon: <CardIcon className="h-5 w-5" /> },
+  { to: '/remeses', label: 'Remeses', icon: <BankIcon className="h-5 w-5" />, adminOnly: true },
   { to: '/rankings', label: 'Rankings', icon: <TrophyIcon className="h-5 w-5" /> },
   { to: '/categories', label: 'Categories', icon: <GridIcon className="h-5 w-5" />, adminOnly: true },
   { to: '/quotes-config', label: 'Quotes', icon: <GearIcon className="h-5 w-5" />, adminOnly: true },

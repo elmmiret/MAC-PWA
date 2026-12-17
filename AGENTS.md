@@ -103,6 +103,24 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - `POST /api/remeses/{id}/conciliar` (body `ConciliarRemesaDTO`) reconciles the remittance with the bank: the returned receipts go to `RETORNAT` (with `retornatEl` and `motiuRetorn`, and without `dataPagament`) and the rest go to `PAGAT` (with `dataPagament`). Only an `ENVIADA` remittance can be reconciled, and the returned receipts must belong to it.
 - `GET /api/configuracioClub` and `PUT /api/configuracioClub` manage the SEPA creditor of the club (a **single row**): the presenter, the creditor, the country (ISO-3166 alpha-2), the address, the IBAN (validated and stored normalized), the BIC, the SEPA creditor id, the final creditor and the `BtchBookg` flag.
 
+## The remittances page
+
+- `RemesesPage` (`/remeses`, **admin only**) lists the SEPA remittances with `useInfiniteQuery` + an `IntersectionObserver` sentinel and a "Carrega més remeses" button (same page size, stale time and gc time as `PagamentsPage`).
+  - The header holds the **"Configuració SEPA"** button (the club's creditor) and, to its right, **"Crea remesa"**.
+  - The **status selector** (`Totes` · `Generades` · `Enviades` · `Conciliades` · `Anul·lades`) is the main filter and is rendered above the collapsible filters panel. The rest of the filters (free text and the `dataCobrament` range) live in `src/components/remeses/RemesesFilters.tsx`.
+  - The filters live in the URL (`/remeses?estat=ENVIADA&cerca=Desembre`), the text search is debounced (300 ms) and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1.
+  - The state is shown with an **icon** (`src/components/remeses/RemesaStatusIcon.tsx`): a blue document (generated), a green arrow (sent), a green check (reconciled) or a red cross (cancelled).
+- The **actions of a remittance depend on its state** (`RemesaAccions`, in `src/pages/RemesesPage.tsx`):
+  - Always: **Detall** (the dialog with its receipts) and **XML** (downloads the `pain.008` file).
+  - `GENERADA`: **Envia** (`PATCH /api/remeses/{id}/marcar-enviada`).
+  - `ENVIADA`: **Concilia** (the reconciliation dialog).
+  - `GENERADA` or `ENVIADA`: **Anul·la** (with a `ConfirmDialog`: the receipts go back to `PENDENT`).
+- The XML download uses `apiFetch` (not `apiGet`): the response is an XML file, not JSON. The blob is downloaded with a temporary object URL named `remesa-<idMissatge>.xml`.
+- `RemesaCreateDialog` (`src/components/remeses/RemesaCreateDialog.tsx`) asks for the name, the collection date and, optionally, the billing period (`AAAA-MM`) and the quota type. It shows a **live preview** (`POST /api/remeses/preview`) with the receipts that would enter the remittance, the total amount and **the receipts that are left out with the exact reason** (the reasons come from the backend, so the wording is the same on both sides). The create button stays disabled while there are no eligible receipts.
+- `RemesaConciliarDialog` lists the receipts of the remittance with a checkbox per receipt ("returned by the bank") and a field for the reason. The receipts that are not marked go to `PAGAT`.
+- `ConfiguracioClubDialog` manages the club's SEPA creditor (the same fields as `UpdateConfiguracioClubDTO`). The form is a **child component** that is only mounted when the configuration has loaded, so its initial state comes from the server (the `react-hooks/set-state-in-effect` rule forbids filling a form from an effect).
+- Every mutation invalidates the **base** query key (`['remeses', 'infinite', userId]`) and also `['pagaments']`: the receipts of a remittance change their state.
+
 ## The billing period
 
 - The billing period of a receipt (`Pagament.periodeFacturacio`) is a **month**: the format `AAAA-MM` (`2026-12`). It is the idempotency key of the generation, so it has to be unambiguous.

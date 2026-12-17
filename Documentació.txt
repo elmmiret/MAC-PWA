@@ -93,8 +93,12 @@
 
 - PRIORITARI !!!!!!!
     - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
-    - [ Un usuari que ja té rebut del mateix període (amb estat ≠ ANULLAT) s'omet i es compta a omesosJaExistents (l'índex únic de la BD és la xarxa de seguretat) ]
+    - DONE ---> Ara els Pagaments van per períodes 'AAAA-M', amb la clau [usuariId, quotaConfigId, periodeFacturacio, numeroIntent], d'aquesta manera, en un mateix mes, amb la mateixa quotaConfig, un Usuari no pot tenir més d'1 intent de normal, es pot repetir l'intent (+1) si el primer intent esta en ANULAT o RETORNAT.
+        [ Un usuari que ja té rebut del mateix període (amb estat ≠ ANULLAT) s'omet i es compta a omesosJaExistents (l'índex únic de la BD és la xarxa de seguretat) ]
         aixo es el que s'ha fet, pero realment vull que es puguin fer més pagaments (1 o 3 a l'any depenent del tipus de quota, aixi que s'ha d'editar abans de passar a la fase 4)
+    - Arreglar DNI/NIF del schema, perque es el mateix.
+    - Posar filtre per nom i numeroSoci al conciliar una Remesa, per no haber de baixar a tot (la llista ha de ser paginada, que no se si ho es)
+    - Actualitzar les dades actualitzades quan cambia l'estat d'una Remesa (quan es concilia una Remesa, s'ha de fer refresh per veure reflectits els canvis en els Pagaments)
 
     - DONE ---> Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
     - DONE ---> (Segons indicacions del club, no ha d'haber res per a gestionar aquests Usuaris 'extra') Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
