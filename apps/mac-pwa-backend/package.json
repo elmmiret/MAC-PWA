@@ -9,7 +9,9 @@
     "start": "node dist/src/index.js",
     "set-admin-claim": "tsx scripts/set-admin-claim.ts",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
-    "postinstall": "prisma skills sync >/dev/null 2>&1 || true; DATABASE_URL=\"${DATABASE_URL:-postgresql://localhost:5433/mac_pwa_db?schema=public}\" prisma generate"
+    "postinstall": "prisma skills sync >/dev/null 2>&1 || true; DATABASE_URL=\"${DATABASE_URL:-postgresql://localhost:5433/mac_pwa_db?schema=public}\" prisma generate",
+    "test:unit": "node --import tsx --test \"tests/sepa/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test \"tests/integration/**/*.test.ts\""
   },
   "keywords": [],
   "type": "module",
