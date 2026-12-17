@@ -28,8 +28,9 @@ import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
-import { MAX_CONCEPTE_LENGTH, MAX_PERIODE_LENGTH } from '../config/sepa.js';
+import { MAX_CONCEPTE_LENGTH } from '../config/sepa.js';
 import { InvalidCursorError } from '../utils/errors.js';
+import { validatePeriodeFacturacio } from '../utils/periodes.js';
 import { buildEndToEndId } from '../utils/sepa/identifiers.js';
 
 // Categoria preparada per generar pagaments: la quota config activa (si n'hi ha)
@@ -75,22 +76,6 @@ export class PagamentService implements IPagamentService {
     private formatConcepte(tipus: TQuota, categoriaTipus: string, periodeFacturacio: string): string {
         const concepte = `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus} · ${periodeFacturacio}`;
         return concepte.slice(0, MAX_CONCEPTE_LENGTH);
-    }
-
-    // Valida el període facturat dels rebuts (p. ex. «2026-12» o «2026/2027»).
-    // És obligatori: identifica el cobrament i evita duplicar-lo.
-    private validatePeriodeFacturacio(raw: string | undefined): string {
-        const periode = raw?.trim() ?? '';
-        if (!periode) {
-            throw new Error('Cal indicar el període de facturació.');
-        }
-        if (periode.length > MAX_PERIODE_LENGTH) {
-            throw new Error(`El període de facturació no pot tenir més de ${MAX_PERIODE_LENGTH} caràcters.`);
-        }
-        if (!/^[\p{L}\p{N}\/\-\s.]+$/u.test(periode)) {
-            throw new Error('El període de facturació només pot contenir lletres, números, «/», «-» i espais.');
-        }
-        return periode;
     }
 
     private async computePreu(preuBase: number, id: string): Promise<number> {
@@ -193,7 +178,7 @@ export class PagamentService implements IPagamentService {
         }
 
         // Període facturat dels rebuts que es creuen.
-        const periodeFacturacio = this.validatePeriodeFacturacio(dto.periodeFacturacio);
+        const periodeFacturacio = validatePeriodeFacturacio(dto.periodeFacturacio);
 
         const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
 
@@ -302,7 +287,7 @@ export class PagamentService implements IPagamentService {
             throw new Error('Cal indicar almenys una categoria.');
         }
 
-        const periodeFacturacio = this.validatePeriodeFacturacio(dto.periodeFacturacio);
+        const periodeFacturacio = validatePeriodeFacturacio(dto.periodeFacturacio);
 
         const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
 

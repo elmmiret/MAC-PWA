@@ -23,9 +23,6 @@ export const MAX_CONCEPTE_LENGTH = 140;
 // Longitud màxima del nom descriptiu de la remesa.
 export const MAX_REMESA_NOM_LENGTH = 120;
 
-// Longitud màxima del període facturat d'un rebut (p. ex. «2026-12»).
-export const MAX_PERIODE_LENGTH = 20;
-
 // Prefixos dels identificadors derivats de l'UUID del pagament.
 export const END_TO_END_PREFIX = 'PAG';
 export const MSG_ID_PREFIX = 'REM';

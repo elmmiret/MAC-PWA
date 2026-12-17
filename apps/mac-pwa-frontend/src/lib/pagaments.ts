@@ -2,6 +2,22 @@ import type { QuotaTipus } from 'shared';
 import { formatDate } from './format';
 import { QUOTA_TIPUS_LABELS } from './quota-config-filters';
 
+// Format del període facturat: AAAA-MM (p. ex. «2026-12»). És el mateix que
+// valida el backend (`src/utils/periodes.ts`): el període és la clau de
+// idempotència de la generació, i ha de ser inequívoc perquè el mateix soci no
+// es facturi dues vegades pel mateix mes.
+export const PERIODE_FACTURACIO_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+// Exemple del format, per als textos de la interfície.
+export const PERIODE_FACTURACIO_EXAMPLE = '2026-12';
+
+/**
+ * Indica si el període té el format AAAA-MM.
+ */
+export function isValidPeriodeFacturacio(value: string): boolean {
+  return PERIODE_FACTURACIO_REGEX.test(value.trim());
+}
+
 // Concepte dels pagaments antics: «Pagament de la quota 'LLICENCIA', categoria 'SUB_23',
 // generada el dia '10/12/2026'».
 const LEGACY_CONCEPTE = /^Pagament de la quota '([A-Z_]+)', categoria '([^']+)', generada el dia '([^']*)'$/;

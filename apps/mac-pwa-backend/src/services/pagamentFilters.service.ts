@@ -1,8 +1,8 @@
 import { Prisma, TEstat, TMetodePagament, TQuota } from '@prisma/client';
 import type { MetodePagament, PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
-import { MAX_PERIODE_LENGTH } from '../config/sepa.js';
 import { InvalidFilterError } from '../utils/errors.js';
 import { MAX_SEARCH_LENGTH, assertBoolean, assertDateOnly, assertNonNegativeNumber, assertUuid, escapeLike } from '../utils/filters.js';
+import { PERIODE_FACTURACIO_EXAMPLE, isValidPeriodeFacturacio, normalizePeriodeFacturacio } from '../utils/periodes.js';
 import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 
 // Nombre màxim de paraules que es tenen en compte a la cerca.
@@ -205,10 +205,14 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
 
     const periodeFacturacio = getRawValue(query, 'periodeFacturacio');
     if (periodeFacturacio) {
-        if (periodeFacturacio.length > MAX_PERIODE_LENGTH) {
-            throw new InvalidFilterError(`El període de facturació és massa llarg (màxim ${MAX_PERIODE_LENGTH} caràcters).`);
+        // El filtre ha de tenir el mateix format que el període emmagatzemat
+        // (AAAA-MM): altrament no correspondria a cap rebut.
+        if (!isValidPeriodeFacturacio(periodeFacturacio)) {
+            throw new InvalidFilterError(
+                `El període de facturació ha de tenir el format AAAA-MM (per exemple, «${PERIODE_FACTURACIO_EXAMPLE}»).`,
+            );
         }
-        filters.periodeFacturacio = periodeFacturacio;
+        filters.periodeFacturacio = normalizePeriodeFacturacio(periodeFacturacio);
     }
 
     const remesaId = getRawValue(query, 'remesaId');

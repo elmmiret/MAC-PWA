@@ -11,8 +11,9 @@ export type TipusSequencia = 'RCUR' | 'OOFF' | 'FRST' | 'FNAL';
 
 export interface CreatePagamentsByCategoriesDTO {
     categoriaIds: string[];
-    // Període facturat dels rebuts que es creen (p. ex. «2026-12» o «2026/2027»).
-    // És obligatori: identifica el cobrament i evita duplicar-lo.
+    // Període facturat dels rebuts que es creen, en format AAAA-MM (p. ex. «2026-12»).
+    // És obligatori: identifica el cobrament i evita duplicar-lo. Un mateix usuari
+    // no pot tenir dos rebuts de la mateixa quota config i període.
     periodeFacturacio: string;
 }
 
@@ -159,7 +160,7 @@ export interface PagamentsPaginatsFiltersDTO {
     estat?: PagamentEstat;
     // Mètode de pagament del rebut.
     metodePagament?: MetodePagament;
-    // Període facturat del rebut (p. ex. «2026-12»).
+    // Període facturat del rebut, en format AAAA-MM (p. ex. «2026-12»).
     periodeFacturacio?: string;
     // Remesa SEPA on ha entrat el rebut (Remesa.id).
     remesaId?: string;
