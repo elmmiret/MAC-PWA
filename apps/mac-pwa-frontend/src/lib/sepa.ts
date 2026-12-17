@@ -1,4 +1,4 @@
-import type { MetodePagament } from 'shared';
+import type { MetodePagament, TipusSequencia } from 'shared';
 
 // Mètodes de pagament d'un usuari (han de coincidir amb l'enum TMetodePagament
 // de Prisma). El paquet `shared` només exporta tipus, així que el frontend té la
@@ -10,6 +10,16 @@ export const METODE_PAGAMENT_LABELS: Record<MetodePagament, string> = {
   EFECTIU: 'Efectiu',
   BIZUM: 'Bizum',
   TRANSFERENCIA: 'Transferència',
+};
+
+// Seqüències de pagament dins d'una remesa SEPA (camp SeqTp del fitxer pain.008).
+export const TIPUS_SEQUENCIA: readonly TipusSequencia[] = ['RCUR', 'OOFF', 'FRST', 'FNAL'];
+
+export const TIPUS_SEQUENCIA_LABELS: Record<TipusSequencia, string> = {
+  RCUR: 'Recurrent (RCUR)',
+  OOFF: 'Puntual (OOFF)',
+  FRST: 'Primera (FRST)',
+  FNAL: 'Final (FNAL)',
 };
 
 /**

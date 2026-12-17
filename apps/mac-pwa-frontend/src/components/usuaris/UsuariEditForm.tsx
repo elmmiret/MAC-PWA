@@ -160,6 +160,19 @@ function validateForm(values: FormValues, usuari: UsuariResponseDTO): string | n
   const canviaASepa = values.metodePagamentDefecte === 'SEPA'
     && usuari.metodePagamentDefecte !== 'SEPA';
 
+  // El paquet de dades bancàries s'ha d'emplenar sencer: o hi ha tot, o no hi ha
+  // res. La data de signatura del mandat no en forma part.
+  const campsDelPaquet = [
+    values.iban.trim(),
+    values.nomTitularCompte.trim(),
+    values.nifTitularCompte.trim(),
+    values.idMandat.trim(),
+  ];
+  const campsEmplenats = campsDelPaquet.filter((valor) => valor !== '').length;
+  if (campsEmplenats !== 0 && campsEmplenats !== campsDelPaquet.length) {
+    return 'Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s’han d’emplenar totes o cap.';
+  }
+
   if (canviaASepa) {
     if (!values.nomTitularCompte.trim()) {
       return 'Un usuari amb domiciliació SEPA necessita el nom del titular del compte.';

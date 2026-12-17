@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import type { CategoriaResponseDTO, QuotaConfigResponseDTO } from 'shared';
+import type { CategoriaResponseDTO, QuotaConfigResponseDTO, TipusSequencia } from 'shared';
 import { ApiError, apiPost } from '../../lib/api';
 import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS } from '../../lib/quota-config-filters';
+import { TIPUS_SEQUENCIA, TIPUS_SEQUENCIA_LABELS } from '../../lib/sepa';
 
 interface QuotaConfigDialogProps {
   categories: CategoriaResponseDTO[];
@@ -14,6 +15,7 @@ interface FormValues {
   tipus: string;
   preuBase: string;
   categoriaId: string;
+  tipusSequenciaDefecte: TipusSequencia;
 }
 
 const EMPTY_VALUES: FormValues = {
@@ -21,6 +23,7 @@ const EMPTY_VALUES: FormValues = {
   tipus: QUOTA_TIPUS[0],
   preuBase: '',
   categoriaId: '',
+  tipusSequenciaDefecte: 'RCUR',
 };
 
 const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
@@ -80,6 +83,7 @@ export function QuotaConfigDialog({ categories, onClose, onCreated }: QuotaConfi
         tipus: values.tipus,
         preuBase: Number(values.preuBase),
         categoriaId: values.categoriaId,
+        tipusSequenciaDefecte: values.tipusSequenciaDefecte,
       });
       onCreated(quota);
     } catch (reason) {
@@ -165,6 +169,23 @@ export function QuotaConfigDialog({ categories, onClose, onCreated }: QuotaConfi
                 onChange={(event) => update({ preuBase: event.target.value })}
               />
             </div>
+          </div>
+
+          <div>
+            <label className={labelClasses} htmlFor="quota-config-sequencia">Seqüència de pagament</label>
+            <select
+              id="quota-config-sequencia"
+              className={inputClasses}
+              value={values.tipusSequenciaDefecte}
+              onChange={(event) => update({ tipusSequenciaDefecte: event.target.value as TipusSequencia })}
+            >
+              {TIPUS_SEQUENCIA.map((valor) => (
+                <option key={valor} value={valor}>{TIPUS_SEQUENCIA_LABELS[valor]}</option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-xs text-text-secondary">
+              És el camp SeqTp del fitxer SEPA: les quotes periòdiques són RCUR i les puntuals, OOFF.
+            </p>
           </div>
 
           <div>

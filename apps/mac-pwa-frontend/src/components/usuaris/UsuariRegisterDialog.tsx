@@ -25,6 +25,7 @@ const EMPTY_VALUES = {
   cognom2: '',
   dataNaixement: '',
   iban: '',
+  nifTitularCompte: '',
 };
 
 /**
@@ -90,6 +91,11 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
     }
     if (!values.dataNaixement) return 'La data de naixement és obligatòria.';
     if (!esMenor && !values.iban.trim()) return "L'IBAN és obligatori.";
+    // En els majors d'edat, el NIF del titular del compte és obligatori: sense
+    // ell, les dades bancàries quedarien a mitges.
+    if (!esMenor && !values.nifTitularCompte.trim()) {
+      return 'El NIF del titular del compte és obligatori.';
+    }
     return null;
   }
 
@@ -120,6 +126,7 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
       cognom2: values.cognom2.trim(),
       dataNaixement: values.dataNaixement,
       iban: values.iban.trim(),
+      nifTitularCompte: values.nifTitularCompte.trim(),
     });
   }
 
@@ -267,24 +274,47 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
             </div>
 
             {esMenor ? (
-              <p className="text-sm text-text-secondary sm:col-span-2">
-                L’usuari és menor d’edat: l’IBAN serà el del tutor legal.
-              </p>
+              <>
+                <p className="text-sm text-text-secondary sm:col-span-2">
+                  L’usuari és menor d’edat: l’IBAN i el NIF seran els del tutor legal.
+                </p>
+              </>
             ) : (
-              <div className="sm:col-span-2">
-                <label htmlFor="usuari-register-iban" className="mb-1.5 block text-sm font-medium text-text">
-                  IBAN *
-                </label>
-                <input
-                  id="usuari-register-iban"
-                  type="text"
-                  required
-                  value={values.iban}
-                  onChange={(event) => updateValue('iban', event.target.value)}
-                  className={inputClasses}
-                  spellCheck={false}
-                />
-              </div>
+              <>
+                <div className="sm:col-span-2">
+                  <label htmlFor="usuari-register-iban" className="mb-1.5 block text-sm font-medium text-text">
+                    IBAN *
+                  </label>
+                  <input
+                    id="usuari-register-iban"
+                    type="text"
+                    required
+                    value={values.iban}
+                    onChange={(event) => updateValue('iban', event.target.value)}
+                    className={inputClasses}
+                    spellCheck={false}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="usuari-register-nif-titular" className="mb-1.5 block text-sm font-medium text-text">
+                    NIF del titular del compte *
+                  </label>
+                  <input
+                    id="usuari-register-nif-titular"
+                    type="text"
+                    required
+                    maxLength={20}
+                    value={values.nifTitularCompte}
+                    onChange={(event) => updateValue('nifTitularCompte', event.target.value)}
+                    className={inputClasses}
+                    spellCheck={false}
+                  />
+                  <p className="mt-1.5 text-xs text-text-secondary">
+                    DNI o NIE de la persona titular del compte (normalment, el de l’usuari).
+                  </p>
+                </div>
+              </>
             )}
           </div>
 
