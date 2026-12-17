@@ -42,6 +42,7 @@ export class QuotaConfigService implements IQuotaConfigService {
                 return startB - startA;
             }),
             activa: config.activa,
+            tipusSequenciaDefecte: config.tipusSequenciaDefecte,
             categoria: config.categoria?.id ?? null,
             categoriaTipus: config.categoria?.tipus ?? null,
             createdAt: config.createdAt.toISOString(),
@@ -95,6 +96,9 @@ export class QuotaConfigService implements IQuotaConfigService {
             preuBase: dto.preuBase,
             temporadesAplicada: [],
             categoria: { connect: { id: dto.categoriaId } },
+            ...(dto.tipusSequenciaDefecte !== undefined
+                ? { tipusSequenciaDefecte: dto.tipusSequenciaDefecte }
+                : {}),
         };
     }
 

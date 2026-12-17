@@ -1,6 +1,6 @@
 import type { PagamentListResponseDTO } from 'shared';
 import { formatCurrency, formatDate } from '../../lib/format';
-import { formatPagamentMotiu } from '../../lib/pagaments';
+import { formatPagamentConcepte } from '../../lib/pagaments';
 
 interface PagamentDetailsProps {
   pagament: PagamentListResponseDTO;
@@ -16,7 +16,7 @@ const chipPriceClasses = 'inline-flex items-center rounded-lg bg-brand-500 px-2.
 // Bloque de dades del pagament, compartit per la fila de la taula i per la
 // targeta del mòbil, perquè tots dos es mostrin exactament igual.
 export function PagamentDetails({ pagament, showUsuari = true }: PagamentDetailsProps) {
-  const motiu = formatPagamentMotiu(pagament.motiu, pagament.createdAt);
+  const concepte = formatPagamentConcepte(pagament.concepte, pagament.createdAt);
 
   return (
     <div className="min-w-0 space-y-2">
@@ -40,7 +40,7 @@ export function PagamentDetails({ pagament, showUsuari = true }: PagamentDetails
         ) : null}
       </div>
 
-      {motiu ? <p className="break-words text-xs text-text-secondary">{motiu}</p> : null}
+      {concepte ? <p className="break-words text-xs text-text-secondary">{concepte}</p> : null}
     </div>
   );
 }

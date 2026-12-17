@@ -51,6 +51,12 @@ export class AuthService implements IAuthService {
             dataBaixa: usuari.dataBaixa?.toISOString() ?? null,
             dataAltaProva: usuari.dataAltaProva?.toISOString() ?? null,
             iban: usuari.iban,
+            // Dades bancàries per a la domiciliació SEPA.
+            metodePagamentDefecte: usuari.metodePagamentDefecte,
+            nomTitularCompte: usuari.nomTitularCompte,
+            nifTitularCompte: usuari.nifTitularCompte,
+            idMandat: usuari.idMandat,
+            dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
             pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,

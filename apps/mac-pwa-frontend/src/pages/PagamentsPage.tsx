@@ -31,7 +31,7 @@ import { PagamentsEstatSelector } from '../components/pagaments/PagamentsEstatSe
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
-import { formatPagamentMotiu } from '../lib/pagaments';
+import { formatPagamentConcepte } from '../lib/pagaments';
 import { PagamentStatusIcon } from '../components/pagaments/PagamentStatusIcon';
 import { TableHeader } from '../components/ui/TableHeader';
 
@@ -95,9 +95,9 @@ function MyPagaments() {
               </TableHeader>
               <tbody className="divide-y divide-muted">
                 {data.map((pagament, index) => (
-                  <tr key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
+                  <tr key={`${pagament.concepte}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">
-                      {formatPagamentMotiu(pagament.motiu, pagament.createdAt)}
+                      {formatPagamentConcepte(pagament.concepte, pagament.createdAt)}
                     </th>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.createdAt)}</td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.dataLimit)}</td>
@@ -113,10 +113,10 @@ function MyPagaments() {
 
           <ul className="space-y-3 md:hidden">
             {data.map((pagament, index) => (
-              <li key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="rounded-2xl border border-brand-100 bg-surface p-4">
+              <li key={`${pagament.concepte}-${pagament.dataLimit}-${index}`} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">
-                    {formatPagamentMotiu(pagament.motiu, pagament.createdAt)}
+                    {formatPagamentConcepte(pagament.concepte, pagament.createdAt)}
                   </h2>
                   <PagamentStatusIcon estat={pagament.estat} />
                 </div>

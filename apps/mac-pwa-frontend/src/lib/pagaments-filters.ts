@@ -2,12 +2,20 @@ import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'sha
 import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
 
 // Estat dels pagaments (han de coincidir amb l'enum TEstat de Prisma).
-export const PAGAMENT_ESTATS: readonly PagamentEstat[] = ['PENDENT', 'PAGAT', 'CANCELAT'];
+export const PAGAMENT_ESTATS: readonly PagamentEstat[] = [
+  'PENDENT',
+  'EN_REMESA',
+  'PAGAT',
+  'RETORNAT',
+  'ANULLAT',
+];
 
 export const PAGAMENT_ESTAT_LABELS: Record<PagamentEstat, string> = {
   PENDENT: 'Pendent',
+  EN_REMESA: 'En remesa',
   PAGAT: 'Pagat',
-  CANCELAT: 'Cancel·lat',
+  RETORNAT: 'Retornat',
+  ANULLAT: 'Anul·lat',
 };
 
 // Selector principal d'estat: tots els pagaments o només un dels tres estats.
@@ -16,8 +24,10 @@ export type EstatSelector = 'tots' | PagamentEstat;
 export const ESTAT_SELECTOR_OPTIONS: { value: EstatSelector; label: string }[] = [
   { value: 'tots', label: 'Tots' },
   { value: 'PENDENT', label: 'Pendent' },
+  { value: 'EN_REMESA', label: 'En remesa' },
   { value: 'PAGAT', label: 'Pagat' },
-  { value: 'CANCELAT', label: 'Cancel·lat' },
+  { value: 'RETORNAT', label: 'Retornat' },
+  { value: 'ANULLAT', label: 'Anul·lat' },
 ];
 
 export type PagamentsFiltersState = {
@@ -77,8 +87,9 @@ const FILTER_PARAM_KEYS = [
 // Converteix els paràmetres de la URL en l'estat dels filtres.
 export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsFiltersState {
   const estatParam = searchParams.get('estat');
-  const estat: EstatSelector =
-    estatParam === 'PENDENT' || estatParam === 'PAGAT' || estatParam === 'CANCELAT' ? estatParam : 'tots';
+  const estat: EstatSelector = PAGAMENT_ESTATS.includes(estatParam as PagamentEstat)
+    ? (estatParam as PagamentEstat)
+    : 'tots';
 
   const tipusParam = searchParams.get('tipus');
   const tipus: QuotaTipus | '' =

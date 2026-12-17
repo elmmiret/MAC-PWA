@@ -1,4 +1,5 @@
 import type { PaginatedResponseDTO } from './pagination.dto.js';
+import type { MetodePagament } from './pagament.dto.js';
 
 // Dades del tutor legal: obligatòries quan l'usuari és menor d'edat.
 export interface DadesTutorDTO {
@@ -20,6 +21,14 @@ export interface RegistrarUsuariDTO {
     cognom2: string;
     iban: string;
     tutor?: DadesTutorDTO | null;
+    // Mètode de pagament per defecte (per defecte, SEPA).
+    metodePagamentDefecte?: MetodePagament;
+    // Nom complet del titular del compte (per defecte, el nom de l'usuari).
+    nomTitularCompte?: string;
+    // DNI/NIE/NIF del titular del compte.
+    nifTitularCompte?: string;
+    // Data de signatura del mandat de domiciliació (per defecte, avui).
+    dataSignaturaMandat?: string;
 }
 
 export interface GoogleLoginDTO {
@@ -63,6 +72,16 @@ export interface UpdateUsuariDTO {
     dataBaixa?: string | null;
     dataAltaProva?: string | null;
     iban?: string | null;
+    // Mètode de pagament per defecte dels rebuts de l'usuari.
+    metodePagamentDefecte?: MetodePagament;
+    // Nom complet del titular del compte.
+    nomTitularCompte?: string | null;
+    // DNI/NIE/NIF del titular del compte.
+    nifTitularCompte?: string | null;
+    // Referència única de l'ordre de domiciliació (MndtId).
+    idMandat?: string | null;
+    // Data de signatura del mandat de domiciliació (AAAA-MM-DD).
+    dataSignaturaMandat?: string | null;
 }
 
 // Retorna les dades bàsiques d'un Usuari
@@ -101,6 +120,16 @@ export interface UsuariResponseDTO {
     dataBaixa: string | null;
     dataAltaProva: string | null;
     iban: string | null;
+    // Mètode de pagament per defecte dels rebuts de l'usuari.
+    metodePagamentDefecte: string;
+    // Nom complet del titular del compte.
+    nomTitularCompte: string | null;
+    // DNI/NIE/NIF del titular del compte.
+    nifTitularCompte: string | null;
+    // Referència única de l'ordre de domiciliació (MndtId).
+    idMandat: string | null;
+    // Data de signatura del mandat de domiciliació.
+    dataSignaturaMandat: string | null;
     categoriaId: string | null;
     pagamentIds: string[];
     // Nombre de pagaments en estat PENDENT de l'usuari.
@@ -139,6 +168,10 @@ export interface MeUsuariResponseDTO {
     dataBaixa: string | null;
     dataAltaProva: string | null;
     iban: string | null;
+    // Mètode de pagament per defecte dels rebuts de l'usuari.
+    metodePagamentDefecte: string;
+    // Referència única de l'ordre de domiciliació (MndtId).
+    idMandat: string | null;
 }
 
 // Filtres aplicables al llistat paginat d'usuaris.

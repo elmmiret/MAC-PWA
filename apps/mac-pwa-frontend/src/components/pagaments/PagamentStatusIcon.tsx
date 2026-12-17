@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 
 interface PagamentStatusIconProps {
-  // Estat del pagament: PAGAT, PENDENT o CANCELAT.
+  // Estat del pagament: PENDENT, EN_REMESA, PAGAT, RETORNAT o ANULLAT.
   estat: string;
   // Classes del SVG (per ajustar la mida).
   className?: string;
 }
 
-// Icono del estado del pagament: check verde (pagat), reloj ámbar (pendent) o
-// cruz roja (cancel·lat). El icono lleva SVG inline para no añadir dependencias.
+// Icono del estado del pagament: check verde (pagat), reloj ámbar (pendent),
+// documento azul (en remesa), flecha de vuelta naranja (retornat) o cruz roja
+// (anul·lat). El icono lleva SVG inline para no añadir dependencias.
 // El texto del estado solo se usa como nombre accesible (aria-label) y como
 // texto emergente (title), porque en la tabla el estado se muestra con el icono.
 function statusIcon(estat: string): { label: string; color: string; path: ReactNode } {
@@ -24,9 +25,31 @@ function statusIcon(estat: string): { label: string; color: string; path: ReactN
           </>
         ),
       };
-    case 'CANCELAT':
+    case 'EN_REMESA':
       return {
-        label: 'Cancel·lat',
+        label: 'En remesa',
+        color: 'text-blue-600',
+        path: (
+          <>
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5" />
+          </>
+        ),
+      };
+    case 'RETORNAT':
+      return {
+        label: 'Retornat',
+        color: 'text-orange-600',
+        path: (
+          <>
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10a5 5 0 0 1 0 10H9" />
+          </>
+        ),
+      };
+    case 'ANULLAT':
+      return {
+        label: 'Anul·lat',
         color: 'text-red-600',
         path: (
           <>

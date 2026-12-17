@@ -1,4 +1,4 @@
-import { Prisma, TEstat, TQuota } from '@prisma/client';
+import { Prisma, TEstat, TMetodePagament, TQuota, TTipusSequencia } from '@prisma/client';
 import type {
     CombinacioFaltantDTO,
     CreatePagamentsByCategoriesDTO,
@@ -23,16 +23,21 @@ import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
+import { MAX_CONCEPTE_LENGTH, MAX_PERIODE_LENGTH } from '../config/sepa.js';
 import { InvalidCursorError, MissingQuotaConfigsError } from '../utils/errors.js';
-import { formatDateInAppTimeZone } from '../utils/zoned-date.js';
 
 // Categoria preparada per generar pagaments: la quota config activa (si n'hi ha)
 // i els usuaris als que se'ls generarà un pagament.
 type PreparedCategory = {
     id: string;
     tipus: string;
-    quotaConfig: { id: string; nom: string; preuBase: number } | null;
-    usuaris: { id: string }[];
+    quotaConfig: {
+        id: string;
+        nom: string;
+        preuBase: number;
+        tipusSequenciaDefecte: TTipusSequencia;
+    } | null;
+    usuaris: { id: string; metodePagamentDefecte: TMetodePagament }[];
 };
 
 export class PagamentService implements IPagamentService {
@@ -59,11 +64,27 @@ export class PagamentService implements IPagamentService {
         return limit;
     }
 
-    // Motiu del pagament: el tipus de quota (en català), la categoria i la data
-    // de generació.
-    private formatMotiu(tipus: TQuota, categoriaTipus: string, dataGeneracio: Date): string {
-        const data = formatDateInAppTimeZone(dataGeneracio);
-        return `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus}, generat el ${data}`;
+    // Motiu del pagament: el tipus de quota (en català), la categoria i el període
+    // facturat. És el text que veu el soci a l'extracte bancari.
+    private formatConcepte(tipus: TQuota, categoriaTipus: string, periodeFacturacio: string): string {
+        const concepte = `Quota «${QUOTA_TIPUS_LABELS[tipus]}» · ${categoriaTipus} · ${periodeFacturacio}`;
+        return concepte.slice(0, MAX_CONCEPTE_LENGTH);
+    }
+
+    // Valida el període facturat dels rebuts (p. ex. «2026-12» o «2026/2027»).
+    // És obligatori: identifica el cobrament i evita duplicar-lo.
+    private validatePeriodeFacturacio(raw: string | undefined): string {
+        const periode = raw?.trim() ?? '';
+        if (!periode) {
+            throw new Error('Cal indicar el període de facturació.');
+        }
+        if (periode.length > MAX_PERIODE_LENGTH) {
+            throw new Error(`El període de facturació no pot tenir més de ${MAX_PERIODE_LENGTH} caràcters.`);
+        }
+        if (!/^[\p{L}\p{N}\/\-\s.]+$/u.test(periode)) {
+            throw new Error('El període de facturació només pot contenir lletres, números, «/», «-» i espais.');
+        }
+        return periode;
     }
 
     private async computePreu(preuBase: number, id: string): Promise<number> {
@@ -89,7 +110,13 @@ export class PagamentService implements IPagamentService {
             estat: pagament.estat,
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
-            motiu: pagament.motiu,
+            concepte: pagament.concepte,
+            metodePagament: pagament.metodePagament,
+            periodeFacturacio: pagament.periodeFacturacio,
+            numeroIntent: pagament.numeroIntent,
+            remesaId: pagament.remesaId,
+            idExtremAExtrem: pagament.idExtremAExtrem,
+            pagamentReintentatId: pagament.pagamentReintentatId,
             usuariId: pagament.usuari.id,
             quotaConfigId: pagament.quotaConfig.id,
             createdAt: pagament.createdAt.toISOString(),
@@ -103,7 +130,9 @@ export class PagamentService implements IPagamentService {
             estat: pagament.estat,
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
-            motiu: pagament.motiu,
+            concepte: pagament.concepte,
+            metodePagament: pagament.metodePagament,
+            periodeFacturacio: pagament.periodeFacturacio,
             // Data de creació del pagament: s'exposa explícitament perquè el llistat
             // de l'usuari la pugui mostrar.
             createdAt: pagament.createdAt.toISOString(),
@@ -122,7 +151,16 @@ export class PagamentService implements IPagamentService {
             estat: pagament.estat,
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
             dataLimit: pagament.dataLimit.toISOString(),
-            motiu: pagament.motiu,
+            concepte: pagament.concepte,
+            metodePagament: pagament.metodePagament,
+            tipusSequencia: pagament.tipusSequencia,
+            periodeFacturacio: pagament.periodeFacturacio,
+            numeroIntent: pagament.numeroIntent,
+            idExtremAExtrem: pagament.idExtremAExtrem,
+            remesaId: pagament.remesaId,
+            pagamentReintentatId: pagament.pagamentReintentatId,
+            retornatEl: pagament.retornatEl?.toISOString() ?? null,
+            motiuRetorn: pagament.motiuRetorn,
             usuariId: pagament.usuari.id,
             usuariNumeroSoci: pagament.usuari.numeroSoci,
             usuariEmail: pagament.usuari.emailPrincipal,
@@ -157,14 +195,23 @@ export class PagamentService implements IPagamentService {
         }
 
         const dataLimit = this.computeDataLimit();
-        // Data de generació dels pagaments: s'inclou al motiu.
-        const dataGeneracio = new Date();
-        const createInputs: { usuariId: string; quotaConfigId: string; preu: number; dataLimit: Date; motiu: string }[] = [];
+        // Període facturat dels rebuts que es creen.
+        const periodeFacturacio = this.validatePeriodeFacturacio(dto.periodeFacturacio);
+        const createInputs: {
+            usuariId: string;
+            quotaConfigId: string;
+            preu: number;
+            dataLimit: Date;
+            concepte: string;
+            periodeFacturacio: string;
+            metodePagament: TMetodePagament;
+            tipusSequencia: TTipusSequencia;
+        }[] = [];
 
         for (const categoria of categories) {
             // Aquí ja se sap que totes les categories tenen quota config activa.
             const quotaConfig = categoria.quotaConfig!;
-            const motiu = this.formatMotiu(tipus, categoria.tipus, dataGeneracio);
+            const concepte = this.formatConcepte(tipus, categoria.tipus, periodeFacturacio);
 
             for (const usuari of categoria.usuaris) {
                 createInputs.push({
@@ -172,7 +219,11 @@ export class PagamentService implements IPagamentService {
                     quotaConfigId: quotaConfig.id,
                     preu: await this.computePreu(quotaConfig.preuBase, usuari.id),
                     dataLimit,
-                    motiu,
+                    concepte,
+                    periodeFacturacio,
+                    // El mètode de pagament el mana l'usuari i la seqüència, la quota.
+                    metodePagament: usuari.metodePagamentDefecte,
+                    tipusSequencia: quotaConfig.tipusSequenciaDefecte,
                 });
             }
         }
@@ -258,7 +309,10 @@ export class PagamentService implements IPagamentService {
                 quotaConfig,
                 usuaris: categoria.usuaris
                     .filter((usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid))
-                    .map((usuari) => ({ id: usuari.id })),
+                    .map((usuari) => ({
+                        id: usuari.id,
+                        metodePagamentDefecte: usuari.metodePagamentDefecte,
+                    })),
             });
         }
 
@@ -289,7 +343,7 @@ export class PagamentService implements IPagamentService {
         await this.assertAllPending(where, ids);
 
         // Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
-        return this.pagamentRepository.updateEstatByWhere(where, TEstat.CANCELAT);
+        return this.pagamentRepository.updateEstatByWhere(where, TEstat.ANULLAT);
     }
 
     async deleteMany(dto: DeletePagamentsDTO): Promise<number> {

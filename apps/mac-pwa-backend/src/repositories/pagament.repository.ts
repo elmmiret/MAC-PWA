@@ -1,4 +1,4 @@
-import { Prisma, TEstat, TQuota } from '@prisma/client';
+import { Prisma, TEstat, TMetodePagament, TQuota, TTipusSequencia } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 
 const pagamentInclude = {
@@ -64,9 +64,9 @@ export type CategoryWithUsersAndConfig = {
     tipus: string;
     // Es porta el firebaseUid per poder descartar els usuaris administradors
     // (l'estat d'admin només viu al claim `admin` de Firebase, no a la base de dades).
-    usuaris: { id: string; firebaseUid: string | null }[];
+    usuaris: { id: string; firebaseUid: string | null; metodePagamentDefecte: TMetodePagament }[];
     // Només les quota configs del tipus demanat que estan actives.
-    quotaConfigs: { id: string; nom: string; preuBase: number }[];
+    quotaConfigs: { id: string; nom: string; preuBase: number; tipusSequenciaDefecte: TTipusSequencia }[];
 };
 
 export class PagamentRepository {
@@ -79,10 +79,10 @@ export class PagamentRepository {
             select: {
                 id: true,
                 tipus: true,
-                usuaris: { select: { id: true, firebaseUid: true } },
+                usuaris: { select: { id: true, firebaseUid: true, metodePagamentDefecte: true } },
                 quotaConfigs: {
                     where: { tipus, activa: true },
-                    select: { id: true, nom: true, preuBase: true },
+                    select: { id: true, nom: true, preuBase: true, tipusSequenciaDefecte: true },
                 },
             },
         });

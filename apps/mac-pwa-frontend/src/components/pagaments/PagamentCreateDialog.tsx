@@ -20,9 +20,15 @@ interface PagamentCreateDialogProps {
 const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
 const labelClasses = 'block text-sm font-medium text-text';
 
+// Període facturat per defecte: el mes en curs (p. ex. «2026-12»).
+function currentPeriod(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()).slice(0, 7);
+}
+
 export function PagamentCreateDialog({ categories, onClose, onCreated }: PagamentCreateDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [tipus, setTipus] = useState<QuotaTipus>(QUOTA_TIPUS[0]);
+  const [periodeFacturacio, setPeriodeFacturacio] = useState(currentPeriod);
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -56,9 +62,10 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
   const resumen = previewQuery.data?.resum ?? [];
   const totalPagaments = resumen.reduce((total, item) => total + item.numUsuaris, 0);
 
-  // No se puede generar si no hay categorías, si la previsualización está en curso
-  // (los datos serían antiguos) o si alguna combinación no tiene quota config activa.
-  const blocked = categoriaIds.length === 0 || previewQuery.isFetching || faltants.length > 0;
+    // No se puede generar si no hay categorías, si la previsualización está en curso
+    // (los datos serían antiguos) o si alguna combinación no tiene quota config activa.
+    const blocked = categoriaIds.length === 0 || previewQuery.isFetching || faltants.length > 0 || !periodeFacturacio.trim();
+
 
   function toggleCategoria(categoriaId: string) {
     setSelectedCategoriaIds((current) =>
@@ -90,6 +97,7 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
     try {
       const result = await apiPost<PagamentResponseDTO[]>(`/pagaments/byCategories/${tipus}`, {
         categoriaIds,
+        periodeFacturacio: periodeFacturacio.trim(),
       });
       onCreated(result.length);
     } catch (reason) {
@@ -143,6 +151,22 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
                 <option key={valor} value={valor}>{QUOTA_TIPUS_LABELS[valor]}</option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className={labelClasses} htmlFor="pagament-create-periode">Període de facturació</label>
+            <input
+              id="pagament-create-periode"
+              type="text"
+              required
+              maxLength={20}
+              className={inputClasses}
+              value={periodeFacturacio}
+              onChange={(event) => setPeriodeFacturacio(event.target.value)}
+            />
+            <p className="mt-1.5 text-xs text-text-secondary">
+              Identifica el cobrament (p. ex. «2026-12» o «2026/2027») per no duplicar-lo.
+            </p>
           </div>
 
           <fieldset>

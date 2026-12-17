@@ -43,6 +43,26 @@ From `mac-pwa-backend/`:
 - `numeroSoci` is **read-only in the frontend**: it appears in the user details (`USUARI_FIELDS`) but it is not part of `UsuariEditForm`'s `EDIT_FIELDS`.
 - Swagger schemas are manually maintained in `src/config/swagger.ts`. Adding a DTO to `shared` does **not** automatically expose it in Swagger.
 - Shared DTO imports use a `.js` extension (e.g., `'./dtos/usuari.dto.js'`) because the backend compiles with NodeNext module resolution.
+
+## The SEPA data model (payments and remittances)
+
+The model was extended to support SEPA Core remittances (`pain.008.001.02`). The naming follows the project conventions (camelCase, `createdAt`/`updatedAt`), not the snake_case of the specification.
+
+- **`TEstat`** (state of a `Pagament`) is now `PENDENT | EN_REMESA | PAGAT | RETORNAT | ANULLAT`. The old `CANCELAT` value was **renamed** to `ANULLAT` (same meaning) and `EN_REMESA`/`RETORNAT` were added.
+- **`TMetodePagament`** (`SEPA | EFECTIU | BIZUM | TRANSFERENCIA`) is the payment method of a receipt (`Pagament.metodePagament`) and the default method of a user (`Usuari.metodePagamentDefecte`, default `SEPA`).
+- **`TTipusSequencia`** (`RCUR | OOFF | FRST | FNAL`) is the `SeqTp` of a receipt inside a remittance (`Pagament.tipusSequencia`) and the default of a quota (`QuotaConfig.tipusSequenciaDefecte`, default `RCUR`).
+- **`TEstatRemesa`** (`GENERADA | ENVIADA | CONCILIADA | ANULLADA`) is the state of a `Remesa`.
+- **`Usuari`** gained the SEPA bank data: `metodePagamentDefecte`, `nomTitularCompte` (70), `nifTitularCompte` (20), `idMandat` (35, unique) and `dataSignaturaMandat` (`@db.Date`). `iban` is now `VarChar(34)`.
+  - `idMandat` is filled by the PostgreSQL sequence `Usuari_idMandat_seq` (default `dbgenerated(nextval(...))`): a short counter that the administrator can edit (e.g. `587-2`). **The sequence must exist in the database** (it is created by the migration, which the user runs).
+  - The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date.
+- **`QuotaConfig`** gained `tipusSequenciaDefecte`.
+- **`Pagament`** gained `concepte` (the former `motiu`, now `VarChar(140)` and the text the member sees on the bank statement), `metodePagament`, `tipusSequencia`, `periodeFacturacio` (20), `numeroIntent` (1), `idExtremAExtrem` (35, unique, the `EndToEndId`), `motiuRetorn` (255), `retornatEl`, `remesaId` (nullable FK to `Remesa`) and `pagamentReintentatId` (nullable self FK).
+  - The unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` is the **idempotency guarantee** of the generation: a period cannot be billed twice.
+  - `dataPagament` is the `pagat_el` of the specification and `createdAt` its `creat_el`.
+- **`Remesa`** is a new model (one XML file): `idMissatge` (35, unique, the `MsgId`), `nom` (120), `dataCobrament` (`@db.Date`), `estat`, `importTotal` (the `CtrlSum`), `nombrePagaments` (the `NbOfTxs`), `enviatEl` and `conciliatEl`.
+- **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
+- The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
+- The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
 - Backend TypeScript enables `verbatimModuleSyntax`. Prisma model types (e.g., `Pagament`, `Usuari`) must be imported with `import type`; enums (e.g., `TEstat`, `TQuota`) are values and import normally.
 - Admin-only endpoints follow the `[verifyFirebaseToken, isAdmin]` middleware pattern.
 - Authenticated endpoints follow the `[verifyFirebaseToken]` middleware pattern.
@@ -248,12 +268,13 @@ From `mac-pwa-backend/`:
 ## Generating payments by categories
 
 - `POST /api/pagaments/byCategories/{type}` creates a payment **only for the non-admin users** of the indicated categories.
-  - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
+  - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid, metodePagamentDefecte }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
   - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
   - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
-- The **motiu** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23, generat el 11/12/2026` (the quota type in Catalan, the category and the generation date).
-  - `PagamentService.formatMotiu()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
-  - The date is formatted in `Europe/Madrid` with `formatDateInAppTimeZone()` (`src/utils/zoned-date.ts`), so it matches the day shown in the *Creat* column.
+  - The body requires `periodeFacturacio` (`{ categoriaIds, periodeFacturacio }`): it identifies the billing period and the unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` is what prevents billing the same period twice.
+- The **concepte** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23 · 2026-12` (the quota type in Catalan, the category and the billing period). It is the text the member sees on the bank statement.
+  - `PagamentService.formatConcepte()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
+  - The `metodePagament` comes from the user (`Usuari.metodePagamentDefecte`) and the `tipusSequencia` from the quota (`QuotaConfig.tipusSequenciaDefecte`).
   - `MePagamentResponseDTO` therefore exposes `createdAt`, so the user's own list can show when the payment was created (column *Creat* of the "Els meus pagaments" table).
   - Payments created before this change keep the old motive (`Pagament de la quota '…', categoria '…', generada el dia '…'`): the frontend is the one that cleans them up for display.
 
@@ -291,7 +312,7 @@ From `mac-pwa-backend/`:
   - `cerca` — free text, max 100 chars, over the user's name, surnames and `numeroSoci` (every word must match, accent-sensitive `ILIKE`).
   - `categoriaId` — the category of the payment's **QuotaConfig** (not the user's category): the payment stays linked to the category that was billed.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
-  - `estat` — `PENDENT` | `PAGAT` | `CANCELAT` (omitted = no filter).
+  - `estat` — `PENDENT` | `EN_REMESA` | `PAGAT` | `RETORNAT` | `ANULLAT` (omitted = no filter).
   - `preuMinim` / `preuMaxim` — both `>= 0`; `preuMinim > preuMaxim` is rejected.
   - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
   - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
@@ -305,7 +326,7 @@ From `mac-pwa-backend/`:
 ## Payments page for admins
 
 - `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
-- The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
+- The **main filter is the status selector** (`Tots` · `Pendent` · `En remesa` · `Pagat` · `Retornat` · `Anul·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
 - The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
 - The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
 - The **Vençuts** checkbox sits **to the left of the price fields** (that row is a 3-column grid on `md`). It is kept in the URL as `vencuts=true` (never written when it is off) and it is also part of `toPagamentsFiltersDto()`, so the bulk actions resolved on the server respect it too.
@@ -319,13 +340,13 @@ From `mac-pwa-backend/`:
 - The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:
   - The **user email** (bold) and, when it exists, the **user name and surnames**.
   - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
-  - The **`motiu`**, cleaned up (see below), below the chips.
-- The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`) or a red cross (`CANCELAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
+  - The **`concepte`**, cleaned up (see below), below the chips.
+- The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`), a blue document (`EN_REMESA`), an orange return arrow (`RETORNAT`) or a red cross (`ANULLAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
 - The status cell and the row actions cell are **vertically centred** (`align-middle`): the row keeps `align-top` so the payment details stay at the top, but the status and the action buttons are aligned with the middle of the row.
-- `formatPagamentMotiu(motiu, createdAt)` (`src/lib/pagaments.ts`) cleans the motive **for display only** (the data in the database is not modified):
+- `formatPagamentConcepte(concepte, createdAt)` (`src/lib/pagaments.ts`) cleans the concept **for display only** (the data in the database is not modified):
   - The old motive (`Pagament de la quota 'LLICENCIA', categoria 'SUB_23', generada el dia '10/12/2026'`) is converted to the current format (`Quota «Llicència» · SUB_23`).
   - Any motive loses its trailing date (`…, generat el 11/12/2026` or `…, generada el dia '…'`), and the date is added back **always from `createdAt`**, so every row shows the same format and the same day (the one of the *Creat* column).
-  - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the motive.
+  - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the concept.
 - `src/components/pagaments/PagamentRowActions.tsx` renders the two icon buttons (check = pay, cross = cancel). **They only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
 - Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.

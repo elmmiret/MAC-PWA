@@ -48,8 +48,8 @@ router.post('/preview/:type', ...adminOnly, (req, res) => controller.previewByCa
  *       Es crea un pagament per a cada usuari de les categories indicades que no sigui
  *       administrador. L'estat d'admin només viu al claim `admin` de Firebase, de manera
  *       que els usuaris administradors es descarten i no generen cap pagament.
- *       Si alguna combinació de tipus i categoria no té quota config activa, no es crea
- *       res i la resposta (HTTP 400) inclou la llista completa de combinacions que falten.
+ *       El període de facturació és obligatori: identifica el cobrament i evita que
+ *       el mateix cobrament es generi dues vegades.
  *     tags: [Pagaments]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -94,7 +94,7 @@ router.patch('/paid', ...adminOnly, (req, res) => controller.markPaid(req, res))
  * @swagger
  * /api/pagaments/canceled:
  *   patch:
- *     summary: Marca com a CANCELAT els pagaments indicats (només si estan PENDENTS)
+ *     summary: Marca com a ANULLAT els pagaments indicats (només si estan PENDENTS)
  *     description: >
  *       Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
  *       Tots els pagaments han d'estar en estat PENDENT: si n'hi ha algun que no,
@@ -209,7 +209,7 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *         required: false
  *         schema:
  *           type: string
- *           enum: [PENDENT, PAGAT, CANCELAT]
+ *           enum: [PENDENT, EN_REMESA, PAGAT, RETORNAT, ANULLAT]
  *         description: Només pagaments amb l'estat indicat
  *       - in: query
  *         name: preuMinim

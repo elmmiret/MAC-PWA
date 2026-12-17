@@ -87,6 +87,8 @@ function nullableDateTime(value: string): string | null {
 }
 
 function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
+  // El formulari només envía els camps que gestiona: la resta (per exemple, les
+  // dades bancàries de la domiciliació SEPA) es queda com estan a la base de dades.
   return {
     entrenador: values.entrenador === 'on',
     emailSecundari: nullableText(values.emailSecundari),
@@ -110,7 +112,7 @@ function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
     dataBaixa: nullableDateTime(values.dataBaixa),
     dataAltaProva: nullableDateTime(values.dataAltaProva),
     iban: nullableText(values.iban),
-  } satisfies Required<UpdateUsuariDTO>;
+  } satisfies UpdateUsuariDTO;
 }
 
 function validateForm(values: FormValues): string | null {

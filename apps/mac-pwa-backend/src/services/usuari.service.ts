@@ -1,12 +1,13 @@
-import { Prisma, TDocument, TEstat, TSexe } from '@prisma/client';
+import { Prisma, TDocument, TEstat, TMetodePagament, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { CategoriaRepository } from '../repositories/categoria.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildUsuariWhere } from './usuariFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
-import { isValidDateOnly } from '../utils/zoned-date.js';
+import { isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
 import { isMinor } from '../utils/age.js';
 import { firebaseAdmin } from '../config/firebase.js';
+import { MAX_IBAN_LENGTH, MAX_NIF_LENGTH, MAX_SEPA_ID_LENGTH } from '../config/sepa.js';
 import type {
     MeUsuariResponseDTO,
     OperacioUsuariResponseDTO,
@@ -66,6 +67,12 @@ export class UsuariService implements IUsuariService {
             dataBaixa: usuari.dataBaixa?.toISOString() ?? null,
             dataAltaProva: usuari.dataAltaProva?.toISOString() ?? null,
             iban: usuari.iban,
+            // Dades bancàries per a la domiciliació SEPA.
+            metodePagamentDefecte: usuari.metodePagamentDefecte,
+            nomTitularCompte: usuari.nomTitularCompte,
+            nifTitularCompte: usuari.nifTitularCompte,
+            idMandat: usuari.idMandat,
+            dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
             pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
@@ -105,6 +112,9 @@ export class UsuariService implements IUsuariService {
             dataBaixa: usuari.dataBaixa?.toISOString() ?? null,
             dataAltaProva: usuari.dataAltaProva?.toISOString() ?? null,
             iban: usuari.iban,
+            // Dades bancàries per a la domiciliació SEPA.
+            metodePagamentDefecte: usuari.metodePagamentDefecte,
+            idMandat: usuari.idMandat,
         };
     }
 
@@ -193,6 +203,19 @@ export class UsuariService implements IUsuariService {
                 cognom2: dto.cognom2.trim(),
                 iban,
                 ...(tutor ?? {}),
+                // Dades bancàries per a la domiciliació SEPA. El titular del compte
+                // és l'usuari, o el tutor legal si és menor d'edat.
+                metodePagamentDefecte: dto.metodePagamentDefecte ?? TMetodePagament.SEPA,
+                nomTitularCompte: (
+                    dto.nomTitularCompte?.trim()
+                    || tutor?.nomTutor
+                    || `${dto.nom.trim()} ${dto.cognom1.trim()} ${dto.cognom2.trim()}`
+                ),
+                nifTitularCompte: dto.nifTitularCompte?.trim() || tutor?.numeroDocumentTutor || null,
+                // El full d'inscripció es signa el dia del registre.
+                dataSignaturaMandat: dto.dataSignaturaMandat
+                    ? new Date(dto.dataSignaturaMandat)
+                    : new Date(todayInAppTimeZone()),
             }, categoria?.id ?? null);
 
             return this.mapToUsuariResponseDTO(usuari);
@@ -247,6 +270,8 @@ export class UsuariService implements IUsuariService {
             sexe,
             tipusDocument,
             tipusDocumentTutor,
+            metodePagamentDefecte,
+            dataSignaturaMandat,
             ...rest
         } = dto;
         const data: Prisma.UsuariUpdateInput = { ...rest };
@@ -254,6 +279,14 @@ export class UsuariService implements IUsuariService {
         if (sexe !== undefined) data.sexe = sexe as TSexe | null;
         if (tipusDocument !== undefined) data.tipusDocument = tipusDocument as TDocument | null;
         if (tipusDocumentTutor !== undefined) data.tipusDocumentTutor = tipusDocumentTutor as TDocument | null;
+        if (metodePagamentDefecte !== undefined) {
+            data.metodePagamentDefecte = metodePagamentDefecte as TMetodePagament;
+        }
+        if (dataSignaturaMandat !== undefined) {
+            data.dataSignaturaMandat = dataSignaturaMandat === null
+                ? null
+                : this.parseDate(dataSignaturaMandat);
+        }
         if (dataNaixement !== undefined) {
             if (dataNaixement === null) {
                 throw new Error('La data de naixement no pot ser buida.');
@@ -308,6 +341,9 @@ export class UsuariService implements IUsuariService {
             }
         }
 
+        // Validació de les dades bancàries per a la domiciliació SEPA.
+        this.validateDadesBancaries(dto);
+
         const finalDataInscripcio = dto.dataInscripcio !== undefined
             ? this.parseDate(dto.dataInscripcio)
             : existing.dataInscripcio;
@@ -324,6 +360,40 @@ export class UsuariService implements IUsuariService {
         }
         if (finalDataInscripcio && finalDataAltaProva && finalDataInscripcio < finalDataAltaProva) {
             throw new Error('dataInscripcio ha de ser igual o posterior a dataAltaProva.');
+        }
+    }
+
+    // Valida les dades bancàries de la domiciliació SEPA. Les dades poden quedar
+    // incompletes (l'administrador les pot completar més endavant): el que sí que
+    // es comprova és que els valors que s'enviïn tinguin un format vàlid.
+    private validateDadesBancaries(dto: UpdateUsuariDTO): void {
+        if (dto.iban !== undefined && dto.iban !== null) {
+            const iban = dto.iban.trim();
+            if (iban.length > MAX_IBAN_LENGTH) {
+                throw new Error(`L'IBAN no pot tenir més de ${MAX_IBAN_LENGTH} caràcters.`);
+            }
+        }
+
+        if (dto.idMandat !== undefined && dto.idMandat !== null) {
+            const idMandat = dto.idMandat.trim();
+            if (idMandat.length > MAX_SEPA_ID_LENGTH) {
+                throw new Error(`L'identificador del mandat no pot tenir més de ${MAX_SEPA_ID_LENGTH} caràcters.`);
+            }
+        }
+
+        if (dto.nifTitularCompte !== undefined && dto.nifTitularCompte !== null) {
+            const nif = dto.nifTitularCompte.trim();
+            if (nif.length > MAX_NIF_LENGTH) {
+                throw new Error(`El NIF del titular del compte no pot tenir més de ${MAX_NIF_LENGTH} caràcters.`);
+            }
+        }
+
+        // La data de signatura del mandat és una data real: no pot ser futura.
+        if (dto.dataSignaturaMandat !== undefined && dto.dataSignaturaMandat !== null) {
+            const dataSignatura = this.parseDate(dto.dataSignaturaMandat);
+            if (dataSignatura && dataSignatura.getTime() > Date.now()) {
+                throw new Error('La data de signatura del mandat no pot ser futura.');
+            }
         }
     }
 
