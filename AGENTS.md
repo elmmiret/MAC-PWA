@@ -26,7 +26,7 @@ From `mac-pwa-backend/`:
 - `npm run build` compiles TypeScript with `tsc`.
 - `npm run start` runs the compiled server from `dist/src/index.js`.
 - `npm run set-admin-claim` runs `scripts/set-admin-claim.ts`.
-- `npm test` is a placeholder and intentionally exits with an error because no tests are defined.
+- `npm test` runs the unit tests with the Node test runner (`node --import tsx --test "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
 - `postinstall` runs `prisma skills sync` and `prisma generate` when dependencies are installed.
 
 ## Backend specifics
@@ -63,6 +63,19 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
+
+## The SEPA kernel (backend)
+
+The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/utils/sepa/` and are covered by the unit tests in `apps/mac-pwa-backend/tests/sepa/` (`node:test`, no new dependencies):
+
+- `identifiers.ts` — `compactUuid()` (36 → 32 characters), `base62FromUuid()` (128 bits → 22 characters), `buildEndToEndId()` (`PAG` + UUID, 35 characters), `buildMsgId()` (`REM` + `YYYYMMDDHHmmss` + 12 characters, 29), `buildPmtInfId()` (MsgId + sequence, 34), `buildMndtId()` (`MND-` + Base62, 26) and `assertSepaId()`, which is the **mandatory check that every identifier is between 1 and 35 characters**.
+  - `buildMsgId()` uses the app timezone (`formatTimestampInAppTimeZone()` in `src/utils/zoned-date.ts`), so the timestamp is the club's local time.
+- `text.ts` — `netejarTextSepa(text, longitudMaxima)`: strips the accents (NFD + combining marks), turns «l·l» into «ll» and «·» into a space, removes the characters outside the SEPA charset (`A-Za-z0-9 /-?:().,'+`), collapses the spaces and truncates. The characters that are removed act as word separators (so `SUB_20` becomes `SUB 20`).
+- `iban.ts` — `normalizeIban()` (uppercase, no spaces) and `validarIban()` (ISO 13616 format + MOD 97-10 checksum).
+- `nif.ts` — `validarNif()`: DNI, NIE and company NIF (CIF) with their control letter or digit.
+- `amount.ts` — `toCents()`, `formatCents()`, `formatAmount()` and `sumCents()`: **every sum is computed in integer cents** and always printed with two decimals (`45.10`), so the `CtrlSum` of the remittance is exact.
+- `xml.ts` — a minimal XML serializer (`escapeXml()`, `renderXml()`, `renderDocument()`) with two-space indentation. There is no XML dependency.
+- `pain008.ts` — `buildPain008()` assembles the `pain.008.001.02` document with **the exact structure of the club's XML file**: `GrpHdr` (with `MsgId`, `CreDtTm`, `NbOfTxs`, `CtrlSum` and `InitgPty`), one `<PmtInf>` block per payment sequence (`SeqTp`), `BtchBookg`, `PmtTpInf` (`SvcLvl`/`LclInstrm`/`SeqTp`), `ReqdColltnDt`, `Cdtr`, `CdtrAcct`, `CdtrAgt`, `UltmtCdtr`, `CdtrSchmeId` and one `<DrctDbtTxInf>` per receipt (with `PmtId`, `InstdAmt`, `DrctDbtTx/MndtRltdInf`, an empty `DbtrAgt/FinInstnId`, `Dbtr` with `PrvtId/Othr/Issr=NIF`, `DbtrAcct` and `RmtInf/Ustrd`).
 
 ## Editing the SEPA bank data of a user
 
