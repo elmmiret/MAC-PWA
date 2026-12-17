@@ -53,6 +53,19 @@ export function formatDateInAppTimeZone(date: Date): string {
     return `${day}/${month}/${parts.year}`;
 }
 
+// Marca de temps (YYYYMMDDHHmmss) d'un instant en la zona horària de l'aplicació.
+// És el format que s'empra a l'identificador del missatge SEPA (MsgId).
+export function formatTimestampInAppTimeZone(date: Date): string {
+    const parts = getParts(date);
+    const year = String(parts.year);
+    const month = String(parts.month).padStart(2, '0');
+    const day = String(parts.day).padStart(2, '0');
+    const hour = String(parts.hour).padStart(2, '0');
+    const minute = String(parts.minute).padStart(2, '0');
+    const second = String(parts.second).padStart(2, '0');
+    return `${year}${month}${day}${hour}${minute}${second}`;
+}
+
 // Converteix un dia (AAAA-MM-DD) i una hora local de la zona de l'aplicació en un instant UTC.
 function zonedTimeToUtc(dateOnly: string, hour: number, minute: number, second: number, millisecond: number): Date {
     const [year, month, day] = dateOnly.split('-').map(Number);
