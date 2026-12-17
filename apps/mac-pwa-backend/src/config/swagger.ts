@@ -138,6 +138,11 @@ const options: swaggerJSDoc.Options = {
                     type: 'object',
                     properties: {
                         nom: { type: 'string' },
+                        tipusSequenciaDefecte: {
+                            type: 'string',
+                            enum: ['RCUR', 'OOFF', 'FRST', 'FNAL'],
+                            description: 'Seqüència de pagament per defecte dels rebuts de la quota (SeqTp del fitxer SEPA).',
+                        },
                     },
                 },
                 AddTemporadesQuotaConfigDTO: {

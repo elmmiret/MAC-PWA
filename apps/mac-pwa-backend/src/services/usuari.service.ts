@@ -193,6 +193,18 @@ export class UsuariService implements IUsuariService {
         // del tutor s'ignorEN (no tenen sentit).
         const tutor = isMinor(dto.dataNaixement) ? this.validateTutor(dto) : null;
 
+        // El paquet de dades bancàries ha d'anar sencer: l'IBAN és obligatori i
+        // el titular del compte en són el DNI/NIE (el de l'usuari o, si és menor,
+        // el del tutor legal). El número de mandat el genera la base de dades.
+        const nomTitularCompte = dto.nomTitularCompte?.trim()
+            || tutor?.nomTutor
+            || `${dto.nom.trim()} ${dto.cognom1.trim()} ${dto.cognom2.trim()}`;
+        const nifTitularCompte = dto.nifTitularCompte?.trim() || tutor?.numeroDocumentTutor || '';
+
+        if (!nifTitularCompte) {
+            throw new Error("Cal indicar el NIF del titular del compte (el DNI/NIE de l'usuari).");
+        }
+
         const categoria = await this.categoriaRepository.findByBirthYear(Number(dto.dataNaixement.slice(0, 4)));
 
         try {
@@ -209,12 +221,8 @@ export class UsuariService implements IUsuariService {
                 // Dades bancàries per a la domiciliació SEPA. El titular del compte
                 // és l'usuari, o el tutor legal si és menor d'edat.
                 metodePagamentDefecte: dto.metodePagamentDefecte ?? TMetodePagament.SEPA,
-                nomTitularCompte: (
-                    dto.nomTitularCompte?.trim()
-                    || tutor?.nomTutor
-                    || `${dto.nom.trim()} ${dto.cognom1.trim()} ${dto.cognom2.trim()}`
-                ),
-                nifTitularCompte: dto.nifTitularCompte?.trim() || tutor?.numeroDocumentTutor || null,
+                nomTitularCompte,
+                nifTitularCompte,
                 // El full d'inscripció es signa el dia del registre.
                 dataSignaturaMandat: dto.dataSignaturaMandat
                     ? new Date(dto.dataSignaturaMandat)
@@ -352,7 +360,7 @@ export class UsuariService implements IUsuariService {
         }
 
         // Validació de les dades bancàries per a la domiciliació SEPA.
-        this.validateDadesBancaries(existing, dto);
+        this.validateDadesBancaries(existing, dto, isAdmin);
 
         const finalDataInscripcio = dto.dataInscripcio !== undefined
             ? this.parseDate(dto.dataInscripcio)
@@ -379,7 +387,7 @@ export class UsuariService implements IUsuariService {
     // (l'administrador les pot completar més endavant); el que sí que es
     // comprova sempre és que els valors enviats tinguin un format vàlid i que,
     // si l'usuari es domicilia per SEPA, les dades del compte estiguin completes.
-    private validateDadesBancaries(existing: UsuariWithPayments, dto: UpdateUsuariDTO): void {
+    private validateDadesBancaries(existing: UsuariWithPayments, dto: UpdateUsuariDTO, isAdmin: boolean): void {
         if (
             dto.metodePagamentDefecte !== undefined
             && !Object.values(TMetodePagament).includes(dto.metodePagamentDefecte as TMetodePagament)
@@ -424,6 +432,20 @@ export class UsuariService implements IUsuariService {
         // La data de signatura del mandat és una data real: no pot ser futura.
         if (finalSignatura && finalSignatura.getTime() > Date.now()) {
             throw new Error('La data de signatura del mandat no pot ser futura.');
+        }
+
+        // El paquet de dades bancàries (IBAN, titular del compte, NIF del titular
+        // i número de mandat) s'ha de mantenir sencer: o hi ha tot, o no hi ha
+        // res. La data de signatura del mandat no en forma part perquè pot
+        // variar amb el temps.
+        // Els comptes d'administració queden fora: només gestionen el club i no
+        // es domicilien, així que les seves dades bancàries són irrelevants.
+        const campsDelPaquet = [finalIban, finalTitular?.trim() ?? '', finalNif?.trim() ?? '', finalMandat?.trim() ?? ''];
+        const campsEmplenats = campsDelPaquet.filter((valor) => valor !== '').length;
+        if (!isAdmin && campsEmplenats !== 0 && campsEmplenats !== campsDelPaquet.length) {
+            throw new Error(
+                'Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s’han d’emplenar totes o cap.',
+            );
         }
 
         // Un usuari que passa a-SEPA necessita les dades del compte completes.

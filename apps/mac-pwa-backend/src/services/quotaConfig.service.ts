@@ -1,4 +1,4 @@
-import { Prisma, TQuota } from '@prisma/client';
+import { Prisma, TQuota, TTipusSequencia } from '@prisma/client';
 import type {
     CreateQuotaConfigDTO,
     DeleteQuotaConfigsDTO,
@@ -107,6 +107,9 @@ export class QuotaConfigService implements IQuotaConfigService {
     private mapUpdateDTOToPrisma(dto: UpdateQuotaConfigDTO): Prisma.QuotaConfigUpdateInput {
         return {
             ...(dto.nom === undefined ? {} : { nom: dto.nom }),
+            ...(dto.tipusSequenciaDefecte === undefined
+                ? {}
+                : { tipusSequenciaDefecte: dto.tipusSequenciaDefecte as TTipusSequencia }),
         };
     }
 
@@ -140,11 +143,17 @@ export class QuotaConfigService implements IQuotaConfigService {
     }
 
     async update(id: string, dto: UpdateQuotaConfigDTO): Promise<QuotaConfigResponseDTO> {
-        if (dto.nom === undefined) {
-            throw new Error('Només es pot editar el nom.');
+        if (dto.nom === undefined && dto.tipusSequenciaDefecte === undefined) {
+            throw new Error('No s\'ha indicat cap camp per editar.');
         }
         if (dto.nom !== undefined && !dto.nom.trim()) {
             throw new Error('El nom no pot estar buit.');
+        }
+        if (
+            dto.tipusSequenciaDefecte !== undefined
+            && !Object.values(TTipusSequencia).includes(dto.tipusSequenciaDefecte as TTipusSequencia)
+        ) {
+            throw new Error(`Seqüència de pagament invàlida: ${dto.tipusSequenciaDefecte}.`);
         }
 
         try {

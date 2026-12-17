@@ -20,6 +20,8 @@ export interface DeleteQuotaConfigsDTO {
 
 export interface UpdateQuotaConfigDTO {
     nom?: string;
+    // Seqüència de pagament per defecte dels rebuts d'aquesta quota.
+    tipusSequenciaDefecte?: TipusSequencia;
 }
 
 export interface AddTemporadesQuotaConfigDTO {

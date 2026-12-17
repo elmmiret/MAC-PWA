@@ -158,7 +158,11 @@ router.delete('/delete', ...adminOnly, (req, res) => controller.deleteMany(req, 
  * @swagger
  * /api/quotaConfigs/edit/{id}:
  *   patch:
- *     summary: Edita el nom d'una QuotaConfig
+ *     summary: Edita el nom i la seqüència de pagament d'una QuotaConfig
+ *     description: >
+ *       Es pot canviar el nom de la quota i la seqüència de pagament per defecte
+ *       dels seus rebuts (RCUR, OOFF, FRST o FNAL), que és el camp SeqTp del
+ *       fitxer SEPA.
  *     tags: [QuotaConfig]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
