@@ -77,6 +77,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
   - The categories with **no active quota config are skipped** (not an error) and reported in `omesosSenseQuotaActiva`; the preview (`POST /api/pagaments/preview/{type}`, same body) lists them before generating.
   - The response is a `GeneracioPagamentsResponseDTO` (`{ creats, omesosJaExistents, omesosSenseQuotaActiva }`).
   - Each receipt gets its `EndToEndId` (`PAG` + the UUID without dashes, 35 characters) and its `concepte` (`Quota «Llicència» · SUB_20 · 2026-12`).
+  - The billing period (`periodeFacturacio`) has a **closed format, `AAAA-MM`** (e.g. `2026-12`), validated by `validatePeriodeFacturacio()` in `src/utils/periodes.ts`. It is not free text on purpose: the idempotency check compares the string **literally**, so a free-text period (`2026/2027` vs `2026-12`) would let the same member be billed twice for the same month. The same validation applies to the `periodeFacturacio` filter of the paginated list (HTTP 400). The frontend duplicates the validator in `src/lib/pagaments.ts` (`isValidPeriodeFacturacio()`), because the `shared` package only exports types.
 - `PATCH /api/pagaments/{id}` edits the **amount** and the **payment method** of a `PENDENT` receipt (`{ preu?, metodePagament? }`).
 - `PATCH /api/pagaments/{id}/marcar-retornat` marks a `PAGAT` receipt as returned by the bank (`{ motiu? }`): it stores `retornatEl` and `motiuRetorn`, clears `dataPagament` and **keeps the `remesaId`** (the accounting trail).
 - `POST /api/pagaments/{id}/reintentar` retries the collection of a returned receipt (`{ metodePagament, preu?, notaComissio?, jaPagat? }`):
@@ -84,6 +85,13 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
   - The new receipt is a **new row** with its own `EndToEndId` and `numeroIntent = max + 1` (the same receipt is never sent to the bank twice), `concepte` = `Reintent - <concepte original>` and `pagamentReintentatId` pointing to the original.
 - `DELETE /api/pagaments` **never deletes the receipts that already belong to a remittance** (`remesaId`): the response is `{ deleted, ambRemesa }`.
 - The new filters of `GET /api/pagaments/paginated` are `metodePagament`, `periodeFacturacio` and `remesaId`; the free text search also looks at the `EndToEndId` (the reference the bank returns when a receipt is returned).
+
+## The billing period
+
+- The billing period of a receipt (`Pagament.periodeFacturacio`) is a **month**: the format `AAAA-MM` (`2026-12`). It is the idempotency key of the generation, so it has to be unambiguous.
+- **One receipt per (member, quota config, month)**: the same member can be billed once per month with the same quota, and once per month with **each** quota (a licence and an activity are two different receipts of the same month).
+- The **exceptions** are the ones that create a new row on purpose: the `ANULLAT` receipts (they do not block a new charge) and the **retries** (`POST /api/pagaments/{id}/reintentar`, which creates a new row with `numeroIntent = max + 1`).
+- The `temporadesAplicada` of the quota config are **not** part of the key: they are only used by the `temporada` filter of the quota configs endpoint and by the UI. What the generation does check is that the quota config is **active**.
 
 ## The SEPA kernel (backend)
 
