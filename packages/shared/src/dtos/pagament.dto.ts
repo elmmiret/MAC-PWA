@@ -34,6 +34,9 @@ export interface ResumCategoriaDTO {
     preuBase: number;
     // Nombre d'usuaris no administradors als que se'ls generarà un pagament.
     numUsuaris: number;
+    // Nombre d'usuaris que ja tenen un pagament del mateix període (no se'ls
+    // generarà un altre).
+    numUsuarisJaExistents?: number;
 }
 
 // Resposta de la previsualització de la generació de pagaments per categories.
@@ -43,6 +46,17 @@ export interface PagamentsPreviewResponseDTO {
     combinacionsFaltants: CombinacioFaltantDTO[];
     // Resum per categoria amb QuotaConfig activa.
     resum: ResumCategoriaDTO[];
+}
+
+// Resum del resultat de generar pagaments per categories.
+export interface GeneracioPagamentsResponseDTO {
+    // Nombre de pagaments creats.
+    creats: number;
+    // Nombre de pagaments que ja existien per al mateix període: no es tornen a crear.
+    omesosJaExistents: number;
+    // Combinacions tipus + categoria que no tenien quota config activa i, per tant,
+    // no s'ha generat cap pagament.
+    omesosSenseQuotaActiva: CombinacioFaltantDTO[];
 }
 
 export interface UpdatePagamentsEstatDTO {

@@ -303,8 +303,12 @@ function AdminPagaments() {
 
     try {
       if (pendingAction === 'delete') {
-        const result = await apiDelete<{ deleted: number }>('/pagaments', payload);
-        setSuccess(`S’han eliminat ${result.deleted} pagaments.`);
+        const result = await apiDelete<{ deleted: number; ambRemesa: number }>('/pagaments', payload);
+        setSuccess(
+          result.ambRemesa > 0
+            ? `S’han eliminat ${result.deleted} pagaments. ${result.ambRemesa} no s’han esborrat perquè pertanyen a una remesa.`
+            : `S’han eliminat ${result.deleted} pagaments.`,
+        );
       } else {
         const result = await apiPatch<{ updated: number }>(`/pagaments/${pendingAction}`, payload);
         setSuccess(
@@ -670,9 +674,26 @@ function AdminPagaments() {
         <PagamentCreateDialog
           categories={categoriesQuery.data ?? []}
           onClose={() => setIsCreateOpen(false)}
-          onCreated={(created) => {
+          onCreated={(resumen) => {
             setIsCreateOpen(false);
-            setSuccess(`S’han creat ${created} pagaments.`);
+
+            const avisos: string[] = [`S’han creat ${resumen.creats} pagaments.`];
+            if (resumen.omesosJaExistents > 0) {
+              avisos.push(
+                `${resumen.omesosJaExistents} ${
+                  resumen.omesosJaExistents === 1 ? 'pagament ja existia' : 'pagaments ja existien'
+                } per al mateix període i no s’han tornat a crear.`,
+              );
+            }
+            if (resumen.omesosSenseQuotaActiva.length > 0) {
+              avisos.push(
+                `No s’han facturat ${resumen.omesosSenseQuotaActiva.length} ${
+                  resumen.omesosSenseQuotaActiva.length === 1 ? 'categoria' : 'categories'
+                } perquè no tenen quota activa.`,
+              );
+            }
+            setSuccess(avisos.join(' '));
+
             // Se invalidan todas las combinaciones de filtros: los pagaments nuevos
             // pueden aparecer en cualquiera de ellas.
             void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });

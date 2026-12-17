@@ -1,5 +1,6 @@
-import { Prisma, TEstat, TQuota } from '@prisma/client';
-import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
+import { Prisma, TEstat, TMetodePagament, TQuota } from '@prisma/client';
+import type { MetodePagament, PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
+import { MAX_PERIODE_LENGTH } from '../config/sepa.js';
 import { InvalidFilterError } from '../utils/errors.js';
 import { MAX_SEARCH_LENGTH, assertBoolean, assertDateOnly, assertNonNegativeNumber, assertUuid, escapeLike } from '../utils/filters.js';
 import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
@@ -7,7 +8,17 @@ import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 // Nombre màxim de paraules que es tenen en compte a la cerca.
 const MAX_SEARCH_TOKENS = 10;
 
-type SimpleFilterParam = 'cerca' | 'categoriaId' | 'tipus' | 'estat' | 'preuMinim' | 'preuMaxim' | 'usuariId';
+type SimpleFilterParam =
+    | 'cerca'
+    | 'categoriaId'
+    | 'tipus'
+    | 'estat'
+    | 'metodePagament'
+    | 'periodeFacturacio'
+    | 'remesaId'
+    | 'preuMinim'
+    | 'preuMaxim'
+    | 'usuariId';
 
 type DateRangeStartParam = 'dataCreacioInici' | 'dataPagamentInici';
 
@@ -20,6 +31,9 @@ const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma
     { param: 'categoriaId', build: buildCategoriaFilter },
     { param: 'tipus', build: buildTipusFilter },
     { param: 'estat', build: buildEstatFilter },
+    { param: 'metodePagament', build: buildMetodePagamentFilter },
+    { param: 'periodeFacturacio', build: buildPeriodeFacturacioFilter },
+    { param: 'remesaId', build: buildRemesaFilter },
     { param: 'preuMinim', build: buildPreuMinimFilter },
     { param: 'preuMaxim', build: buildPreuMaximFilter },
     { param: 'usuariId', build: buildUsuariIdFilter },
@@ -46,7 +60,7 @@ const DATE_RANGE_FILTERS: {
     },
 ];
 
-// Cerca textual al nom, cognoms i número de soci de l'usuari del pagament.
+// Cerca textual al nom, cognoms, número de soci i referència SEPA del rebut.
 // Totes les paraules han d'aparèixer (AND entre paraules) i cada paraula pot
 // aparèixer en qualsevol dels camps (OR entre camps).
 function buildCercaFilter(raw: string): Prisma.PagamentWhereInput | null {
@@ -59,16 +73,17 @@ function buildCercaFilter(raw: string): Prisma.PagamentWhereInput | null {
     if (tokens.length === 0) return null;
 
     return {
-        usuari: {
-            AND: tokens.map((token) => ({
-                OR: [
-                    { nom: { contains: token, mode: 'insensitive' } },
-                    { cognom1: { contains: token, mode: 'insensitive' } },
-                    { cognom2: { contains: token, mode: 'insensitive' } },
-                    { numeroSoci: { contains: token, mode: 'insensitive' } },
-                ],
-            })),
-        },
+        AND: tokens.map((token) => ({
+            OR: [
+                { usuari: { nom: { contains: token, mode: 'insensitive' } } },
+                { usuari: { cognom1: { contains: token, mode: 'insensitive' } } },
+                { usuari: { cognom2: { contains: token, mode: 'insensitive' } } },
+                { usuari: { numeroSoci: { contains: token, mode: 'insensitive' } } },
+                // Referència única del rebut a SEPA (EndToEndId): el banc la pot
+                // retornar quan un rebut és retornat.
+                { idExtremAExtrem: { contains: token, mode: 'insensitive' } },
+            ],
+        })),
     };
 }
 
@@ -84,6 +99,21 @@ function buildTipusFilter(raw: string): Prisma.PagamentWhereInput {
 
 function buildEstatFilter(raw: string): Prisma.PagamentWhereInput {
     return { estat: raw as TEstat };
+}
+
+// Mètode de pagament del rebut (SEPA, efectiu, Bizum o transferència).
+function buildMetodePagamentFilter(raw: string): Prisma.PagamentWhereInput {
+    return { metodePagament: raw as TMetodePagament };
+}
+
+// Període facturat del rebut (p. ex. «2026-12»).
+function buildPeriodeFacturacioFilter(raw: string): Prisma.PagamentWhereInput {
+    return { periodeFacturacio: raw };
+}
+
+// Remesa SEPA on ha entrat el rebut.
+function buildRemesaFilter(raw: string): Prisma.PagamentWhereInput {
+    return { remesaId: raw };
 }
 
 function buildPreuMinimFilter(raw: string): Prisma.PagamentWhereInput {
@@ -163,6 +193,27 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
             throw new InvalidFilterError(`Estat de pagament invàlid: ${estat}.`);
         }
         filters.estat = estat as PagamentEstat;
+    }
+
+    const metodePagament = getRawValue(query, 'metodePagament');
+    if (metodePagament) {
+        if (!Object.values(TMetodePagament).includes(metodePagament as TMetodePagament)) {
+            throw new InvalidFilterError(`Mètode de pagament invàlid: ${metodePagament}.`);
+        }
+        filters.metodePagament = metodePagament as MetodePagament;
+    }
+
+    const periodeFacturacio = getRawValue(query, 'periodeFacturacio');
+    if (periodeFacturacio) {
+        if (periodeFacturacio.length > MAX_PERIODE_LENGTH) {
+            throw new InvalidFilterError(`El període de facturació és massa llarg (màxim ${MAX_PERIODE_LENGTH} caràcters).`);
+        }
+        filters.periodeFacturacio = periodeFacturacio;
+    }
+
+    const remesaId = getRawValue(query, 'remesaId');
+    if (remesaId) {
+        filters.remesaId = assertUuid(remesaId, 'remesa');
     }
 
     const preuMinim = getRawValue(query, 'preuMinim');

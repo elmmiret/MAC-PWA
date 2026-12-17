@@ -49,7 +49,10 @@ router.post('/preview/:type', ...adminOnly, (req, res) => controller.previewByCa
  *       administrador. L'estat d'admin només viu al claim `admin` de Firebase, de manera
  *       que els usuaris administradors es descarten i no generen cap pagament.
  *       El període de facturació és obligatori: identifica el cobrament i evita que
- *       el mateix cobrament es generi dues vegades.
+ *       el mateix cobrament es generi dues vegades (els rebuts que ja existeixen
+ *       per al mateix període es ometen).
+ *       Les categories que no tenen cap quota config activa no es facturen: s'ometen
+ *       i es retornen a `omesosSenseQuotaActiva`.
  *     tags: [Pagaments]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -63,10 +66,94 @@ router.post('/preview/:type', ...adminOnly, (req, res) => controller.previewByCa
  *         application/json:
  *           schema: { $ref: '#/components/schemas/CreatePagamentsByCategoriesDTO' }
  *     responses:
- *       201: { description: Pagaments creats }
- *       400: { description: Dades invàlides o QuotaConfig activa absent }
+ *       201:
+ *         description: Resum de la generació en format GeneracioPagamentsResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/GeneracioPagamentsResponseDTO'
+ *       400: { description: Dades invàlides }
  */
 router.post('/byCategories/:type', ...adminOnly, (req, res) => controller.createByCategories(req, res));
+
+/**
+ * @swagger
+ * /api/pagaments/{id}:
+ *   patch:
+ *     summary: Edita l'import i el mètode de pagament d'un pagament
+ *     description: >
+ *       Només es poden editar els rebuts en estat PENDENT. L'import es desa
+ *       arrodonit a dos decimals.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdatePagamentDTO' }
+ *     responses:
+ *       200: { description: Pagament actualitzat }
+ *       400: { description: El pagament no existeix o no està en estat PENDENT }
+ */
+router.patch('/:id', ...adminOnly, (req, res) => controller.update(req, res));
+
+/**
+ * @swagger
+ * /api/pagaments/{id}/marcar-retornat:
+ *   patch:
+ *     summary: Marca un pagament pagat com a retornat pel banc
+ *     description: >
+ *       Només es pot marcar com a retornat un rebut que estigui PAGAT. El rebut
+ *       conserva la remesa a la què pertanyia i deixa de tenir data de pagament.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/MarcarRetornatDTO' }
+ *     responses:
+ *       200: { description: Pagament marcat com a retornat }
+ *       400: { description: El pagament no existeix o no està en estat PAGAT }
+ */
+router.patch('/:id/marcar-retornat', ...adminOnly, (req, res) => controller.marcarRetornat(req, res));
+
+/**
+ * @swagger
+ * /api/pagaments/{id}/reintentar:
+ *   post:
+ *     summary: Reintenta el cobrament d'un pagament retornat
+ *     description: >
+ *       Crea un rebut nou a partir d'un rebut retornat, amb el mateix període i
+ *       un número d'intent incrementat. El rebut nou té el seu propi EndToEndId:
+ *       el mateix rebut no es pot tornar a enviar a la banca.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/ReintentarPagamentDTO' }
+ *     responses:
+ *       201: { description: Rebut del reintent creat }
+ *       400: { description: El pagament no existeix, no està retornat o ja té un reintent actiu }
+ */
+router.post('/:id/reintentar', ...adminOnly, (req, res) => controller.reintentar(req, res));
 
 /**
  * @swagger

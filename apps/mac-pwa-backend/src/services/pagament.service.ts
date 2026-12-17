@@ -1,15 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma, TEstat, TMetodePagament, TQuota, TTipusSequencia } from '@prisma/client';
 import type {
     CombinacioFaltantDTO,
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
+    GeneracioPagamentsResponseDTO,
+    MarcarRetornatDTO,
     MePagamentResponseDTO,
     PagamentListResponseDTO,
     PagamentResponseDTO,
     PagamentsPaginatsFiltersDTO,
     PagamentsPreviewResponseDTO,
     PaginatedPagamentsResponseDTO,
+    ReintentarPagamentDTO,
     ResumCategoriaDTO,
+    UpdatePagamentDTO,
     UpdatePagamentsEstatDTO,
 } from 'shared';
 import type { IPagamentService } from '../interfaces/pagament.interface.js';
@@ -24,7 +29,8 @@ import { AdminClaimsService } from './adminClaims.service.js';
 import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
 import { MAX_CONCEPTE_LENGTH, MAX_PERIODE_LENGTH } from '../config/sepa.js';
-import { InvalidCursorError, MissingQuotaConfigsError } from '../utils/errors.js';
+import { InvalidCursorError } from '../utils/errors.js';
+import { buildEndToEndId } from '../utils/sepa/identifiers.js';
 
 // Categoria preparada per generar pagaments: la quota config activa (si n'hi ha)
 // i els usuaris als que se'ls generarà un pagament.
@@ -178,7 +184,7 @@ export class PagamentService implements IPagamentService {
     async createByCategories(
         type: string,
         dto: CreatePagamentsByCategoriesDTO,
-    ): Promise<PagamentResponseDTO[]> {
+    ): Promise<GeneracioPagamentsResponseDTO> {
         const tipus = this.parseType(type);
         const categoriaIds = [...new Set(dto.categoriaIds ?? [])];
 
@@ -186,18 +192,29 @@ export class PagamentService implements IPagamentService {
             throw new Error('Cal indicar almenys una categoria.');
         }
 
+        // Període facturat dels rebuts que es creuen.
+        const periodeFacturacio = this.validatePeriodeFacturacio(dto.periodeFacturacio);
+
         const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
 
-        // Si hi ha combinacions sense quota config activa, no es crea res i
-        // s'informen totes d'un cop, no només la primera.
-        if (faltants.length > 0) {
-            throw new MissingQuotaConfigsError(faltants, this.formatMissingMessage(faltants));
+        // Les categories sense quota config activa no es facturen: s'ometen i
+        // s'informa del motiu, en lloc d'impedir la generació de la resta.
+        const categoriesFacturables = categories.filter((categoria) => categoria.quotaConfig !== null);
+
+        // Si no hi ha cap usuari elegible (per exemple, perquè tots són
+        // administradors), no hi ha res a generar. Si en canvi les categories no
+        // tenen quota activa, no és un error: es reporten a la resposta.
+        const usuarisElegibles = categoriesFacturables.reduce(
+            (total, categoria) => total + categoria.usuaris.length,
+            0,
+        );
+        if (usuarisElegibles === 0 && faltants.length === 0) {
+            throw new Error('No hi ha usuaris no administradors associats a les categories indicades.');
         }
 
         const dataLimit = this.computeDataLimit();
-        // Període facturat dels rebuts que es creen.
-        const periodeFacturacio = this.validatePeriodeFacturacio(dto.periodeFacturacio);
         const createInputs: {
+            id: string;
             usuariId: string;
             quotaConfigId: string;
             preu: number;
@@ -206,15 +223,39 @@ export class PagamentService implements IPagamentService {
             periodeFacturacio: string;
             metodePagament: TMetodePagament;
             tipusSequencia: TTipusSequencia;
+            idExtremAExtrem: string;
         }[] = [];
 
-        for (const categoria of categories) {
+        let omesosJaExistents = 0;
+
+        for (const categoria of categoriesFacturables) {
             // Aquí ja se sap que totes les categories tenen quota config activa.
             const quotaConfig = categoria.quotaConfig!;
             const concepte = this.formatConcepte(tipus, categoria.tipus, periodeFacturacio);
 
+            // Idempotència: si l'usuari ja té un rebut del mateix període (amb un
+            // estat diferent d'ANULLAT), no se li'n crea un altre.
+            const usuariIds = categoria.usuaris.map((usuari) => usuari.id);
+            const jaTenenPagament = new Set(
+                await this.pagamentRepository.findUsuarisAmbPagamentDelPeriode(
+                    usuariIds,
+                    quotaConfig.id,
+                    periodeFacturacio,
+                ),
+            );
+
             for (const usuari of categoria.usuaris) {
+                if (jaTenenPagament.has(usuari.id)) {
+                    omesosJaExistents++;
+                    continue;
+                }
+
+                // L'id es genera aquí per poder calcular l'EndToEndId del rebut
+                // (l'identificador únic dins de la remesa SEPA).
+                const id = randomUUID();
+
                 createInputs.push({
+                    id,
                     usuariId: usuari.id,
                     quotaConfigId: quotaConfig.id,
                     preu: await this.computePreu(quotaConfig.preuBase, usuari.id),
@@ -224,16 +265,28 @@ export class PagamentService implements IPagamentService {
                     // El mètode de pagament el mana l'usuari i la seqüència, la quota.
                     metodePagament: usuari.metodePagamentDefecte,
                     tipusSequencia: quotaConfig.tipusSequenciaDefecte,
+                    idExtremAExtrem: buildEndToEndId(id),
                 });
             }
         }
 
         if (createInputs.length === 0) {
-            throw new Error('No hi ha usuaris no administradors associats a les categories indicades.');
+            // Tots els rebuts elegibles ja existien per al mateix període: no és
+            // un error, sinó que no hi ha res nou a crear.
+            return {
+                creats: 0,
+                omesosJaExistents,
+                omesosSenseQuotaActiva: faltants,
+            };
         }
 
-        const pagaments = await this.pagamentRepository.createMany(createInputs);
-        return pagaments.map((p) => this.mapToDTO(p));
+        await this.pagamentRepository.createMany(createInputs);
+
+        return {
+            creats: createInputs.length,
+            omesosJaExistents,
+            omesosSenseQuotaActiva: faltants,
+        };
     }
 
     // Previsualització de la generació: diu quines combinacions tipus + categoria
@@ -249,18 +302,35 @@ export class PagamentService implements IPagamentService {
             throw new Error('Cal indicar almenys una categoria.');
         }
 
+        const periodeFacturacio = this.validatePeriodeFacturacio(dto.periodeFacturacio);
+
         const { categories, faltants } = await this.prepareCategories(categoriaIds, tipus);
 
-        const resum: ResumCategoriaDTO[] = categories
-            .filter((categoria) => categoria.quotaConfig !== null)
-            .map((categoria) => ({
+        const resum: ResumCategoriaDTO[] = [];
+
+        for (const categoria of categories) {
+            if (!categoria.quotaConfig) continue;
+
+            // Usuaris que ja tenen un rebut del mateix període: no se'ls generarà
+            // un altre (idempotència).
+            const jaTenenPagament = new Set(
+                await this.pagamentRepository.findUsuarisAmbPagamentDelPeriode(
+                    categoria.usuaris.map((usuari) => usuari.id),
+                    categoria.quotaConfig.id,
+                    periodeFacturacio,
+                ),
+            );
+
+            resum.push({
                 categoriaId: categoria.id,
                 categoriaTipus: categoria.tipus,
-                quotaConfigId: categoria.quotaConfig!.id,
-                quotaConfigNom: categoria.quotaConfig!.nom,
-                preuBase: categoria.quotaConfig!.preuBase,
+                quotaConfigId: categoria.quotaConfig.id,
+                quotaConfigNom: categoria.quotaConfig.nom,
+                preuBase: categoria.quotaConfig.preuBase,
                 numUsuaris: categoria.usuaris.length,
-            }));
+                numUsuarisJaExistents: jaTenenPagament.size,
+            });
+        }
 
         return {
             tipus,
@@ -319,14 +389,6 @@ export class PagamentService implements IPagamentService {
         return { categories: prepared, faltants };
     }
 
-    // Missatge llegible amb la llista de combinacions que falten la quota config activa.
-    private formatMissingMessage(faltants: CombinacioFaltantDTO[]): string {
-        const llista = faltants
-            .map((combinacio) => `${combinacio.categoriaTipus} (${QUOTA_TIPUS_LABELS[combinacio.tipus]})`)
-            .join(', ');
-        return `Aquestes combinacions de tipus de quota i categoria no tenen cap configuració de quota activa: ${llista}.`;
-    }
-
     async markPaid(dto: UpdatePagamentsEstatDTO): Promise<number> {
         const { where, ids } = await this.resolveSelection(dto);
 
@@ -346,7 +408,7 @@ export class PagamentService implements IPagamentService {
         return this.pagamentRepository.updateEstatByWhere(where, TEstat.ANULLAT);
     }
 
-    async deleteMany(dto: DeletePagamentsDTO): Promise<number> {
+    async deleteMany(dto: DeletePagamentsDTO): Promise<{ deleted: number; ambRemesa: number }> {
         const { where, ids, filters } = await this.resolveSelection(dto);
 
         // Per seguretat no es permet esborrar tota la taula: si la selecció ve de
@@ -356,7 +418,125 @@ export class PagamentService implements IPagamentService {
             throw new Error('Cal filtrar la llista per poder eliminar els pagaments.');
         }
 
-        return this.pagamentRepository.deleteByWhere(where);
+        // Els pagaments que ja formen part d'una remesa no s'esborren.
+        const ambRemesa = await this.pagamentRepository.countAmbRemesa(where);
+        const deleted = await this.pagamentRepository.deleteByWhere(where);
+
+        return { deleted, ambRemesa };
+    }
+
+    // Edita un rebut pendent: l'import i el mètode de pagament (per exemple, un
+    // descompte o un canvi a efectiu).
+    async update(id: string, dto: UpdatePagamentDTO): Promise<PagamentListResponseDTO> {
+        const pagament = await this.pagamentRepository.findByIdWithRelations(id);
+        if (!pagament) {
+            throw new Error('El pagament no existeix.');
+        }
+
+        if (pagament.estat !== TEstat.PENDENT) {
+            throw new Error('Només es pot editar un pagament en estat PENDENT.');
+        }
+
+        const data: Prisma.PagamentUpdateInput = {};
+
+        if (dto.preu !== undefined) {
+            if (!Number.isFinite(dto.preu) || dto.preu <= 0) {
+                throw new Error('L’import del pagament ha de ser un número major que zero.');
+            }
+            data.preu = Math.round((dto.preu + Number.EPSILON) * 100) / 100;
+        }
+
+        if (dto.metodePagament !== undefined) {
+            data.metodePagament = dto.metodePagament as TMetodePagament;
+        }
+
+        if (Object.keys(data).length === 0) {
+            throw new Error('No s’ha indicat cap camp per editar.');
+        }
+
+        const actualitzat = await this.pagamentRepository.update(id, data);
+        return this.mapToListDTO(actualitzat);
+    }
+
+    // Marca un rebut com a retornat pel banc. Un rebut retornat conserva la
+    // remesa a la què pertanyia (traçabilitat) i deixa de tenir data de pagament.
+    async marcarRetornat(id: string, dto: MarcarRetornatDTO): Promise<PagamentListResponseDTO> {
+        const pagament = await this.pagamentRepository.findByIdWithRelations(id);
+        if (!pagament) {
+            throw new Error('El pagament no existeix.');
+        }
+
+        if (pagament.estat !== TEstat.PAGAT) {
+            throw new Error('Només es pot marcar com a retornat un pagament que estigui pagat.');
+        }
+
+        const actualitzat = await this.pagamentRepository.update(id, {
+            estat: TEstat.RETORNAT,
+            retornatEl: new Date(),
+            dataPagament: null,
+            motiuRetorn: dto.motiu?.trim() || null,
+        });
+
+        return this.mapToListDTO(actualitzat);
+    }
+
+    // Reintenta el cobrament d'un rebut retornat. El rebut nou és una fila
+    // nova (amb el seu propi EndToEndId), perquè el mateix rebut no es pot
+    // tornar a enviar a la banca.
+    async reintentar(id: string, dto: ReintentarPagamentDTO): Promise<PagamentListResponseDTO> {
+        const original = await this.pagamentRepository.findByIdWithRelations(id);
+        if (!original) {
+            throw new Error('El pagament no existeix.');
+        }
+
+        if (original.estat !== TEstat.RETORNAT) {
+            throw new Error('Només es pot reintentar el cobrament d’un pagament retornat.');
+        }
+
+        const reintentActiu = await this.pagamentRepository.findReintentActiu(original.id);
+        if (reintentActiu) {
+            throw new Error('Aquest pagament ja té un reintent actiu.');
+        }
+
+        const numeroIntent = await this.pagamentRepository.findMaxNumeroIntent(
+            original.usuariId,
+            original.quotaConfigId,
+            original.periodeFacturacio,
+        ) + 1;
+
+        // El concepte indica que és un reintent i, si escau, la comissió.
+        let concepte = `Reintent - ${original.concepte}`;
+        if (dto.notaComissio?.trim()) {
+            concepte = `${concepte} (${dto.notaComissio.trim()})`;
+        }
+        concepte = concepte.slice(0, MAX_CONCEPTE_LENGTH);
+
+        const preu = dto.preu !== undefined ? dto.preu : original.preu;
+        if (!Number.isFinite(preu) || preu <= 0) {
+            throw new Error('L’import del pagament ha de ser un número major que zero.');
+        }
+
+        const jaPagat = dto.jaPagat === true;
+        const nouId = randomUUID();
+
+        const nou = await this.pagamentRepository.create({
+            id: nouId,
+            usuariId: original.usuariId,
+            quotaConfigId: original.quotaConfigId,
+            preu: Math.round((preu + Number.EPSILON) * 100) / 100,
+            dataLimit: original.dataLimit,
+            concepte,
+            periodeFacturacio: original.periodeFacturacio,
+            numeroIntent,
+            metodePagament: dto.metodePagament as TMetodePagament,
+            tipusSequencia: original.tipusSequencia,
+            idExtremAExtrem: buildEndToEndId(nouId),
+            pagamentReintentatId: original.id,
+            estat: jaPagat ? TEstat.PAGAT : TEstat.PENDENT,
+            ...(jaPagat ? { dataPagament: new Date() } : {}),
+        });
+
+        return this.mapToListDTO(nou);
     }
 
     // Resol la selecció del client: o bé uns ids concrets, o bé un filtre (per

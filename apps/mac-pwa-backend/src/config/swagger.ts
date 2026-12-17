@@ -214,6 +214,22 @@ const options: swaggerJSDoc.Options = {
                         },
                     },
                 },
+                GeneracioPagamentsResponseDTO: {
+                    type: 'object',
+                    description: 'Resum de la generació de pagaments per categories.',
+                    properties: {
+                        creats: { type: 'integer', description: 'Nombre de pagaments creats.' },
+                        omesosJaExistents: {
+                            type: 'integer',
+                            description: 'Pagaments que ja existien per al mateix període i no s’han tornat a crear.',
+                        },
+                        omesosSenseQuotaActiva: {
+                            type: 'array',
+                            description: 'Combinacions tipus + categoria que no tenien quota config activa.',
+                            items: { $ref: '#/components/schemas/CombinacioFaltantDTO' },
+                        },
+                    },
+                },
                 UpdatePagamentDTO: {
                     type: 'object',
                     description: 'Edició d\'un rebut pendent (import i mètode de pagament).',
@@ -259,6 +275,10 @@ const options: swaggerJSDoc.Options = {
                         quotaConfigNom: { type: 'string' },
                         preuBase: { type: 'number', format: 'float' },
                         numUsuaris: { type: 'integer', description: 'Usuaris no administradors als que se\'ls generarà un pagament.' },
+                        numUsuarisJaExistents: {
+                            type: 'integer',
+                            description: 'Usuaris que ja tenen un pagament del mateix període (no se\'ls generarà un altre).',
+                        },
                     },
                 },
                 PagamentsPreviewResponseDTO: {
@@ -289,7 +309,7 @@ const options: swaggerJSDoc.Options = {
                     type: 'object',
                     description: 'Filtres del llistat paginat de pagaments.',
                     properties: {
-                        cerca: { type: 'string' },
+                        cerca: { type: 'string', description: 'Text buscat al nom, cognoms, número de soci o referència SEPA (EndToEndId) del rebut.' },
                         categoriaId: { type: 'string', format: 'uuid' },
                         tipus: { type: 'string', enum: ['LLICENCIA', 'ACTIVITAT', 'COMPETICIO', 'SOCI'] },
                         estat: { type: 'string', enum: ['PENDENT', 'EN_REMESA', 'PAGAT', 'RETORNAT', 'ANULLAT'] },

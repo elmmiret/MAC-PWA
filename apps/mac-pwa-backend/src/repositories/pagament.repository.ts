@@ -95,10 +95,85 @@ export class PagamentRepository {
         });
     }
 
+    // Crea un pagament (amb l'id i l'EndToEndId ja calculats) i el retorna amb les
+    // dades del llistat administratiu.
+    async create(data: Prisma.PagamentUncheckedCreateInput): Promise<PagamentWithListRelations> {
+        return prisma.pagament.create({
+            data,
+            include: pagamentListInclude,
+        });
+    }
+
+    // Actualitza un pagament i el retorna amb les dades del llistat administratiu.
+    async update(id: string, data: Prisma.PagamentUpdateInput): Promise<PagamentWithListRelations> {
+        return prisma.pagament.update({
+            where: { id },
+            data,
+            include: pagamentListInclude,
+        });
+    }
+
     async findByIds(ids: string[]): Promise<{ id: string; estat: TEstat }[]> {
         return prisma.pagament.findMany({
             where: { id: { in: ids } },
             select: { id: true, estat: true },
+        });
+    }
+
+    // Retorna un pagament amb les dades del llistat administratiu.
+    async findByIdWithRelations(id: string): Promise<PagamentWithListRelations | null> {
+        return prisma.pagament.findUnique({
+            where: { id },
+            include: pagamentListInclude,
+        });
+    }
+
+    // Retorna els usuaris que ja tenen un pagament del mateix període per a la
+    // quota indicada. Els pagaments anul·lats no compten: un rebut cancel·lat es
+    // pot tornar a generar.
+    async findUsuarisAmbPagamentDelPeriode(
+        usuariIds: string[],
+        quotaConfigId: string,
+        periodeFacturacio: string,
+    ): Promise<string[]> {
+        const pagaments = await prisma.pagament.findMany({
+            where: {
+                usuariId: { in: usuariIds },
+                quotaConfigId,
+                periodeFacturacio,
+                estat: { not: TEstat.ANULLAT },
+            },
+            select: { usuariId: true },
+            distinct: ['usuariId'],
+        });
+
+        return pagaments.map((pagament) => pagament.usuariId);
+    }
+
+    // Número d'intent més alt que té un rebut d'aquest usuari, quota i període.
+    // El reintent següent és aquest + 1.
+    async findMaxNumeroIntent(
+        usuariId: string,
+        quotaConfigId: string,
+        periodeFacturacio: string,
+    ): Promise<number> {
+        const pagament = await prisma.pagament.findFirst({
+            where: { usuariId, quotaConfigId, periodeFacturacio },
+            orderBy: { numeroIntent: 'desc' },
+            select: { numeroIntent: true },
+        });
+
+        return pagament?.numeroIntent ?? 0;
+    }
+
+    // Reintent que encara està viu (pendent, en remesa o pagat) del rebut original.
+    async findReintentActiu(pagamentId: string): Promise<{ id: string } | null> {
+        return prisma.pagament.findFirst({
+            where: {
+                pagamentReintentatId: pagamentId,
+                estat: { in: [TEstat.PENDENT, TEstat.EN_REMESA, TEstat.PAGAT] },
+            },
+            select: { id: true },
         });
     }
 
@@ -124,8 +199,20 @@ export class PagamentRepository {
 
     // Elimina tots els pagaments que compleixen el filtre.
     async deleteByWhere(where: Prisma.PagamentWhereInput): Promise<number> {
-        const result = await prisma.pagament.deleteMany({ where });
+        // Els pagaments que ja formen part d'una remesa no s'eliminen:
+        // esborrar-los trencaria el llibre comptable de la remesa.
+        const result = await prisma.pagament.deleteMany({
+            where: { AND: [where, { remesaId: null }] },
+        });
         return result.count;
+    }
+
+    // Compta els pagaments del filtre que ja formen part d'una remesa (i que,
+    // per tant, no s'esborren).
+    async countAmbRemesa(where: Prisma.PagamentWhereInput): Promise<number> {
+        return prisma.pagament.count({
+            where: { AND: [where, { remesaId: { not: null } }] },
+        });
     }
 
     async findByUsuariId(usuariId: string): Promise<PagamentWithRelations[]> {
