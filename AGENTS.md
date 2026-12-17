@@ -27,6 +27,12 @@ From `mac-pwa-backend/`:
 - `npm run start` runs the compiled server from `dist/src/index.js`.
 - `npm run set-admin-claim` runs `scripts/set-admin-claim.ts`.
 - `npm test` runs the unit tests with the Node test runner (`node --import tsx --test "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
+- `npm run test:unit` runs only the pure-function tests (`tests/sepa/`).
+- `npm run test:integration` runs the tests that need a database. They are **skipped unless `TEST_DATABASE_URL` points to an empty test database** (they never touch the development one):
+  ```bash
+  createdb mac_pwa_test
+  TEST_DATABASE_URL='postgresql://admin_mac:Password123!@localhost:5433/mac_pwa_test?schema=public' npm run test:integration
+  ```
 - `postinstall` runs `prisma skills sync` and `prisma generate` when dependencies are installed.
 
 ## Backend specifics
@@ -63,6 +69,21 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
+
+## The SEPA payments backend
+
+- `POST /api/pagaments/byCategories/{type}` creates the receipts of the non-admin users of the given categories. The body is `{ categoriaIds, periodeFacturacio }` (**the period is mandatory**).
+  - The generation is **idempotent**: a user who already has a receipt of the same period (with a state other than `ANULLAT`) is skipped and counted in `omesosJaExistents`. The unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` is the last line of defence.
+  - The categories with **no active quota config are skipped** (not an error) and reported in `omesosSenseQuotaActiva`; the preview (`POST /api/pagaments/preview/{type}`, same body) lists them before generating.
+  - The response is a `GeneracioPagamentsResponseDTO` (`{ creats, omesosJaExistents, omesosSenseQuotaActiva }`).
+  - Each receipt gets its `EndToEndId` (`PAG` + the UUID without dashes, 35 characters) and its `concepte` (`Quota «Llicència» · SUB_20 · 2026-12`).
+- `PATCH /api/pagaments/{id}` edits the **amount** and the **payment method** of a `PENDENT` receipt (`{ preu?, metodePagament? }`).
+- `PATCH /api/pagaments/{id}/marcar-retornat` marks a `PAGAT` receipt as returned by the bank (`{ motiu? }`): it stores `retornatEl` and `motiuRetorn`, clears `dataPagament` and **keeps the `remesaId`** (the accounting trail).
+- `POST /api/pagaments/{id}/reintentar` retries the collection of a returned receipt (`{ metodePagament, preu?, notaComissio?, jaPagat? }`):
+  - The original must be `RETORNAT` and must not have an active retry (`PENDENT`, `EN_REMESA` or `PAGAT`).
+  - The new receipt is a **new row** with its own `EndToEndId` and `numeroIntent = max + 1` (the same receipt is never sent to the bank twice), `concepte` = `Reintent - <concepte original>` and `pagamentReintentatId` pointing to the original.
+- `DELETE /api/pagaments` **never deletes the receipts that already belong to a remittance** (`remesaId`): the response is `{ deleted, ambRemesa }`.
+- The new filters of `GET /api/pagaments/paginated` are `metodePagament`, `periodeFacturacio` and `remesaId`; the free text search also looks at the `EndToEndId` (the reference the bank returns when a receipt is returned).
 
 ## The SEPA kernel (backend)
 
