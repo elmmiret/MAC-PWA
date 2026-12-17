@@ -72,10 +72,12 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - `UsuariService.validateDadesBancaries()` applies the same rules on the server:
   - The lengths of the IBAN (34), the NIF (20), the holder's name (70) and the mandate id (35) are always checked.
   - The signature date of the mandate can never be in the future.
+  - The **bank data package travels together**: the IBAN, the holder's name, the holder's NIF and the mandate id are either all filled in or all empty (`Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s'han d'emplenar totes o cap.`). The signature date is **not** part of the package, because it can change over time.
   - The **complete account data is only required when the user switches to SEPA** (`canviaASepa`). A user that already is SEPA but still misses data (e.g. the NIF) can be edited without being blocked: the remittance preview is what excludes those receipts, with the reason.
   - The **format** of the IBAN and the NIF is checked when the value changes or when the user switches to SEPA, so old data never blocks other edits.
+  - The **admin accounts are exempt** from the package rule: they only manage the club (they are never billed and they do not appear in the users list), so their bank data is irrelevant.
 - The IBAN is stored **normalized** (uppercase, no spaces): `normalizeIban()` is applied both when the user is updated and when it is registered.
-- The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor), the NIF is the tutor's document (for minors) and the signature date is the registration date. The NIF of an adult is left empty and the administrator completes it in the user form.
+- The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date. The **NIF of the holder is mandatory for adults** (`Cal indicar el NIF del titular del compte (el DNI/NIE de l'usuari).`); for minors it is the tutor's document. The registration form asks for it (`UsuariRegisterDialog`) and hides it for minors (the tutor dialog collects it).
 - Backend TypeScript enables `verbatimModuleSyntax`. Prisma model types (e.g., `Pagament`, `Usuari`) must be imported with `import type`; enums (e.g., `TEstat`, `TQuota`) are values and import normally.
 - Admin-only endpoints follow the `[verifyFirebaseToken, isAdmin]` middleware pattern.
 - Authenticated endpoints follow the `[verifyFirebaseToken]` middleware pattern.
@@ -166,6 +168,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - The edit button (a pencil icon, inline SVG) sits in a narrow column at the far left of the table, without a visible header (`<th scope="col">` with only `sr-only` text, for screen readers).
 - `src/components/quotaConfigs/QuotaConfigEditDialog.tsx` opens the edit panel (native `<dialog>`, blurred backdrop, ESC to close) and allows changing:
   - The **name** → `PATCH /api/quotaConfigs/edit/{id}` with `{ nom }`.
+  - The **payment sequence** → the same endpoint with `{ tipusSequenciaDefecte }` (`RCUR`, `OOFF`, `FRST` or `FNAL`): it is the `SeqTp` of the SEPA file and it decides how the receipts of the quota are grouped in the remittance. The create dialog (`QuotaConfigDialog`) also offers it.
   - The **seasons** → each one is a chip with a ✕ that calls `PATCH /api/quotaConfigs/removeTemporades/{id}`, and a form with the two years adds one with `PATCH /api/quotaConfigs/addTemporades/{id}`. The year inputs reuse `sanitizeYear()`.
 - The name is unique: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error), and an unknown id returns `QuotaConfig no trobada.` (Prisma `P2025`).
 - `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
