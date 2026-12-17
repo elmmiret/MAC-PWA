@@ -63,6 +63,19 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
+
+## Editing the SEPA bank data of a user
+
+- The bank data is edited from the **"Dades bancàries" section** of `UsuariEditForm` (`src/components/usuaris/UsuariEditForm.tsx`), which is a second group of fields below the general ones. The fields are `metodePagamentDefecte` (a select with `METODE_PAGAMENT`), `iban`, `nomTitularCompte`, `nifTitularCompte`, `idMandat` and `dataSignaturaMandat`.
+- The **IBAN and the NIF are validated while typing** (MOD 97-10 and the control letter of the DNI/NIE/NIF). The validators live in `src/utils/sepa/iban.ts` and `src/utils/sepa/nif.ts` on the backend and are **duplicated** in `src/lib/sepa.ts` on the frontend (the `shared` package only exports types, like the quota labels).
+- The feedback has three tones: green (valid), red (the value was changed and it is invalid) and amber (the stored value is invalid but it has not been touched).
+- `UsuariService.validateDadesBancaries()` applies the same rules on the server:
+  - The lengths of the IBAN (34), the NIF (20), the holder's name (70) and the mandate id (35) are always checked.
+  - The signature date of the mandate can never be in the future.
+  - The **complete account data is only required when the user switches to SEPA** (`canviaASepa`). A user that already is SEPA but still misses data (e.g. the NIF) can be edited without being blocked: the remittance preview is what excludes those receipts, with the reason.
+  - The **format** of the IBAN and the NIF is checked when the value changes or when the user switches to SEPA, so old data never blocks other edits.
+- The IBAN is stored **normalized** (uppercase, no spaces): `normalizeIban()` is applied both when the user is updated and when it is registered.
+- The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor), the NIF is the tutor's document (for minors) and the signature date is the registration date. The NIF of an adult is left empty and the administrator completes it in the user form.
 - Backend TypeScript enables `verbatimModuleSyntax`. Prisma model types (e.g., `Pagament`, `Usuari`) must be imported with `import type`; enums (e.g., `TEstat`, `TQuota`) are values and import normally.
 - Admin-only endpoints follow the `[verifyFirebaseToken, isAdmin]` middleware pattern.
 - Authenticated endpoints follow the `[verifyFirebaseToken]` middleware pattern.
