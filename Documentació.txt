@@ -82,8 +82,8 @@
         - DONE ---> A la columna Usuaris de la taula de Categoria apareix el nombre real d'Usuaris dintre de la Categoria, pero jo solament vull que es mostri el nombre d'Usuaris NO admin de la Categoria.
     - Pagina de USUARIS:
         - DONE ---> Al fer click a la fila d'un Usuari, ara mateix apareixen les seves dades personals. Afegir a la fila un boto per a viatjar als seus Pagaments (cambi de ruta o aparició d'un modal)
-        - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
-        - Afegir a la fila un boto per a assignar Usuaris a una Categoria, encara que no coincideixin els anys
+        - DONE ---> Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
+        - DONE ---> Afegir a la fila un boto per a assignar Usuaris a una Categoria, encara que no coincideixin els anys
         - DONE ---> Boto per a eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)
 
 - DONE ---> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
@@ -92,24 +92,34 @@
 - Implementar Rankings i Noticies
 
 - PRIORITARI !!!!!!!
-    - Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
+    - DONE ---> Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
     - DONE ---> (Segons indicacions del club, no ha d'haber res per a gestionar aquests Usuaris 'extra') Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
     - Implementació de la generació dels archius XML. Abans caldrà:
         - DONE ---> Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
-        - Al editar un Usuari, si es menor, les 4 o 5 dades del tutor no poden quedar buides (van en pack) i, si no es menor, l'IBAN mai pot ser buit
+        - DONE ---> Al editar un Usuari, si es menor, les 4 o 5 dades del tutor no poden quedar buides (van en pack) i, si no es menor, l'IBAN mai pot ser buit
 
     (OBLIGATORI QUE ELS TOTS ELS CORREUS PRINCIPALS SIGUIN DIFERENTS PER A PODER INICIAR SESSIÓ, encara que siguin menors)
     - DONE ---> Boto per a CREAR / REGISTRAR Usuari
     - DONE ---> Boto per a ASSIGNAR familiars
     - Boto per a enviar correus electrònics massius als Usuaris seleccionats (si son menors, com han de tenir tutor legal, que s'enviin al tutor legal)
     - Crear 3-4 Usuaris per Categoria per a veure com funciona
-    - Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
+    - DONE ---> Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
     - DONE ---> Afegir atribut a Usuari que sigui un enter "numeroSoci", UNIQUE, que serveixi per a identificar els Usuaris (possiblement el correuPrincipal ja no serà únic, en un futur proper)
-    - Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari
-        Com que aquest correuTutorLegal pot repetir-se en diferents Usuaris, quan s'enviin correus massius, si 2 o més Usuaris menors tenen el mateix correuTutorLegal, llavors s'enviarà un únic, no 2 o més cops
+    - DONE ---> Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari
+    - Com que aquest correuTutorLegal pot repetir-se en diferents Usuaris, quan s'enviin correus massius, si 2 o més Usuaris menors tenen el mateix correuTutorLegal, llavors s'enviarà un únic, no 2 o més cops
     - Que funcionin les imatges
 
-
+IMPLEMENTACIÓ GENERACIÓ ARXIUS XML SEPA: full de ruta
+    - Veure el tipus d'arxiu XML SEPA que s'ha de generar i decidir quines dades falten al model de dades per a tenir-les totes
+    - Editar el model de dades (Usuari, Pagaments, Remesa) per a poder tenir totes les dades i els registres per a generar les remeses en format XML SEPA (s'ha de mirar quin tipus es)
+    - Decidir quins Pagaments han de ser els que entrin a les Remeses (últim en estat Pendent?, decidir) (les decisions per a una Remesa s'han de prendre abans, o es pot editar una Remesa?)
+    - Front i Back per a les Remeses:
+        - Filtres
+        - Llista amb paginació (com a les taules d'altres pagines) per a visualitzar les Remeses
+        - Veure quina informació mostrar en les files d'aquesta taula (info. per Remesa)
+        - A les files, implementar un boto, que obri un dialog (Dialog dels Pagaments de la Remesa clickada) on poder veure la llista de Pagaments (llista paginada amb filtre de remesa aplicat) de la fila de la Remesa que s'a fet click.
+        - Implementar altres botons com APROVAR / CANCELAR remesa (s'haura d'editar l'estat i altres atributs dels Pagaments asociats a les Remeses un cop clickat algun d'aquests 2 botons)
+        - Implementar boto per a generar aquestes remeses a la pagina de les Remeses. (només genera l'XML SEPA)
 
 - DONE ---> Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
 - DONE ---> Repassar el pach de temporadesAplicada de QuotaConfig (que es puguin afegir i eliminar temporades, i que apareguin en ordre descendent (crec que ja passa))
@@ -226,7 +236,406 @@
 
 
 
+# Especificació Tècnica: Sistema de Pagaments i Remeses SEPA Core (`pain.008.001.02`)
 
+**Instrucció per a l'agent:** Revisa el model de dades i el stack tecnològic actual del projecte. Adapta els tipus de dades, noms de taules i convencions de l'ORM al codi existent, mantenint intactes totes les regles de negoci, relacions, validacions, gestió d'identificadors UUID i el mapatge XML descrits en aquest document. Afegeix únicament les taules, columnes, relacions, endpoints i vistes que encara no existeixin. Pots adaptar noms d'endpoints, carpetes i implementacions per a que s'adaptin als estàndards del projecte. Si tens algun dubte demanam que fer i jo tels resoldré.
+**
+**SOBRETOT. Vull que a partir d'aquesta fulla de ruta generis una fulla de ruta, que executaras fase per fase (parant entre fases per a fer commits), adaptada al projecte actual (la fulla de ruta que em generis hauria de seguir un ordre com, primer migraciones amb atributs i taules nous, nous endpoints i canvis en els existents per adaptar-los, implementacion de la nova UI, etc (aixo es un exemple, realitza les fases que creguis precises per anar fent commits entre elles)). El que et passaré conté algunes coses una mica generiques i potser no s'adapten be, per aixo hauras d'adaptar potser alguna cosa, pero el que si que has de seguir al peu de la lletra es la estrcutura de l'arxiu XML que t'indicaré i els atributs que es necesiten.
 
+---
+
+## 1. Model de Dades i Atributs Necessaris
+
+### 1.1. Configuració del Club (`ConfiguracioClub` — Creditor SEPA)
+Emmagatzemar en una taula de configuració (1 únic registre) o en variables d'entorn segures del backend. S'inclouen tots els camps exigits pel format XML de mostra:
+
+- `nom_presentador` (`VARCHAR(70)`, obligatori): Nom del presentador de la remesa (`GrpHdr/InitgPty/Nm`). Habitualment el nom del club.
+- `id_presentador` (`VARCHAR(35)`, obligatori): Identificador del presentador (`GrpHdr/InitgPty/Id/PrvtId/Othr/Id`). Habitualment l'identificador de creditor SEPA o el NIF+sufix del club.
+- `nom_creditor` (`VARCHAR(70)`, obligatori): Raó social oficial del club (`PmtInf/Cdtr/Nm`).
+- `pais_creditor` (`CHAR(2)`, obligatori): Codi ISO del país del club (`Cdtr/PstlAdr/Ctry`), per defecte `'ES'`.
+- `adreca_creditor` (`VARCHAR(70)`, obligatori): Adreça postal del club en una línia (`Cdtr/PstlAdr/AdrLine`).
+- `iban_creditor` (`VARCHAR(34)`, obligatori): IBAN del compte bancari del club (majúscules, sense espais).
+- `bic_creditor` (`VARCHAR(11)`, obligatori): Codi BIC/SWIFT del banc del club (8 o 11 caràcters).
+- `id_creditor_sepa` (`VARCHAR(35)`, obligatori): Identificador de Creditor SEPA (`CdtrSchmeId`). A Espanya: `ES` + 2 dígits de control + sufix `000` + NIF/CIF del club sense guions.
+- `nom_creditor_final` (`VARCHAR(70)`, obligatori): Nom del creditor final (`PmtInf/UltmtCdtr/Nm`). Normalment coincideix amb `nom_creditor`.
+- `id_creditor_final` (`VARCHAR(35)`, obligatori): Identificador del creditor final (`UltmtCdtr/Id/OrgId/Othr/Id`). Normalment el NIF/CIF o codi d'entitat del club (contrastar amb el fitxer XML real d'exemple).
+- `apuntament_agrupat` (`BOOLEAN`, obligatori): Valor de `<BtchBookg>`. Per defecte `false` (tal com figura al fitxer d'exemple, per veure els rebuts desglossats al compte).
+
+### 1.2. Taula `Usuari` (Atleta / Deutor)
+Atributs necessaris a l'entitat d'usuaris per suportar la domiciliació SEPA (si el club vol guardar historial de canvis de compte, es poden moure a una taula filla `MandatSepa` `1:N` amb un camp `actiu`; per a un model directe, afegir a `Usuari`):
+
+- `id` (`CHAR(36)`, PK, UUID, obligatori): Identificador únic UUID de 36 caràcters (ja existent).
+- `categoria_id` (`FK`, obligatori): Categoria assignada a l'atleta (ja existent).
+- `metode_pagament_defecte` (`ENUM`, obligatori): `SEPA`, `EFECTIU`, `BIZUM`, `TRANSFERENCIA`. Defineix com es generen els seus pagaments per defecte.
+- `nom_titular_compte` (`VARCHAR(70)`, obligatori si SEPA): Nom complet del titular del compte (`Dbtr/Nm`). En menors d'edat sol ser el pare, mare o tutor, no l'atleta.
+- `nif_titular_compte` (`VARCHAR(20)`, obligatori si SEPA): DNI/NIE/NIF del titular del compte (`Dbtr/Id/PrvtId/Othr/Id` amb `Issr = NIF`), en majúscules i sense espais ni guions.
+- `iban` (`VARCHAR(34)`, obligatori si SEPA): IBAN normalitzat (majúscules, sense espais ni guions).
+- `id_mandat` (`VARCHAR(35)`, Unique, obligatori si SEPA): Referència única de l'ordre de domiciliació signada (`MndtId`, ex. `582` o `MND-...`).
+- `data_signatura_mandat` (`DATE`, obligatori si SEPA): Data real (`YYYY-MM-DD`) en què es va signar el full d'inscripció/domiciliació (`DtOfSgntr`). Mai pot ser futura.
+
+### 1.3. Taula `ConfiguracioQuota` (Quotes per categoria)
+Comprovar que disposi d'aquests camps:
+
+- `id` (`CHAR(36)`, PK, UUID): Identificador de la configuració de quota.
+- `categoria_id` (`FK`): Categoria a la qual s'aplica.
+- `tipus_quota` (`VARCHAR` / `FK`): Tipus de quota (ex. `MENSUALITAT`, `LLICENCIA`, `EQUIPACIO`).
+- `import` (`DECIMAL(10,2)`): Import actual de la quota (o enter en cèntims).
+- `activa` (`BOOLEAN`): Només una configuració activa per a cada parell `(categoria_id, tipus_quota)`.
+- `tipus_sequencia_defecte` (`ENUM`): `RCUR` (per defecte en quotes periòdiques) o `OOFF` (pagaments puntuals únics).
+
+### 1.4. Taula `Remesa` (Nova taula — relació `1:N` amb `Pagament`)
+Representa cada fitxer XML SEPA generat per enviar al banc:
+
+- `id` (`CHAR(36)`, PK, UUID, obligatori): Identificador intern UUID de 36 caràcters de la remesa.
+- `id_missatge` (`VARCHAR(35)`, Unique, obligatori): Identificador únic del fitxer XML (`GrpHdr/MsgId`). Màxim 35 caràcters.
+- `nom` (`VARCHAR(120)`, obligatori): Nom descriptiu per a l'administrador (ex. `"Mensualitat Desembre 2026"`).
+- `data_cobrament` (`DATE`, obligatori): Data sol·licitada de càrrec al banc (`ReqdColltnDt`, format `YYYY-MM-DD`).
+- `estat` (`ENUM`, obligatori): `GENERADA`, `ENVIADA`, `CONCILIADA`, `ANULLADA`. Per defecte `GENERADA`.
+- `import_total` (`DECIMAL(10,2)`, obligatori): Suma exacta dels imports dels pagaments inclosos (`CtrlSum`).
+- `nombre_pagaments` (`INT`, obligatori): Nombre total de rebuts inclosos (`NbOfTxs`).
+- `creat_el` (`TIMESTAMP`, obligatori): Data i hora de creació (`CreDtTm`).
+- `enviat_el` (`TIMESTAMP`, `NULL`): Data en què l'admin confirma haver pujat l'XML al banc.
+- `conciliat_el` (`TIMESTAMP`, `NULL`): Data en què es concilia el resultat del banc.
+
+### 1.5. Taula `Pagament` (Relació `N:1` opcional amb `Remesa`)
+Cada fila representa un rebut individual d'un usuari:
+
+- `id` (`CHAR(36)`, PK, UUID, obligatori): Identificador únic UUID de 36 caràcters del pagament (ja existent).
+- `usuari_id` (`FK -> Usuari.id`, obligatori): Atleta al qual pertany el pagament.
+- `configuracio_quota_id` (`FK -> ConfiguracioQuota.id`, obligatori): Configuració de quota aplicada.
+- `remesa_id` (`FK -> Remesa.id`, `NULL`): Ha d'acceptar `NULL`. `NULL` mentre sigui pendent o si es paga fora de SEPA.
+- `pagament_reintentat_id` (`FK -> Pagament.id`, `NULL`): Si aquest pagament és un reintent d'un rebut retornat, apunta al `Pagament.id` original.
+- `import` (`DECIMAL(10,2)`, obligatori): Còpia (snapshot) del preu en el moment de crear el pagament. No llegir mai dinàmicament de `ConfiguracioQuota` després de crear-lo per no alterar remeses històriques.
+- `periode_facturacio` (`VARCHAR(20)`, obligatori): Període facturat (ex. `"2026-12"` o `"2026/2027"`). Evita duplicar cobraments del mateix mes/temporada.
+- `numero_intent` (`INT`, default `1`, obligatori): Número d'intent per a aquell període. Permet crear un pagament nou després d'un retorn sense trencar la unicitat.
+- `concepte` (`VARCHAR(140)`, obligatori): Text que veurà el soci al seu extracte bancari (`RmtInf/Ustrd`), ex. `"Quota Des 2026 - Sub-16"`.
+- `metode_pagament` (`ENUM`, obligatori): `SEPA`, `EFECTIU`, `BIZUM`, `TRANSFERENCIA`.
+- `tipus_sequencia` (`ENUM`, obligatori): `RCUR` (recomanat per defecte en SEPA Core), `OOFF`, `FRST`, `FNAL`.
+- `estat` (`ENUM`, obligatori): `PENDENT`, `EN_REMESA`, `PAGAT`, `RETORNAT`, `ANULLAT`.
+- `id_extrem_a_extrem` (`VARCHAR(35)`, Unique, `NULL`): Referència única del rebut a SEPA (`EndToEndId`, màx. 35 caràcters).
+- `pagat_el` (`TIMESTAMP`, `NULL`): Data en què es confirma el cobrament.
+- `retornat_el` (`TIMESTAMP`, `NULL`): Data en què es registra una devolució bancària.
+- `motiu_retorn` (`VARCHAR(255)`, `NULL`): Motiu del retorn (ex. `"AM04 - Saldo insuficient"`, `"AC04 - Compte tancat"`).
+- `creat_el` (`TIMESTAMP`, obligatori): Data de creació del pagament.
+
+**Restricció d'unicitat recomanada a `Pagament`:**
+- Crear índex únic sobre `(usuari_id, configuracio_quota_id, periode_facturacio, numero_intent)`.
+- En generar quotes massives (amb `numero_intent = 1`), comprovar prèviament si ja existeix un pagament amb estat diferent d'`ANULLAT` per a `(usuari_id, configuracio_quota_id, periode_facturacio)` per evitar duplicats.
+
+---
+
+## 2. Solució als Identificadors de 36 Caràcters (UUID) i Regles de Reciclatge SEPA
+
+L'estàndard `pain.008.001.02` imposa un **límit estricte de 35 caràcters** per a `MsgId`, `PmtInfId`, `MndtId` i `EndToEndId` (només caràcters alfanumèrics i guions segurs). Un UUID estàndard té **36 caràcters** (32 dígits hexadecimals + 4 guions), de manera que no s'hi pot posar directament ni afegir-hi prefixos sense transformar-lo.
+
+### Estratègia recomanada per a UUID de 36 caràcters
+1. **Eliminar els guions de l'UUID (`36 -> 32 caràcters`):**
+   - `uuid.replace(/-/g, '').toUpperCase()` genera una cadena exacta de 32 caràcters, 100 % única i reversible.
+   - Deixa fins a 3 caràcters de marge per a un prefix curt (`PAG` + 32 = 35 caràcters exactes, o `P-` + 32 = 34 caràcters).
+2. **Codificació compacta a Base62 (`36 -> 22 caràcters`) o format data + fragment curt:**
+   - Convertir els 128 bits de l'UUID a Base62 (`0-9A-Za-z`) redueix l'identificador a només 22 caràcters sense perdre entropia. Això deixa 13 caràcters lliures per afegir prefixos i sufixos com `-RCUR` (ideal per a `MsgId` i `PmtInfId`).
+   - Per a `MndtId`: si ja hi ha socis antics amb números de mandat curts (ex. `582`, `586`), mantenir `Usuari.id_mandat` com a `VARCHAR(35)` guardat a la BD: els antics conserven el seu número, i als nous se'ls genera automàticament amb un comptador seqüencial (`587`, `588`...) o amb `MND-` + l'UUID en Base62 (`26 caràcters`).
+
+### Regles de generació definitives (totes <= 35 caràcters)
+- **`EndToEndId` (guardar a `Pagament.id_extrem_a_extrem`):** `"PAG" + uuidSenseGuions(pagament.id)` -> 35 caràcters exactes (o `"P-" + uuidSenseGuions(pagament.id)` -> 34 caràcters). Facilita buscar instantàniament un rebut retornat pel banc.
+- **`MsgId` (guardar a `Remesa.id_missatge`):** `"REM" + YYYYMMDDHHmmss (14) + uuidSenseGuions(remesa.id).slice(0, 12)` -> 29 caràcters. Es guarda a la BD en crear la remesa perquè no canviï mai en re-descarregar l'XML.
+- **`PmtInfId` (calcular al vol en generar l'XML):** `"{remesa.id_missatge}-{SeqTp}"` -> 34 caràcters (ex. `REM20261216123000A1B2C3D4E5F6-RCUR`). No necessita columna extra a la BD.
+- **`MndtId` (guardar a `Usuari.id_mandat`):** Comptador seqüencial curt (ex. `587`) o `"MND-" + uuidBase62(usuari.id)` (26 caràcters). Guardar-lo permet actualitzar el mandat si una família canvia d'IBAN (ex. `587-2`) sense modificar `Usuari.id`.
+
+**Validació obligatòria al codi:** Comprovar sempre amb una asserció que `MsgId`, `PmtInfId`, `MndtId` i `EndToEndId` tinguin entre 1 i 35 caràcters abans d'escriure l'XML.
+
+---
+
+## 3. Màquines d'Estat
+
+### Estats de `Pagament`
+- `PENDENT`: Acabat de generar, pendent de cobrament. `remesa_id` és `NULL`.
+- `EN_REMESA`: Inclòs dins d'una `Remesa` activa (`remesa_id` informat). Bloquejat per editar import i exclòs de futures remeses.
+- `PAGAT`: Cobrament confirmat (per conciliació de remesa o cobrament manual en efectiu/Bizum/transferència).
+- `RETORNAT`: El banc ha rebutjat el rebut després d'enviar la remesa. Conserva el seu `remesa_id` intacte per traçabilitat comptable.
+- `ANULLAT`: Cancel·lat abans de cobrar-lo (baixa de l'atleta, lesió, error).
+
+**Transicions vàlides de `Pagament`:**
+- `PENDENT` -> `EN_REMESA` (en generar una remesa SEPA)
+- `PENDENT` -> `PAGAT` (cobrament manual fora de SEPA)
+- `PENDENT` -> `ANULLAT` (cancel·lació prèvia a l'enviament)
+- `EN_REMESA` -> `PENDENT` (només si s'anul·la la remesa sencera abans de cobrar-se; posa `remesa_id = NULL`)
+- `EN_REMESA` -> `PAGAT` (en conciliar la remesa com a cobrada)
+- `EN_REMESA` -> `RETORNAT` (en marcar un retorn bancari durant la conciliació)
+- `PAGAT` -> `RETORNAT` (si un retorn arriba dies o setmanes després de conciliar; en SEPA Core un client disposa de fins a 8 setmanes per retornar un rebut)
+
+### Estats de `Remesa`
+- `GENERADA`: XML creat i pagaments vinculats en `EN_REMESA`. Encara no s'ha confirmat la pujada al banc.
+- `ENVIADA`: L'administrador confirma que ha pujat el fitxer XML a la banca en línia.
+- `CONCILIADA`: El banc ha abonat la remesa i s'han actualitzat els pagaments a `PAGAT` (i els rebutjats a `RETORNAT`).
+- `ANULLADA`: Remesa cancel·lada abans de processar-se al banc (o rebutjada íntegrament per error de format). Tots els seus pagaments tornen a `PENDENT` amb `remesa_id = NULL`.
+
+---
+
+## 4. Flux Complet de l'Administrador, Endpoints i Casos Límit
+
+### Fase 1: Generació massiva de `Pagaments` (Meritació)
+**Acció admin:** A la secció de Pagaments, prem "Generar quotes", tria `tipus_quota` (ex. Mensualitat o Llicència), `periode_facturacio` (ex. `"2026-12"`) i abast (tots els usuaris actius o categories concretes).
+
+**Endpoint:** `POST /api/pagaments/generar`
+1. Cercar usuaris actius que compleixin el filtre.
+2. Per a cada usuari, cercar la `ConfiguracioQuota` activa per a la seva `categoria_id` i el `tipus_quota` escollit.
+3. Comprovar si ja existeix un `Pagament` per a `(usuari_id, configuracio_quota_id, periode_facturacio)` amb estat diferent d'`ANULLAT`. Si existeix, ometre (operació idempotent).
+4. Si no existeix, generar el `Pagament` (amb el seu UUID `id`) i inserir amb:
+   - `import = configuracio_quota.import`
+   - `metode_pagament = usuari.metode_pagament_defecte`
+   - `tipus_sequencia = configuracio_quota.tipus_sequencia_defecte` (habitualment `RCUR`)
+   - `estat = 'PENDENT'`
+   - `remesa_id = NULL`
+   - `numero_intent = 1`
+   - `concepte = "{Nom Quota} {periode_facturacio} - {Nom Categoria}"` (truncat a 140 caràcters)
+   - `id_extrem_a_extrem = "PAG" + uuidSenseGuions(pagament.id)` (35 caràcters)
+5. Retornar resum: `{ creats, omesosJaExistents, omesosSenseQuotaActiva[] }`.
+
+### Fase 2: Revisió d'excepcions (abans de crear la remesa)
+**Acció admin:** Revisa la llista de pagaments filtrada per `estat = PENDENT`:
+- Pot editar l'import d'un pagament (ex. descompte de germans) o canviar el seu `metode_pagament`.
+- Pot marcar com a `ANULLAT` atletes lesionats o donats de baixa.
+- Pot marcar com a `PAGAT` els qui han abonat en efectiu, Bizum o transferència (`pagat_el = now()`, `remesa_id = NULL`).
+- Pot completar dades bancàries que faltin a la fitxa d'usuaris amb `metode_pagament = SEPA`.
+
+### Fase 3: Previsualització i Generació de la `Remesa` + XML
+**Acció admin:** Prem "Nova Remesa SEPA", introdueix `nom` i `data_cobrament` (data de càrrec desitjada, habitualment com a mínim 2-3 dies hàbils endavant).
+
+**Endpoint 1 (Previsualització):** `GET /api/remeses/previsualitzar` (accepta filtres opcionals com `periode_facturacio` o `tipus_quota`)
+1. Selecciona tots els pagaments amb `metode_pagament = 'SEPA'`, `estat = 'PENDENT'` i `remesa_id IS NULL`.
+2. Valida tots els requisits SEPA de cada usuari associat:
+   - `iban` present i vàlid segons l'algorisme MOD 97-10.
+   - `nom_titular_compte` present i no buit.
+   - `nif_titular_compte` present i amb format de DNI/NIE/NIF vàlid (requerit per `<Dbtr>/<Id>/<PrvtId>`).
+   - `id_mandat` present, no buit i <= 35 caràcters.
+   - `data_signatura_mandat` present i anterior o igual a la data actual.
+   - `import` estrictament superior a 0.
+3. Separa el resultat en dues llistes que es mostren a l'admin abans de confirmar:
+   - `pagamentsValids`: pagaments llestos per a l'XML, amb suma total i comptador.
+   - `pagamentsExclosos`: pagaments exclosos amb el motiu exacte (`"IBAN invàlid"`, `"Falta NIF del titular"`, `"Falta data de signatura del mandat"`, `"Falta titular del compte"`).
+
+**Endpoint 2 (Creació atòmica):** `POST /api/remeses`
+Executar-ho tot dins d'una única transacció de base de dades (amb bloqueig de files si el motor ho suporta per evitar dobles clics concurrents):
+1. Tornar a seleccionar i validar els pagaments elegibles (opcionalment rebent `pagamentIds[]` de la previsualització i verificant que tots continuïn en `PENDENT`, `SEPA` i `remesa_id IS NULL`). Si hi ha 0 pagaments vàlids, avortar amb HTTP `400`.
+2. Calcular `import_total` en cèntims enters per evitar errors de coma flotant.
+3. Generar l'UUID de la `Remesa` i calcular `id_missatge = "REM" + YYYYMMDDHHmmss + uuidSenseGuions(remesa.id).slice(0, 12)` (29 caràcters).
+4. Inserir el registre a `Remesa` (`estat = 'GENERADA'`, `nombre_pagaments`, `import_total`, `data_cobrament`, `nom`, `id_missatge`).
+5. Actualitzar tots els pagaments inclosos: `UPDATE pagaments SET remesa_id = :remesaId, estat = 'EN_REMESA' WHERE id IN (:idsValids)`.
+6. Confirmar la transacció i retornar la remesa creada (el frontend dispara automàticament la descàrrega de l'XML o habilita el botó).
+
+### Fase 4: Descàrrega, Re-descàrrega, Enviament i Anul·lació de Remesa
+- **Descarregar / Tornar a descarregar XML (`GET /api/remeses/:id/xml`):**
+  - Operació de només lectura i idempotent. Consulta la `Remesa`, els seus `Pagaments` associats (`WHERE remesa_id = :id`), les dades d'`Usuari` i `ConfiguracioClub`.
+  - Construeix l'XML al vol amb exactament els mateixos `id_missatge`, `id_extrem_a_extrem` i imports.
+  - Capçaleres HTTP: `Content-Type: application/xml; charset=utf-8` i `Content-Disposition: attachment; filename="{id_missatge}.xml"`.
+- **Marcar com a enviada (`PATCH /api/remeses/:id/marcar-enviada`):**
+  - Quan l'admin puja el fitxer al banc i el banc el valida, prem "Marcar com a enviada al banc".
+  - Canvia `Remesa.estat` de `GENERADA` a `ENVIADA` i desa `enviat_el = now()`.
+- **Anul·lar Remesa (`POST /api/remeses/:id/anullar`):**
+  - Permès si `Remesa.estat` és `GENERADA` (o `ENVIADA` únicament si el banc ha rebutjat el fitxer sencer per error tècnic i no ha processat cap càrrec).
+  - En una transacció: posa `Remesa.estat = 'ANULLADA'` i allibera els pagaments: `UPDATE pagaments SET estat = 'PENDENT', remesa_id = NULL WHERE remesa_id = :id AND estat = 'EN_REMESA'`.
+
+### Fase 5: Conciliació Bancària i Devolucions (Rebots)
+Quan arriba la data de cobrament i el banc liquida la remesa al compte del club, es poden donar tres escenaris:
+
+- **Escenari A: Remesa cobrada al 100 % (sense devolucions)**
+  - Acció admin: Entra al detall de la remesa i prem "Conciliar remesa (Tot cobrat)".
+  - Endpoint: `POST /api/remeses/:id/conciliar` amb `{ pagamentsRetornats: [] }`.
+  - Efecte a BD (transacció): `Remesa.estat = 'CONCILIADA'`, `conciliat_el = now()`, i tots els `Pagaments` amb `remesa_id = :id` i `estat = 'EN_REMESA'` passen a `estat = 'PAGAT'` i `pagat_el = now()`.
+
+- **Escenari B: Conciliació amb devolucions parcials (alguns rebuts reboten)**
+  - Acció admin: A la pantalla de conciliació de la remesa, cerca els rebuts retornats (pel nom de l'atleta o per la referència `EndToEndId` que facilita el banc), els marca com a retornats indicant opcionalment el motiu (`motiu_retorn`), i confirma la conciliació.
+  - Endpoint: `POST /api/remeses/:id/conciliar` amb `{ pagamentsRetornats: [{ pagamentId, motiu }] }`.
+  - Efecte a BD (transacció): els pagaments dins `pagamentsRetornats` passen a `estat = 'RETORNAT'`, `retornat_el = now()`, `motiu_retorn = motiu` (sense esborrar el seu `remesa_id`). La resta de pagaments de la remesa en `EN_REMESA` passen a `estat = 'PAGAT'`, `pagat_el = now()`. `Remesa.estat = 'CONCILIADA'`, `conciliat_el = now()`.
+
+- **Escenari C: Devolució tardana (un rebut rebota dies o setmanes després de conciliar)**
+  - En SEPA Core un client pot retornar un rebut fins a 8 setmanes després del càrrec.
+  - Acció admin: Obre la remesa ja `CONCILIADA` (o l'historial de pagaments de l'usuari), localitza el pagament per `id_extrem_a_extrem` i prem "Marcar com a retornat".
+  - Endpoint: `PATCH /api/pagaments/:id/marcar-retornat` amb `{ motiu }`.
+  - Efecte a BD: canvia aquell `Pagament` de `PAGAT` a `RETORNAT`, desa `retornat_el = now()` i `motiu_retorn = motiu`, posa `pagat_el = NULL` i manté intacte `remesa_id`.
+
+### Fase 6: Què fer amb un `Pagament` en estat `RETORNAT` (Recuperació del cobrament)
+Mai no s'ha de reenviar el mateix `Pagament.id` en una altra remesa SEPA (duplicaria `EndToEndId` i espatllaria l'historial comptable de la remesa anterior).
+
+- **Endpoint:** `POST /api/pagaments/:id/reintentar` amb `{ metodePagament, import?, notaComissio? }`.
+- Comprova que el pagament original estigui en `RETORNAT` i que no tingui ja un reintent actiu (`PENDENT`, `EN_REMESA` o `PAGAT`).
+- Crea un nou registre a `Pagament` amb un nou UUID `id`:
+  - `usuari_id`, `configuracio_quota_id`, `periode_facturacio` copiats de l'original.
+  - `pagament_reintentat_id = original.id`.
+  - `numero_intent = max(numero_intent) + 1`.
+  - `import`: el de l'original (o ajustat si el club decideix repercutir la comissió bancària de devolució).
+  - `concepte`: `"Reintent - " + original.concepte` (truncat a 140 caràcters).
+  - `metode_pagament`: `SEPA` (si entrarà a la següent remesa) o `EFECTIU`/`BIZUM`/`TRANSFERENCIA`.
+  - `estat`: `'PENDENT'` (o `'PAGAT'` directament si l'admin registra que el soci ja l'ha abonat en mà/Bizum).
+  - `remesa_id = NULL`.
+  - Nou `id_extrem_a_extrem = "PAG" + uuidSenseGuions(nouPagament.id)` (únic per a SEPA).
+
+---
+
+## 5. Especificació del Fitxer XML `pain.008.001.02`
+
+### 5.1. Regles de Neteja, Validació i Càlcul (Obligatòries)
+Implementar la funció auxiliar `netejarTextSepa(text, longitudMaxima)`:
+1. Normalitzar Unicode (NFD) i eliminar signes diacrítics catalans i espanyols (`à->a`, `è->e`, `é->e`, `í->i`, `ï->i`, `ò->o`, `ó->o`, `ú->u`, `ü->u`, `ç->c`, `ñ->n`).
+2. Substituir la ela geminada (`l·l` / `·`) per espai o `ll` segons criteri, i eliminar qualsevol caràcter fora del conjunt segur SEPA (`A-Za-z0-9 /-?:().,'+`).
+3. Col·lapsar espais múltiples, fer `trim()` i truncar a `longitudMaxima`.
+4. Escapar entitats XML (`&`, `<`, `>`, `"`, `'`) mitjançant el serialitzador XML.
+5. **Imports:** Calcular totes les sumes (`CtrlSum`) en cèntims enters (`Math.round(import * 100)`) i formatar sempre amb punt decimal i exactament 2 decimals (`(centims / 100).toFixed(2)` -> ex. `45.10`).
+6. **Agrupació per `tipus_sequencia`:** Agrupar els pagaments de la remesa per `pagament.tipus_sequencia`. Generar un bloc `<PmtInf>` per cada grup present (si tots els pagaments són `RCUR`, només hi haurà un `<PmtInf>`).
+7. **Validació d'IBAN (`validarIban`):** Comprovar format ISO (a Espanya exactament 24 caràcters començant per `ES`) i càlcul MOD 97-10 == 1.
+8. **Validació de NIF (`validarNif`):** Comprovar format i lletra de control de DNI/NIE/NIF abans d'incloure el rebut a la remesa.
+
+### 5.2. Plantilla XML Mapatjada a la Base de Dades
+Estructura fidel al fitxer de mostra proporcionat (incloent `<InitgPty>/<PrvtId>`, `<BtchBookg>false</BtchBookg>`, `<PstlAdr>`, `<UltmtCdtr>`, `<DbtrAgt><FinInstnId/></DbtrAgt>` i `<Dbtr>/<Id>/<PrvtId>` amb `Issr = NIF`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.008.001.02" xmlns:xsi="[http://www.w3.org/2001/XMLSchema-instance](http://www.w3.org/2001/XMLSchema-instance)">
+  <CstmrDrctDbtInitn>
+    <!-- CAPÇALERA GLOBAL DE LA REMESA -->
+    <GrpHdr>
+      <MsgId>{{remesa.id_missatge}}</MsgId> <!-- Màx 35 caràcters -->
+      <CreDtTm>{{remesa.creat_el en format YYYY-MM-DDTHH:mm:ss}}</CreDtTm>
+      <NbOfTxs>{{remesa.nombre_pagaments}}</NbOfTxs>
+      <CtrlSum>{{remesa.import_total en format 0.00}}</CtrlSum>
+      <InitgPty>
+        <Nm>{{netejarTextSepa(club.nom_presentador, 70)}}</Nm>
+        <Id>
+          <PrvtId>
+            <Othr>
+              <Id>{{club.id_presentador}}</Id>
+            </Othr>
+          </PrvtId>
+        </Id>
+      </InitgPty>
+    </GrpHdr>
+
+    <!-- UN BLOC <PmtInf> PER CADA tipus_sequencia DIFERENT A LA REMESA (habitualment 1 bloc RCUR) -->
+    <PmtInf>
+      <PmtInfId>{{remesa.id_missatge}}-{{grup.tipus_sequencia}}</PmtInfId> <!-- Màx 35 caràcters -->
+      <PmtMtd>DD</PmtMtd>
+      <BtchBookg>{{club.apuntament_agrupat ? 'true' : 'false'}}</BtchBookg> <!-- Per defecte false -->
+      <PmtTpInf>
+        <SvcLvl>
+          <Cd>SEPA</Cd>
+        </SvcLvl>
+        <LclInstrm>
+          <Cd>CORE</Cd>
+        </LclInstrm>
+        <SeqTp>{{grup.tipus_sequencia}}</SeqTp> <!-- RCUR | OOFF | FRST | FNAL -->
+      </PmtTpInf>
+      <ReqdColltnDt>{{remesa.data_cobrament en format YYYY-MM-DD}}</ReqdColltnDt>
+      <Cdtr>
+        <Nm>{{netejarTextSepa(club.nom_creditor, 70)}}</Nm>
+        <PstlAdr>
+          <Ctry>{{club.pais_creditor}}</Ctry> <!-- ES -->
+          <AdrLine>{{netejarTextSepa(club.adreca_creditor, 70)}}</AdrLine>
+        </PstlAdr>
+      </Cdtr>
+      <CdtrAcct>
+        <Id>
+          <IBAN>{{club.iban_creditor}}</IBAN>
+        </Id>
+      </CdtrAcct>
+      <CdtrAgt>
+        <FinInstnId>
+          <BIC>{{club.bic_creditor}}</BIC>
+        </FinInstnId>
+      </CdtrAgt>
+      <UltmtCdtr>
+        <Nm>{{netejarTextSepa(club.nom_creditor_final, 70)}}</Nm>
+        <Id>
+          <OrgId>
+            <Othr>
+              <Id>{{club.id_creditor_final}}</Id>
+            </Othr>
+          </OrgId>
+        </Id>
+      </UltmtCdtr>
+      <CdtrSchmeId>
+        <Id>
+          <PrvtId>
+            <Othr>
+              <Id>{{club.id_creditor_sepa}}</Id>
+              <SchmeNm>
+                <Prtry>SEPA</Prtry>
+              </SchmeNm>
+            </Othr>
+          </PrvtId>
+        </Id>
+      </CdtrSchmeId>
+
+      <!-- UN BLOC <DrctDbtTxInf> PER CADA PAGAMENT DEL GRUP -->
+      <DrctDbtTxInf>
+        <PmtId>
+          <EndToEndId>{{pagament.id_extrem_a_extrem}}</EndToEndId> <!-- Màx 35 caràcters -->
+        </PmtId>
+        <InstdAmt Ccy="EUR">{{pagament.import en format 0.00}}</InstdAmt>
+        <DrctDbtTx>
+          <MndtRltdInf>
+            <MndtId>{{usuari.id_mandat}}</MndtId> <!-- Ex: 582 o MND-..., màx 35 caràcters -->
+            <DtOfSgntr>{{usuari.data_signatura_mandat en format YYYY-MM-DD}}</DtOfSgntr>
+          </MndtRltdInf>
+        </DrctDbtTx>
+        <DbtrAgt>
+          <FinInstnId/>
+        </DbtrAgt>
+        <Dbtr>
+          <Nm>{{netejarTextSepa(usuari.nom_titular_compte, 70)}}</Nm>
+          <Id>
+            <PrvtId>
+              <Othr>
+                <Id>{{usuari.nif_titular_compte}}</Id>
+                <Issr>NIF</Issr>
+              </Othr>
+            </PrvtId>
+          </Id>
+        </Dbtr>
+        <DbtrAcct>
+          <Id>
+            <IBAN>{{usuari.iban}}</IBAN>
+          </Id>
+        </DbtrAcct>
+        <RmtInf>
+          <Ustrd>{{netejarTextSepa(pagament.concepte, 140)}}</Ustrd>
+        </RmtInf>
+      </DrctDbtTxInf>
+    </PmtInf>
+  </CstmrDrctDbtInitn>
+</Document>
+```
+
+---
+
+## 6. Resum de Vistes i Accions al Frontend (UI Admin)
+
+1. **Fitxa d'Usuari (secció Dades Bancàries):** Camps per a `metode_pagament_defecte`, `nom_titular_compte`, `nif_titular_compte` (validat), `iban` (amb validació MOD 97-10 en temps real), `id_mandat` (autogenerat i editable) i `data_signatura_mandat`.
+2. **Secció Pagaments (`Pagaments`):**
+   - Botó `+ Generar quotes` -> modal amb `tipus_quota`, `periode_facturacio` i abast (tot el club o categories concretes).
+   - Filtres per `estat`, `metode_pagament`, `periode_facturacio`, `categoria`, cerca per atleta o per `id_extrem_a_extrem`.
+   - Accions per fila segons estat:
+     - En `PENDENT`: Marcar pagat manualment, Editar import, Anul·lar.
+     - En `PAGAT` (d'una remesa): Marcar com a retornat (per a devolucions tardanes).
+     - En `RETORNAT`: Reintentar cobrament (obre modal per triar si reintentar per SEPA o cobrar manualment i si ajustar l'import).
+3. **Secció Remeses SEPA (`Remeses`):**
+   - Botó `+ Nova Remesa SEPA` -> obre un modal en 2 passos:
+     1. Triar nom i data de cobrament + cridar `GET /api/remeses/previsualitzar` mostrant la taula de pagaments inclosos i una alerta destacada amb els pagaments exclosos i el motiu concret.
+     2. Botó Confirmar i descarregar XML -> crida `POST /api/remeses` i descarrega el fitxer.
+   - Taula d'historial de remeses amb estat (`GENERADA`, `ENVIADA`, `CONCILIADA`, `ANULLADA`), import total, nombre de rebuts i accions:
+     - Descarregar XML (sempre disponible excepte en `ANULLADA`).
+     - Marcar com a enviada (si `GENERADA`).
+     - Anul·lar remesa (si `GENERADA` o rebutjada íntegrament).
+     - Conciliar remesa (si `ENVIADA`) -> obre vista o panell lateral amb el llistat de rebuts de la remesa, cercador per atleta/`EndToEndId`, caselles per marcar els rebuts retornats (amb camp de motiu) i botó final "Confirmar conciliació" (tot el que no estigui marcat passa automàticament a `PAGAT`).
+
+---
+
+## 7. Llista de Verificació per a l'Agent abans de Finalitzar
+
+- [ ] Comprovar que tots els identificadors SEPA derivats d'UUID de 36 caràcters (`MsgId`, `PmtInfId`, `MndtId`, `EndToEndId`) compleixen estrictament `longitud <= 35`.
+- [ ] Comprovar que `remesa_id` a `Pagament` accepta `NULL` i que `ANULLAR` una remesa el retorna a `NULL` i `estat = 'PENDENT'`.
+- [ ] Comprovar que marcar un pagament com a `RETORNAT` no esborra el seu `remesa_id`.
+- [ ] Comparar un XML generat amb el fitxer real d'exemple del club per confirmar que les etiquetes `<InitgPty>`, `<BtchBookg>`, `<PstlAdr>`, `<UltmtCdtr>`, `<DbtrAgt><FinInstnId/></DbtrAgt>` i `<Dbtr>/<Id>` coincideixen exactament.
+- [ ] Escriure tests unitaris per a: `validarIban` (MOD 97-10), `validarNif`, `netejarTextSepa` (incloent-hi accents catalans, `ç` i `l·l`), compactació d'UUID a <= 35 caràcters, càlcul exacte de `CtrlSum` en cèntims, idempotència en generar quotes, prevenció de doble inclusió en remeses i flux de reintent després d'un retorn.
 
 
