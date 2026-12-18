@@ -1,12 +1,15 @@
-import { Prisma, TDocument, TEstat, TSexe } from '@prisma/client';
+import { Prisma, TDocument, TEstat, TMetodePagament, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { CategoriaRepository } from '../repositories/categoria.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
 import { buildUsuariWhere } from './usuariFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
-import { isValidDateOnly } from '../utils/zoned-date.js';
+import { isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
 import { isMinor } from '../utils/age.js';
 import { firebaseAdmin } from '../config/firebase.js';
+import { MAX_IBAN_LENGTH, MAX_NIF_LENGTH, MAX_NOM_LENGTH, MAX_SEPA_ID_LENGTH } from '../config/sepa.js';
+import { normalizeIban, validarIban } from '../utils/sepa/iban.js';
+import { validarNif } from '../utils/sepa/nif.js';
 import type {
     MeUsuariResponseDTO,
     OperacioUsuariResponseDTO,
@@ -66,6 +69,12 @@ export class UsuariService implements IUsuariService {
             dataBaixa: usuari.dataBaixa?.toISOString() ?? null,
             dataAltaProva: usuari.dataAltaProva?.toISOString() ?? null,
             iban: usuari.iban,
+            // Dades bancàries per a la domiciliació SEPA.
+            metodePagamentDefecte: usuari.metodePagamentDefecte,
+            nomTitularCompte: usuari.nomTitularCompte,
+            nifTitularCompte: usuari.nifTitularCompte,
+            idMandat: usuari.idMandat,
+            dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
             pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
@@ -105,6 +114,9 @@ export class UsuariService implements IUsuariService {
             dataBaixa: usuari.dataBaixa?.toISOString() ?? null,
             dataAltaProva: usuari.dataAltaProva?.toISOString() ?? null,
             iban: usuari.iban,
+            // Dades bancàries per a la domiciliació SEPA.
+            metodePagamentDefecte: usuari.metodePagamentDefecte,
+            idMandat: usuari.idMandat,
         };
     }
 
@@ -154,7 +166,8 @@ export class UsuariService implements IUsuariService {
     async registrarUsuari(dto: RegistrarUsuariDTO): Promise<UsuariResponseDTO> {
         const numeroSoci = dto.numeroSoci?.trim() ?? '';
         const emailPrincipal = dto.emailPrincipal?.trim() ?? '';
-        const iban = dto.iban?.trim() ?? '';
+        // L'IBAN es desa normalitzat (majúscules i sense espais).
+        const iban = normalizeIban(dto.iban?.trim() ?? '');
 
         if (!numeroSoci) throw new Error('El número de soci és obligatori.');
         if (!emailPrincipal) throw new Error('El correu electrònic és obligatori.');
@@ -180,6 +193,18 @@ export class UsuariService implements IUsuariService {
         // del tutor s'ignorEN (no tenen sentit).
         const tutor = isMinor(dto.dataNaixement) ? this.validateTutor(dto) : null;
 
+        // El paquet de dades bancàries ha d'anar sencer: l'IBAN és obligatori i
+        // el titular del compte en són el DNI/NIE (el de l'usuari o, si és menor,
+        // el del tutor legal). El número de mandat el genera la base de dades.
+        const nomTitularCompte = dto.nomTitularCompte?.trim()
+            || tutor?.nomTutor
+            || `${dto.nom.trim()} ${dto.cognom1.trim()} ${dto.cognom2.trim()}`;
+        const nifTitularCompte = dto.nifTitularCompte?.trim() || tutor?.numeroDocumentTutor || '';
+
+        if (!nifTitularCompte) {
+            throw new Error("Cal indicar el NIF del titular del compte (el DNI/NIE de l'usuari).");
+        }
+
         const categoria = await this.categoriaRepository.findByBirthYear(Number(dto.dataNaixement.slice(0, 4)));
 
         try {
@@ -193,6 +218,15 @@ export class UsuariService implements IUsuariService {
                 cognom2: dto.cognom2.trim(),
                 iban,
                 ...(tutor ?? {}),
+                // Dades bancàries per a la domiciliació SEPA. El titular del compte
+                // és l'usuari, o el tutor legal si és menor d'edat.
+                metodePagamentDefecte: dto.metodePagamentDefecte ?? TMetodePagament.SEPA,
+                nomTitularCompte,
+                nifTitularCompte,
+                // El full d'inscripció es signa el dia del registre.
+                dataSignaturaMandat: dto.dataSignaturaMandat
+                    ? new Date(dto.dataSignaturaMandat)
+                    : new Date(todayInAppTimeZone()),
             }, categoria?.id ?? null);
 
             return this.mapToUsuariResponseDTO(usuari);
@@ -247,13 +281,30 @@ export class UsuariService implements IUsuariService {
             sexe,
             tipusDocument,
             tipusDocumentTutor,
+            metodePagamentDefecte,
+            dataSignaturaMandat,
+            iban,
             ...rest
         } = dto;
         const data: Prisma.UsuariUpdateInput = { ...rest };
 
+        if (iban !== undefined) {
+            // L'IBAN es desa normalitzat (majúscules i sense espais), que és el
+            // format amb què surt al fitxer SEPA.
+            data.iban = iban === null ? null : normalizeIban(iban);
+        }
+
         if (sexe !== undefined) data.sexe = sexe as TSexe | null;
         if (tipusDocument !== undefined) data.tipusDocument = tipusDocument as TDocument | null;
         if (tipusDocumentTutor !== undefined) data.tipusDocumentTutor = tipusDocumentTutor as TDocument | null;
+        if (metodePagamentDefecte !== undefined) {
+            data.metodePagamentDefecte = metodePagamentDefecte as TMetodePagament;
+        }
+        if (dataSignaturaMandat !== undefined) {
+            data.dataSignaturaMandat = dataSignaturaMandat === null
+                ? null
+                : this.parseDate(dataSignaturaMandat);
+        }
         if (dataNaixement !== undefined) {
             if (dataNaixement === null) {
                 throw new Error('La data de naixement no pot ser buida.');
@@ -308,6 +359,9 @@ export class UsuariService implements IUsuariService {
             }
         }
 
+        // Validació de les dades bancàries per a la domiciliació SEPA.
+        this.validateDadesBancaries(existing, dto, isAdmin);
+
         const finalDataInscripcio = dto.dataInscripcio !== undefined
             ? this.parseDate(dto.dataInscripcio)
             : existing.dataInscripcio;
@@ -324,6 +378,106 @@ export class UsuariService implements IUsuariService {
         }
         if (finalDataInscripcio && finalDataAltaProva && finalDataInscripcio < finalDataAltaProva) {
             throw new Error('dataInscripcio ha de ser igual o posterior a dataAltaProva.');
+        }
+    }
+
+    // Valida les dades bancàries de la domiciliació SEPA.
+    //
+    // Les dades poden quedar incompletes si el mètode de pagament no és SEPA
+    // (l'administrador les pot completar més endavant); el que sí que es
+    // comprova sempre és que els valors enviats tinguin un format vàlid i que,
+    // si l'usuari es domicilia per SEPA, les dades del compte estiguin completes.
+    private validateDadesBancaries(existing: UsuariWithPayments, dto: UpdateUsuariDTO, isAdmin: boolean): void {
+        if (
+            dto.metodePagamentDefecte !== undefined
+            && !Object.values(TMetodePagament).includes(dto.metodePagamentDefecte as TMetodePagament)
+        ) {
+            throw new Error(`Mètode de pagament invàlid: ${dto.metodePagamentDefecte}.`);
+        }
+
+        // Les dades completes del compte només s'exigeixen quan l'usuari passa a
+        //-SEPA. Si no, un usuari que ja és SEPA però encara li falten dades
+        // (per exemple, un NIF per completar) quedaria bloquejat per sempre.
+        const canviaASepa = dto.metodePagamentDefecte === TMetodePagament.SEPA
+            && existing.metodePagamentDefecte !== TMetodePagament.SEPA;
+
+        const finalIban = dto.iban !== undefined
+            ? (dto.iban === null ? '' : normalizeIban(dto.iban))
+            : normalizeIban(existing.iban ?? '');
+        const finalTitular = dto.nomTitularCompte !== undefined
+            ? dto.nomTitularCompte
+            : existing.nomTitularCompte;
+        const finalNif = dto.nifTitularCompte !== undefined
+            ? dto.nifTitularCompte
+            : existing.nifTitularCompte;
+        const finalMandat = dto.idMandat !== undefined ? dto.idMandat : existing.idMandat;
+        const finalSignatura = dto.dataSignaturaMandat !== undefined
+            ? (dto.dataSignaturaMandat === null ? null : this.parseDate(dto.dataSignaturaMandat))
+            : existing.dataSignaturaMandat;
+
+        // Longituds màximes (les mateixes que a la base de dades).
+        if (finalIban.length > MAX_IBAN_LENGTH) {
+            throw new Error(`L'IBAN no pot tenir més de ${MAX_IBAN_LENGTH} caràcters.`);
+        }
+        if ((finalTitular?.length ?? 0) > MAX_NOM_LENGTH) {
+            throw new Error(`El nom del titular del compte no pot tenir més de ${MAX_NOM_LENGTH} caràcters.`);
+        }
+        if ((finalNif?.trim().length ?? 0) > MAX_NIF_LENGTH) {
+            throw new Error(`El NIF del titular del compte no pot tenir més de ${MAX_NIF_LENGTH} caràcters.`);
+        }
+        if ((finalMandat?.trim().length ?? 0) > MAX_SEPA_ID_LENGTH) {
+            throw new Error(`L'identificador del mandat no pot tenir més de ${MAX_SEPA_ID_LENGTH} caràcters.`);
+        }
+
+        // La data de signatura del mandat és una data real: no pot ser futura.
+        if (finalSignatura && finalSignatura.getTime() > Date.now()) {
+            throw new Error('La data de signatura del mandat no pot ser futura.');
+        }
+
+        // El paquet de dades bancàries (IBAN, titular del compte, NIF del titular
+        // i número de mandat) s'ha de mantenir sencer: o hi ha tot, o no hi ha
+        // res. La data de signatura del mandat no en forma part perquè pot
+        // variar amb el temps.
+        // Els comptes d'administració queden fora: només gestionen el club i no
+        // es domicilien, així que les seves dades bancàries són irrelevants.
+        const campsDelPaquet = [finalIban, finalTitular?.trim() ?? '', finalNif?.trim() ?? '', finalMandat?.trim() ?? ''];
+        const campsEmplenats = campsDelPaquet.filter((valor) => valor !== '').length;
+        if (!isAdmin && campsEmplenats !== 0 && campsEmplenats !== campsDelPaquet.length) {
+            throw new Error(
+                'Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s’han d’emplenar totes o cap.',
+            );
+        }
+
+        // Un usuari que passa a-SEPA necessita les dades del compte completes.
+        if (canviaASepa) {
+            if (!finalIban) {
+                throw new Error('Un usuari amb domiciliació SEPA necessita un IBAN.');
+            }
+            if (!finalTitular?.trim()) {
+                throw new Error('Un usuari amb domiciliació SEPA necessita el nom del titular del compte.');
+            }
+            if (!finalNif?.trim()) {
+                throw new Error('Un usuari amb domiciliació SEPA necessita el NIF del titular del compte.');
+            }
+            if (!finalMandat?.trim()) {
+                throw new Error('Un usuari amb domiciliació SEPA necessita el número de mandat.');
+            }
+            if (!finalSignatura) {
+                throw new Error('Un usuari amb domiciliació SEPA necessita la data de signatura del mandat.');
+            }
+        }
+
+        // El format de l'IBAN i del NIF es comprova quan el valor canvia o quan
+        // l'usuari passa a-SEPA: les dades antigues no bloquegen altres
+        // edicions, però no s'accepta cap IBAN ni cap NIF nou amb format erroni.
+        const ibanCanviat = finalIban !== normalizeIban(existing.iban ?? '');
+        if (finalIban && (ibanCanviat || canviaASepa) && !validarIban(finalIban)) {
+            throw new Error("L'IBAN no és vàlid.");
+        }
+
+        const nifCanviat = (finalNif?.trim() ?? '') !== (existing.nifTitularCompte?.trim() ?? '');
+        if (finalNif?.trim() && (nifCanviat || canviaASepa) && !validarNif(finalNif.trim())) {
+            throw new Error('El NIF del titular del compte no és vàlid.');
         }
     }
 

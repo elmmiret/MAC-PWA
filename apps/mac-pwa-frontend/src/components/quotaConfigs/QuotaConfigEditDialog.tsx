@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import type { QuotaConfigResponseDTO } from 'shared';
+import type { QuotaConfigResponseDTO, TipusSequencia } from 'shared';
 import { ApiError, apiPatch } from '../../lib/api';
 import { isValidTemporada, sanitizeYear } from '../../lib/quota-config-filters';
+import { TIPUS_SEQUENCIA, TIPUS_SEQUENCIA_LABELS } from '../../lib/sepa';
 
 interface QuotaConfigEditDialogProps {
   quota: QuotaConfigResponseDTO;
@@ -17,11 +18,13 @@ export function QuotaConfigEditDialog({ quota, onClose, onUpdated }: QuotaConfig
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [current, setCurrent] = useState(quota);
   const [nom, setNom] = useState(quota.nom);
+  const [tipusSequencia, setTipusSequencia] = useState<TipusSequencia>(quota.tipusSequenciaDefecte);
   const [anyInici, setAnyInici] = useState('');
   const [anyFi, setAnyFi] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSavingName, setIsSavingName] = useState(false);
+  const [isSavingSequence, setIsSavingSequence] = useState(false);
   const [isSavingSeason, setIsSavingSeason] = useState(false);
   const [removingSeason, setRemovingSeason] = useState<string | null>(null);
 
@@ -39,6 +42,7 @@ export function QuotaConfigEditDialog({ quota, onClose, onUpdated }: QuotaConfig
   function applyUpdate(updated: QuotaConfigResponseDTO) {
     setCurrent(updated);
     setNom(updated.nom);
+    setTipusSequencia(updated.tipusSequenciaDefecte);
     onUpdated(updated);
   }
 
@@ -68,6 +72,30 @@ export function QuotaConfigEditDialog({ quota, onClose, onUpdated }: QuotaConfig
       setError(reason instanceof ApiError ? reason.message : 'No s’ha pogut desar el nom.');
     } finally {
       setIsSavingName(false);
+    }
+  }
+
+  // Desa la seqüència de pagament per defecte dels rebuts de la quota (SeqTp
+  // del fitxer SEPA).
+  async function handleSaveSequence(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (tipusSequencia === current.tipusSequenciaDefecte) return;
+
+    setIsSavingSequence(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      const updated = await apiPatch<QuotaConfigResponseDTO>(`/quotaConfigs/edit/${current.id}`, {
+        tipusSequenciaDefecte: tipusSequencia,
+      });
+      applyUpdate(updated);
+      setSuccessMessage('Seqüència de pagament desada.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : 'No s’ha pogut desar la seqüència de pagament.');
+    } finally {
+      setIsSavingSequence(false);
     }
   }
 
@@ -192,6 +220,39 @@ export function QuotaConfigEditDialog({ quota, onClose, onUpdated }: QuotaConfig
               className="min-h-11 shrink-0 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60"
             >
               {isSavingName ? 'Desant…' : 'Desa el nom'}
+            </button>
+          </form>
+        </section>
+
+        <section>
+          <h3 className="text-sm font-semibold text-text">Seqüència de pagament</h3>
+          <p className="mt-0.5 text-xs text-text-secondary">
+            És el camp SeqTp del fitxer SEPA: les quotes periòdiques són RCUR i les puntuals, OOFF.
+          </p>
+
+          <form onSubmit={(event) => void handleSaveSequence(event)} className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label className={labelClasses} htmlFor="quota-edit-sequencia">Seqüència per defecte</label>
+              <select
+                id="quota-edit-sequencia"
+                className={inputClasses}
+                value={tipusSequencia}
+                onChange={(event) => {
+                  setTipusSequencia(event.target.value as TipusSequencia);
+                  setError(null);
+                }}
+              >
+                {TIPUS_SEQUENCIA.map((valor) => (
+                  <option key={valor} value={valor}>{TIPUS_SEQUENCIA_LABELS[valor]}</option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={isSavingSequence || tipusSequencia === current.tipusSequenciaDefecte}
+              className="min-h-11 shrink-0 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60"
+            >
+              {isSavingSequence ? 'Desant…' : 'Desa la seqüència'}
             </button>
           </form>
         </section>

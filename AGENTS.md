@@ -26,7 +26,14 @@ From `mac-pwa-backend/`:
 - `npm run build` compiles TypeScript with `tsc`.
 - `npm run start` runs the compiled server from `dist/src/index.js`.
 - `npm run set-admin-claim` runs `scripts/set-admin-claim.ts`.
-- `npm test` is a placeholder and intentionally exits with an error because no tests are defined.
+- `npm test` runs the unit tests with the Node test runner (`node --import tsx --test "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
+- `npm run test:unit` runs only the pure-function tests (`tests/sepa/`).
+- `npm run test:integration` runs the tests that need a database. They are **skipped unless `TEST_DATABASE_URL` points to an empty test database** (they never touch the development one):
+  ```bash
+  createdb mac_pwa_test
+  TEST_DATABASE_URL='postgresql://admin_mac:Password123!@localhost:5433/mac_pwa_test?schema=public' npm run test:integration
+  ```
+- The integration tests run **sequentially** (`--test-concurrency=1`): they share the same database, and the remittance preview does not filter by category, so a test running in parallel would see the receipts of another test.
 - `postinstall` runs `prisma skills sync` and `prisma generate` when dependencies are installed.
 
 ## Backend specifics
@@ -43,6 +50,119 @@ From `mac-pwa-backend/`:
 - `numeroSoci` is **read-only in the frontend**: it appears in the user details (`USUARI_FIELDS`) but it is not part of `UsuariEditForm`'s `EDIT_FIELDS`.
 - Swagger schemas are manually maintained in `src/config/swagger.ts`. Adding a DTO to `shared` does **not** automatically expose it in Swagger.
 - Shared DTO imports use a `.js` extension (e.g., `'./dtos/usuari.dto.js'`) because the backend compiles with NodeNext module resolution.
+
+## The SEPA data model (payments and remittances)
+
+The model was extended to support SEPA Core remittances (`pain.008.001.02`). The naming follows the project conventions (camelCase, `createdAt`/`updatedAt`), not the snake_case of the specification.
+
+- **`TEstat`** (state of a `Pagament`) is now `PENDENT | EN_REMESA | PAGAT | RETORNAT | ANULLAT`. The old `CANCELAT` value was **renamed** to `ANULLAT` (same meaning) and `EN_REMESA`/`RETORNAT` were added.
+- **`TMetodePagament`** (`SEPA | EFECTIU | BIZUM | TRANSFERENCIA`) is the payment method of a receipt (`Pagament.metodePagament`) and the default method of a user (`Usuari.metodePagamentDefecte`, default `SEPA`).
+- **`TTipusSequencia`** (`RCUR | OOFF | FRST | FNAL`) is the `SeqTp` of a receipt inside a remittance (`Pagament.tipusSequencia`) and the default of a quota (`QuotaConfig.tipusSequenciaDefecte`, default `RCUR`).
+- **`TEstatRemesa`** (`GENERADA | ENVIADA | CONCILIADA | ANULLADA`) is the state of a `Remesa`.
+- **`Usuari`** gained the SEPA bank data: `metodePagamentDefecte`, `nomTitularCompte` (70), `nifTitularCompte` (20), `idMandat` (35, unique) and `dataSignaturaMandat` (`@db.Date`). `iban` is now `VarChar(34)`.
+  - `idMandat` is filled by the PostgreSQL sequence `Usuari_idMandat_seq` (default `dbgenerated(nextval(...))`): a short counter that the administrator can edit (e.g. `587-2`). **The sequence must exist in the database** (it is created by the migration, which the user runs).
+  - The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date.
+- **`QuotaConfig`** gained `tipusSequenciaDefecte`.
+- **`Pagament`** gained `concepte` (the former `motiu`, now `VarChar(140)` and the text the member sees on the bank statement), `metodePagament`, `tipusSequencia`, `periodeFacturacio` (20), `numeroIntent` (1), `idExtremAExtrem` (35, unique, the `EndToEndId`), `motiuRetorn` (255), `retornatEl`, `remesaId` (nullable FK to `Remesa`) and `pagamentReintentatId` (nullable self FK).
+  - The unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` is the **idempotency guarantee** of the generation: a period cannot be billed twice.
+  - `dataPagament` is the `pagat_el` of the specification and `createdAt` its `creat_el`.
+- **`Remesa`** is a new model (one XML file): `idMissatge` (35, unique, the `MsgId`), `nom` (120), `dataCobrament` (`@db.Date`), `estat`, `importTotal` (the `CtrlSum`), `nombrePagaments` (the `NbOfTxs`), `enviatEl` and `conciliatEl`.
+- **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
+- The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
+- The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
+
+## The SEPA payments backend
+
+- `POST /api/pagaments/byCategories/{type}` creates the receipts of the non-admin users of the given categories. The body is `{ categoriaIds, periodeFacturacio }` (**the period is mandatory**).
+  - The generation is **idempotent**: a user who already has a receipt of the same period (with a state other than `ANULLAT`) is skipped and counted in `omesosJaExistents`. The unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` is the last line of defence.
+  - The categories with **no active quota config are skipped** (not an error) and reported in `omesosSenseQuotaActiva`; the preview (`POST /api/pagaments/preview/{type}`, same body) lists them before generating.
+  - The response is a `GeneracioPagamentsResponseDTO` (`{ creats, omesosJaExistents, omesosSenseQuotaActiva }`).
+  - Each receipt gets its `EndToEndId` (`PAG` + the UUID without dashes, 35 characters) and its `concepte` (`Quota «Llicència» · SUB_20 · 2026-12`).
+  - The billing period (`periodeFacturacio`) has a **closed format, `AAAA-MM`** (e.g. `2026-12`), validated by `validatePeriodeFacturacio()` in `src/utils/periodes.ts`. It is not free text on purpose: the idempotency check compares the string **literally**, so a free-text period (`2026/2027` vs `2026-12`) would let the same member be billed twice for the same month. The same validation applies to the `periodeFacturacio` filter of the paginated list (HTTP 400). The frontend duplicates the validator in `src/lib/pagaments.ts` (`isValidPeriodeFacturacio()`), because the `shared` package only exports types.
+- `PATCH /api/pagaments/{id}` edits the **amount** and the **payment method** of a `PENDENT` receipt (`{ preu?, metodePagament? }`).
+- `PATCH /api/pagaments/{id}/marcar-retornat` marks a `PAGAT` receipt as returned by the bank (`{ motiu? }`): it stores `retornatEl` and `motiuRetorn`, clears `dataPagament` and **keeps the `remesaId`** (the accounting trail).
+- `POST /api/pagaments/{id}/reintentar` retries the collection of a returned receipt (`{ metodePagament, preu?, notaComissio?, jaPagat? }`):
+  - The original must be `RETORNAT` and must not have an active retry (`PENDENT`, `EN_REMESA` or `PAGAT`).
+  - The new receipt is a **new row** with its own `EndToEndId` and `numeroIntent = max + 1` (the same receipt is never sent to the bank twice), `concepte` = `Reintent - <concepte original>` and `pagamentReintentatId` pointing to the original.
+- `DELETE /api/pagaments` **never deletes the receipts that already belong to a remittance** (`remesaId`): the response is `{ deleted, ambRemesa }`.
+- The new filters of `GET /api/pagaments/paginated` are `metodePagament`, `periodeFacturacio` and `remesaId`; the free text search also looks at the `EndToEndId` (the reference the bank returns when a receipt is returned).
+
+## The SEPA remittances backend
+
+- `POST /api/remeses/preview` (body `RemesaFiltresDTO`) does **not** create anything: it splits the receipts into the ones that can enter the remittance and the ones that cannot, **with the exact reason** of each exclusion.
+  - Without ids, the candidates are the `PENDENT` receipts with the `SEPA` method; with ids, the receipts are returned as they are (whatever their state) so the admin sees why each one cannot enter.
+  - The reasons are centralized in `MOTIUS_EXCLUSIO` (`src/utils/sepa/elegibilitat.ts`): missing/invalid IBAN, missing holder, missing/invalid NIF, missing mandate, missing or future signature date, non-positive amount, missing `EndToEndId`, already in a remittance, not pending, not SEPA.
+  - The eligibility check reuses the IBAN and NIF validators (`src/utils/sepa/iban.ts`, `src/utils/sepa/nif.ts`).
+- `POST /api/remeses` (body `CreateRemesaDTO`: `nom`, `dataCobrament` + the filters) creates the remittance **in a transaction**: the remittance row is created and the receipts move to `EN_REMESA` with their `remesaId`, or nothing is created at all.
+  - The `MsgId` is `buildMsgId()` (`REM` + timestamp + 12 characters) and the `CtrlSum` is computed in integer cents (`sumCents`), so the total is exact.
+  - Without the club configuration (`ConfiguracioClub`) there is no remittance: the XML could not be built.
+- `GET /api/remeses/paginated` returns `PaginatedRemesesResponseDTO` (`{ data, nextCursor, total }`) with the filters `estat`, `cerca` (name or `MsgId`) and the `dataCobrament` range. The cursor is the generic timestamp cursor of `src/utils/pagination.ts` (`encodeTimestampCursor`), the same one the payments use.
+- `GET /api/remeses/{id}` returns the detail with its receipts (`RemesaDetallDTO`). Each receipt carries its **state** (`estat`), the return date and the reason: a receipt of an already reconciled remittance can be marked as returned later (a late return), and the remittance must show it.
+- `GET /api/remeses/{id}/xml` downloads the `pain.008` file. The XML is **generated from the stored data** (the remittance, its receipts, the users' bank data and the club configuration), so the file that is sent to the bank and the one that is downloaded again are always the same. The `CreDtTm` is the creation timestamp of the remittance, not the moment of the download.
+- `PATCH /api/remeses/{id}/marcar-enviada` moves the remittance from `GENERADA` to `ENVIADA` (with `enviatEl`). The receipts stay in `EN_REMESA`.
+- `POST /api/remeses/{id}/anullar` moves the remittance to `ANULLADA` and **releases the receipts**: they go back to `PENDENT` and their `remesaId` is cleared, so they can be billed in another remittance. A `CONCILIADA` remittance cannot be cancelled.
+- `POST /api/remeses/{id}/conciliar` (body `ConciliarRemesaDTO`) reconciles the remittance with the bank: the returned receipts go to `RETORNAT` (with `retornatEl` and `motiuRetorn`, and without `dataPagament`) and the rest go to `PAGAT` (with `dataPagament`). Only an `ENVIADA` remittance can be reconciled, and the returned receipts must belong to it.
+- `GET /api/configuracioClub` and `PUT /api/configuracioClub` manage the SEPA creditor of the club (a **single row**): the presenter, the creditor, the country (ISO-3166 alpha-2), the address, the IBAN (validated and stored normalized), the BIC, the SEPA creditor id, the final creditor and the `BtchBookg` flag.
+
+## The remittances page
+
+- `RemesesPage` (`/remeses`, **admin only**) lists the SEPA remittances with `useInfiniteQuery` + an `IntersectionObserver` sentinel and a "Carrega més remeses" button (same page size, stale time and gc time as `PagamentsPage`).
+  - The header holds the **"Configuració SEPA"** button (the club's creditor) and, to its right, **"Crea remesa"**.
+  - The **status selector** (`Totes` · `Generades` · `Enviades` · `Conciliades` · `Anul·lades`) is the main filter and is rendered above the collapsible filters panel. The rest of the filters (free text and the `dataCobrament` range) live in `src/components/remeses/RemesesFilters.tsx`.
+  - The filters live in the URL (`/remeses?estat=ENVIADA&cerca=Desembre`), the text search is debounced (300 ms) and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1.
+  - The state is shown with an **icon** (`src/components/remeses/RemesaStatusIcon.tsx`): a blue document (generated), a green arrow (sent), a green check (reconciled) or a red cross (cancelled).
+- The **actions of a remittance depend on its state** (`RemesaAccions`, in `src/pages/RemesesPage.tsx`):
+  - Always: **Detall** (the dialog with its receipts) and **XML** (downloads the `pain.008` file).
+  - `GENERADA`: **Envia** (`PATCH /api/remeses/{id}/marcar-enviada`).
+  - `ENVIADA`: **Concilia** (the reconciliation dialog).
+  - `GENERADA` or `ENVIADA`: **Anul·la** (with a `ConfirmDialog`: the receipts go back to `PENDENT`).
+- The XML download uses `apiFetch` (not `apiGet`): the response is an XML file, not JSON. The blob is downloaded with a temporary object URL named `remesa-<idMissatge>.xml`.
+- `RemesaCreateDialog` (`src/components/remeses/RemesaCreateDialog.tsx`) asks for the name, the collection date and, optionally, the billing period (`AAAA-MM`) and the quota type. It shows a **live preview** (`POST /api/remeses/preview`) with the receipts that would enter the remittance, the total amount and **the receipts that are left out with the exact reason** (the reasons come from the backend, so the wording is the same on both sides). The create button stays disabled while there are no eligible receipts.
+- `RemesaConciliarDialog` lists the receipts of the remittance with a checkbox per receipt ("returned by the bank") and a field for the reason. The receipts that are not marked go to `PAGAT`. Above the list there is a **search box** ("Nom complet / Número de soci") that also matches the `EndToEndId`: the bank returns the reference of the receipt, so it is the fastest way to find the returned ones.
+- `ConfiguracioClubDialog` manages the club's SEPA creditor (the same fields as `UpdateConfiguracioClubDTO`). The form is a **child component** that is only mounted when the configuration has loaded, so its initial state comes from the server (the `react-hooks/set-state-in-effect` rule forbids filling a form from an effect).
+- Every mutation invalidates the **base** query key (`['remeses', 'infinite', userId]`) and also `['pagaments']`: the receipts of a remittance change their state.
+
+## The billing period
+
+- The billing period of a receipt (`Pagament.periodeFacturacio`) is a **month**: the format `AAAA-MM` (`2026-12`). It is the idempotency key of the generation, so it has to be unambiguous.
+- **One receipt per (member, quota config, month)**: the same member can be billed once per month with the same quota, and once per month with **each** quota (a licence and an activity are two different receipts of the same month).
+- The **exceptions** are the ones that create a new row on purpose: the `ANULLAT` receipts (they do not block a new charge) and the **retries** (`POST /api/pagaments/{id}/reintentar`, which creates a new row with `numeroIntent = max + 1`).
+- The **number of attempts is always `max + 1`**, never a fixed 1: the generation asks the repository for the highest attempt of each member (`findMaxNumeroIntentPerUsuari()`) and creates the new receipt with the next one. It is **mandatory**: the unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` would reject a second receipt with attempt 1, so a member whose receipt of that month was cancelled (`ANULLAT`) would make the **whole generation fail** with a `P2002` error.
+- The `temporadesAplicada` of the quota config are **not** part of the key: they are only used by the `temporada` filter of the quota configs endpoint and by the UI. What the generation does check is that the quota config is **active**.
+
+## The SEPA end-to-end test
+
+- `tests/integration/flux-sepa.test.ts` walks the whole administrator journey in one test: the club configuration, the generation of the receipts, the preview, the creation of the remittance, the XML, the sending, the reconciliation, a **late return** (a `PAGAT` receipt marked as returned, keeping its `remesaId`), the retry (a new receipt with `numeroIntent = 2`) and the cancellation of a remittance (the receipt goes back to `PENDENT`).
+- It is the regression test of the whole system: if any of the phases breaks, this test fails.
+- `tests/integration/verificacio-sepa.test.ts` turns the **verification checklist of the specification** (`Documentació.txt`, section 7) into assertions: the length of the SEPA identifiers (≤ 35), the IBAN/NIF validators, the text cleaning, the `CtrlSum` in cents, the idempotency of the generation, the exact tags of the club's XML file, the prevention of a double inclusion in a remittance and the late return.
+
+## The SEPA kernel (backend)
+
+The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/utils/sepa/` and are covered by the unit tests in `apps/mac-pwa-backend/tests/sepa/` (`node:test`, no new dependencies):
+
+- `identifiers.ts` — `compactUuid()` (36 → 32 characters), `base62FromUuid()` (128 bits → 22 characters), `buildEndToEndId()` (`PAG` + UUID, 35 characters), `buildMsgId()` (`REM` + `YYYYMMDDHHmmss` + 12 characters, 29), `buildPmtInfId()` (MsgId + sequence, 34), `buildMndtId()` (`MND-` + Base62, 26) and `assertSepaId()`, which is the **mandatory check that every identifier is between 1 and 35 characters**.
+  - `buildMsgId()` uses the app timezone (`formatTimestampInAppTimeZone()` in `src/utils/zoned-date.ts`), so the timestamp is the club's local time.
+- `text.ts` — `netejarTextSepa(text, longitudMaxima)`: strips the accents (NFD + combining marks), turns «l·l» into «ll» and «·» into a space, removes the characters outside the SEPA charset (`A-Za-z0-9 /-?:().,'+`), collapses the spaces and truncates. The characters that are removed act as word separators (so `SUB_20` becomes `SUB 20`).
+- `iban.ts` — `normalizeIban()` (uppercase, no spaces) and `validarIban()` (ISO 13616 format + MOD 97-10 checksum).
+- `nif.ts` — `validarNif()`: DNI, NIE and company NIF (CIF) with their control letter or digit.
+- `amount.ts` — `toCents()`, `formatCents()`, `formatAmount()` and `sumCents()`: **every sum is computed in integer cents** and always printed with two decimals (`45.10`), so the `CtrlSum` of the remittance is exact.
+- `xml.ts` — a minimal XML serializer (`escapeXml()`, `renderXml()`, `renderDocument()`) with two-space indentation. There is no XML dependency.
+- `pain008.ts` — `buildPain008()` assembles the `pain.008.001.02` document with **the exact structure of the club's XML file**: `GrpHdr` (with `MsgId`, `CreDtTm`, `NbOfTxs`, `CtrlSum` and `InitgPty`), one `<PmtInf>` block per payment sequence (`SeqTp`), `BtchBookg`, `PmtTpInf` (`SvcLvl`/`LclInstrm`/`SeqTp`), `ReqdColltnDt`, `Cdtr`, `CdtrAcct`, `CdtrAgt`, `UltmtCdtr`, `CdtrSchmeId` and one `<DrctDbtTxInf>` per receipt (with `PmtId`, `InstdAmt`, `DrctDbtTx/MndtRltdInf`, an empty `DbtrAgt/FinInstnId`, `Dbtr` with `PrvtId/Othr/Issr=NIF`, `DbtrAcct` and `RmtInf/Ustrd`).
+
+## Editing the SEPA bank data of a user
+
+- The bank data is edited from the **"Dades bancàries" section** of `UsuariEditForm` (`src/components/usuaris/UsuariEditForm.tsx`), which is a second group of fields below the general ones. The fields are `metodePagamentDefecte` (a select with `METODE_PAGAMENT`), `iban`, `nomTitularCompte`, `nifTitularCompte`, `idMandat` and `dataSignaturaMandat`.
+- The **IBAN and the NIF are validated while typing** (MOD 97-10 and the control letter of the DNI/NIE/NIF). The validators live in `src/utils/sepa/iban.ts` and `src/utils/sepa/nif.ts` on the backend and are **duplicated** in `src/lib/sepa.ts` on the frontend (the `shared` package only exports types, like the quota labels).
+- The feedback has three tones: green (valid), red (the value was changed and it is invalid) and amber (the stored value is invalid but it has not been touched).
+- `UsuariService.validateDadesBancaries()` applies the same rules on the server:
+  - The lengths of the IBAN (34), the NIF (20), the holder's name (70) and the mandate id (35) are always checked.
+  - The signature date of the mandate can never be in the future.
+  - The **bank data package travels together**: the IBAN, the holder's name, the holder's NIF and the mandate id are either all filled in or all empty (`Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s'han d'emplenar totes o cap.`). The signature date is **not** part of the package, because it can change over time.
+  - The **complete account data is only required when the user switches to SEPA** (`canviaASepa`). A user that already is SEPA but still misses data (e.g. the NIF) can be edited without being blocked: the remittance preview is what excludes those receipts, with the reason.
+  - The **format** of the IBAN and the NIF is checked when the value changes or when the user switches to SEPA, so old data never blocks other edits.
+  - The **admin accounts are exempt** from the package rule: they only manage the club (they are never billed and they do not appear in the users list), so their bank data is irrelevant.
+- The IBAN is stored **normalized** (uppercase, no spaces): `normalizeIban()` is applied both when the user is updated and when it is registered.
+- The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date. The **NIF of the holder is mandatory for adults** (`Cal indicar el NIF del titular del compte (el DNI/NIE de l'usuari).`); for minors it is the tutor's document. The registration form asks for it (`UsuariRegisterDialog`) and hides it for minors (the tutor dialog collects it).
 - Backend TypeScript enables `verbatimModuleSyntax`. Prisma model types (e.g., `Pagament`, `Usuari`) must be imported with `import type`; enums (e.g., `TEstat`, `TQuota`) are values and import normally.
 - Admin-only endpoints follow the `[verifyFirebaseToken, isAdmin]` middleware pattern.
 - Authenticated endpoints follow the `[verifyFirebaseToken]` middleware pattern.
@@ -133,6 +253,7 @@ From `mac-pwa-backend/`:
 - The edit button (a pencil icon, inline SVG) sits in a narrow column at the far left of the table, without a visible header (`<th scope="col">` with only `sr-only` text, for screen readers).
 - `src/components/quotaConfigs/QuotaConfigEditDialog.tsx` opens the edit panel (native `<dialog>`, blurred backdrop, ESC to close) and allows changing:
   - The **name** → `PATCH /api/quotaConfigs/edit/{id}` with `{ nom }`.
+  - The **payment sequence** → the same endpoint with `{ tipusSequenciaDefecte }` (`RCUR`, `OOFF`, `FRST` or `FNAL`): it is the `SeqTp` of the SEPA file and it decides how the receipts of the quota are grouped in the remittance. The create dialog (`QuotaConfigDialog`) also offers it.
   - The **seasons** → each one is a chip with a ✕ that calls `PATCH /api/quotaConfigs/removeTemporades/{id}`, and a form with the two years adds one with `PATCH /api/quotaConfigs/addTemporades/{id}`. The year inputs reuse `sanitizeYear()`.
 - The name is unique: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error), and an unknown id returns `QuotaConfig no trobada.` (Prisma `P2025`).
 - `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
@@ -248,12 +369,13 @@ From `mac-pwa-backend/`:
 ## Generating payments by categories
 
 - `POST /api/pagaments/byCategories/{type}` creates a payment **only for the non-admin users** of the indicated categories.
-  - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
+  - `PagamentRepository.findCategoriesWithUsersAndConfigs()` selects `usuaris: { id, firebaseUid, metodePagamentDefecte }` and `PagamentService` discards the users whose `firebaseUid` is in `AdminClaimsService.getAdminUids()` (cached 5 min), because the admin status lives only in the Firebase `admin` claim.
   - A user without `firebaseUid` has never logged in, so it cannot be an admin and **is** billed.
   - When every user of the categories is an admin, the endpoint answers HTTP 400 with `No hi ha usuaris no administradors associats a les categories indicades.`
-- The **motiu** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23, generat el 11/12/2026` (the quota type in Catalan, the category and the generation date).
-  - `PagamentService.formatMotiu()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
-  - The date is formatted in `Europe/Madrid` with `formatDateInAppTimeZone()` (`src/utils/zoned-date.ts`), so it matches the day shown in the *Creat* column.
+  - The body requires `periodeFacturacio` (`{ categoriaIds, periodeFacturacio }`): it identifies the billing period and the unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` is what prevents billing the same period twice.
+- The **concepte** of a generated payment is automatic and read-only: `Quota «Llicència» · SUB_23 · 2026-12` (the quota type in Catalan, the category and the billing period). It is the text the member sees on the bank statement.
+  - `PagamentService.formatConcepte()` builds it with `QUOTA_TIPUS_LABELS` (`apps/mac-pwa-backend/src/config/quota-tipos.ts`), a backend copy of the labels that the frontend has in `src/lib/quota-config-filters.ts` (the `shared` package only exports types).
+  - The `metodePagament` comes from the user (`Usuari.metodePagamentDefecte`) and the `tipusSequencia` from the quota (`QuotaConfig.tipusSequenciaDefecte`).
   - `MePagamentResponseDTO` therefore exposes `createdAt`, so the user's own list can show when the payment was created (column *Creat* of the "Els meus pagaments" table).
   - Payments created before this change keep the old motive (`Pagament de la quota '…', categoria '…', generada el dia '…'`): the frontend is the one that cleans them up for display.
 
@@ -291,7 +413,7 @@ From `mac-pwa-backend/`:
   - `cerca` — free text, max 100 chars, over the user's name, surnames and `numeroSoci` (every word must match, accent-sensitive `ILIKE`).
   - `categoriaId` — the category of the payment's **QuotaConfig** (not the user's category): the payment stays linked to the category that was billed.
   - `tipus` — `LLICENCIA` | `ACTIVITAT` | `COMPETICIO` | `SOCI`.
-  - `estat` — `PENDENT` | `PAGAT` | `CANCELAT` (omitted = no filter).
+  - `estat` — `PENDENT` | `EN_REMESA` | `PAGAT` | `RETORNAT` | `ANULLAT` (omitted = no filter).
   - `preuMinim` / `preuMaxim` — both `>= 0`; `preuMinim > preuMaxim` is rejected.
   - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
   - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
@@ -305,11 +427,11 @@ From `mac-pwa-backend/`:
 ## Payments page for admins
 
 - `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
-- The **main filter is the status selector** (`Tots` · `Pendent` · `Pagat` · `Cancel·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
+- The **main filter is the status selector** (`Tots` · `Pendent` · `En remesa` · `Pagat` · `Retornat` · `Anul·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
 - The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
 - The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): free text, category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
 - The **Vençuts** checkbox sits **to the left of the price fields** (that row is a 3-column grid on `md`). It is kept in the URL as `vencuts=true` (never written when it is off) and it is also part of `toPagamentsFiltersDto()`, so the bulk actions resolved on the server respect it too.
-- `src/lib/pagaments-filters.ts` holds the filter state, the URL round-trip (`parsePagamentsFilters` / `mergePagamentsFilters`), the API query (`buildPagamentsApiQuery`) and the active-filter counter. The runtime constants (`ESTAT_SELECTOR_OPTIONS`) live in the frontend because the `shared` package only exports types.
+- `src/lib/pagaments-filters.ts` holds the filter state, the URL round-trip (`parsePagamentsFilters` / `mergePagamentsFilters`), the API query (`buildPagamentsApiQuery`) and the active-filter counter. The new filters are `metodePagament`, `periodeFacturacio` (only sent when it has the `AAAA-MM` format, so that a half-typed period does not cause a HTTP 400) and `remesaId`. The runtime constants (`ESTAT_SELECTOR_OPTIONS`) live in the frontend because the `shared` package only exports types.
 - The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
 - The list is loaded with `useInfiniteQuery` on `/pagaments/paginated` plus an `IntersectionObserver` sentinel and a "Carrega més pagaments" button; `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`.
 - `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users and payments filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
@@ -319,15 +441,19 @@ From `mac-pwa-backend/`:
 - The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:
   - The **user email** (bold) and, when it exists, the **user name and surnames**.
   - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
-  - The **`motiu`**, cleaned up (see below), below the chips.
-- The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`) or a red cross (`CANCELAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
+  - The **`concepte`**, cleaned up (see below), below the chips.
+- The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`), a blue document (`EN_REMESA`), an orange return arrow (`RETORNAT`) or a red cross (`ANULLAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
 - The status cell and the row actions cell are **vertically centred** (`align-middle`): the row keeps `align-top` so the payment details stay at the top, but the status and the action buttons are aligned with the middle of the row.
-- `formatPagamentMotiu(motiu, createdAt)` (`src/lib/pagaments.ts`) cleans the motive **for display only** (the data in the database is not modified):
+- `formatPagamentConcepte(concepte, createdAt)` (`src/lib/pagaments.ts`) cleans the concept **for display only** (the data in the database is not modified):
   - The old motive (`Pagament de la quota 'LLICENCIA', categoria 'SUB_23', generada el dia '10/12/2026'`) is converted to the current format (`Quota «Llicència» · SUB_23`).
   - Any motive loses its trailing date (`…, generat el 11/12/2026` or `…, generada el dia '…'`), and the date is added back **always from `createdAt`**, so every row shows the same format and the same day (the one of the *Creat* column).
-  - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the motive.
-- `src/components/pagaments/PagamentRowActions.tsx` renders the two icon buttons (check = pay, cross = cancel). **They only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
+  - It is also used in the user's own list ("Els meus pagaments"), whose *Concepte* column is the concept.
+- `src/components/pagaments/PagamentRowActions.tsx` renders the icon buttons of a row: check = pay, cross = cancel and pencil = edit. The first three **only appear when the payment is `PENDENT`**, because the backend only allows changing a pending payment; when it is `PAGAT` only the return arrow appears (the bank returned it).
+- The **retry button** (`src/components/pagaments/PagamentRetryButton.tsx`) sits in its own **column without a visible header** at the far right of the payments table (the header only has `sr-only` text). It only appears when the payment is `RETORNAT`, because that is the only state the backend can retry, and it is disabled (with an explanatory `title`) when the payment already has a live retry. The retry keeps the payment method of the original receipt. The icons are inline SVG (44×44 px) with a descriptive `aria-label`.
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
+- `PagamentEditDialog` (`src/components/pagaments/PagamentEditDialog.tsx`) edits the **amount** and the **payment method** of a `PENDENT` receipt (`PATCH /api/pagaments/{id}`): it is opened by the pencil of the row and also works from the payments dialog of a user.
+- `PagamentRetornatDialog` (`src/components/pagaments/PagamentRetornatDialog.tsx`) marks a `PAGAT` receipt as returned by the bank (`PATCH /api/pagaments/{id}/marcar-retornat`) and asks for the reason (optional).
+- The payments list shows the **name of the remittance** the receipt belongs to (the `remesaNom` of `PagamentListResponseDTO`) and the billing period, and the remittance's detail dialog has a button that opens the payments filtered by that remittance (`/pagaments?remesaId=<id>`).
 - Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
 
 ## Selecting payments and bulk actions

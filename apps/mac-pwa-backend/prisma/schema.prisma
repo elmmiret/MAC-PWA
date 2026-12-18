@@ -15,10 +15,40 @@ enum TDocument {
   NIF
 }
 
+// Estat d'un pagament.
+// EN_REMESA: el rebut ja forma part d'una remesa SEPA generada.
+// RETORNAT: el banc ha rebutjat el rebut (es conserva el remesaId per traçabilitat).
+// ANULLAT: el rebut s'ha cancel·lat abans de cobrar-lo.
 enum TEstat {
   PENDENT
+  EN_REMESA
   PAGAT
-  CANCELAT
+  RETORNAT
+  ANULLAT
+}
+
+// Mètode de pagament d'un rebut o d'un usuari.
+enum TMetodePagament {
+  SEPA
+  EFECTIU
+  BIZUM
+  TRANSFERENCIA
+}
+
+// Seqüència de pagament dins d'una remesa SEPA (camp SeqTp del fitxer pain.008).
+enum TTipusSequencia {
+  RCUR
+  OOFF
+  FRST
+  FNAL
+}
+
+// Estat d'una remesa SEPA.
+enum TEstatRemesa {
+  GENERADA
+  ENVIADA
+  CONCILIADA
+  ANULLADA
 }
 
 enum DiesSetmana {
@@ -109,7 +139,20 @@ model Usuari {
   dataInscripcio      DateTime?
   dataBaixa           DateTime?
   dataAltaProva       DateTime?
-  iban                String?
+  iban                String?           @db.VarChar(34)
+
+  // Dades bancàries per a la domiciliació SEPA.
+  // metodePagamentDefecte: com es generen els pagaments d'aquest usuari per defecte.
+  metodePagamentDefecte TMetodePagament @default(SEPA)
+  // Nom complet del titular del compte (en els menors, el del tutor legal).
+  nomTitularCompte      String?          @db.VarChar(70)
+  // DNI/NIE/NIF del titular del compte (Id/PrvtId del deutor).
+  nifTitularCompte      String?          @db.VarChar(20)
+  // Referència única de l'ordre de domiciliació (MndtId). La genera una seqüència
+  // del PostgreSQL i l'administrador la pot editar (p. ex. «587-2»).
+  idMandat              String?          @unique @db.VarChar(35) @default(dbgenerated("nextval('\"Usuari_idMandat_seq\"'::regclass)"))
+  // Data real de signatura del full d'inscripció/domiciliació (DtOfSgntr).
+  dataSignaturaMandat   DateTime?        @db.Date
 
   // FK amb Categoria
   categoriaId         String?
@@ -135,6 +178,9 @@ model QuotaConfig {
   preuBase            Float
   temporadesAplicada  String[]
   activa              Boolean         @default(false)
+  // Seqüència de pagament per defecte dels rebuts d'aquesta quota (RCUR per a les
+  // quotes periòdiques, OOFF per a les puntuals).
+  tipusSequenciaDefecte TTipusSequencia @default(RCUR)
 
   // FK amb Categoria
   categoriaId         String
@@ -153,7 +199,22 @@ model Pagament {
   estat               TEstat          @default(PENDENT)
   dataPagament        DateTime?
   dataLimit           DateTime
-  motiu               String
+  // Text que veu el soci a l'extracte bancari (RmtInf/Ustrd del fitxer SEPA).
+  concepte            String          @db.VarChar(140)
+  // Mètode de pagament del rebut.
+  metodePagament      TMetodePagament @default(SEPA)
+  // Seqüència de pagament dins de la remesa SEPA (SeqTp).
+  tipusSequencia      TTipusSequencia @default(RCUR)
+  // Període facturat (p. ex. «2026-12»): evita duplicar cobraments del mateix període.
+  periodeFacturacio   String          @db.VarChar(20)
+  // Número d'intent del període: el 2 és el reintent d'un rebut retornat.
+  numeroIntent        Int             @default(1)
+  // Referència única del rebut a SEPA (EndToEndId).
+  idExtremAExtrem     String?         @unique @db.VarChar(35)
+  // Motiu pel qual el banc ha retornat el rebut.
+  motiuRetorn         String?         @db.VarChar(255)
+  // Data en què es registra el retorn bancari.
+  retornatEl          DateTime?
 
   // FK amb Usuari
   usuariId            String
@@ -163,8 +224,77 @@ model Pagament {
   quotaConfigId       String
   quotaConfig         QuotaConfig     @relation(fields: [quotaConfigId], references: [id])
 
+  // FK amb Remesa: null fins que el rebut entra en una remesa SEPA.
+  remesaId            String?
+  remesa              Remesa?         @relation(fields: [remesaId], references: [id], onDelete: Restrict)
+
+  // FK amb Pagament: si el rebut és un reintent, apunta al rebut original.
+  pagamentReintentatId String?
+  pagamentReintentat   Pagament?       @relation("PagamentReintent", fields: [pagamentReintentatId], references: [id], onDelete: SetNull)
+  reintents            Pagament[]      @relation("PagamentReintent")
+
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
+
+  // Un sol rebut per usuari, quota, període i intent: és la garantia d'idempotència
+  // de la generació de quotes i dels reintents.
+  @@unique([usuariId, quotaConfigId, periodeFacturacio, numeroIntent])
+}
+
+// Remesa SEPA: un fitxer XML pain.008.001.02 enviat al banc.
+model Remesa {
+  id                String        @id @default(uuid())
+  // Identificador únic del fitxer XML (MsgId).
+  idMissatge        String        @unique @db.VarChar(35)
+  // Nom descriptiu per a l'administrador (p. ex. «Mensualitat Desembre 2026»).
+  nom               String        @db.VarChar(120)
+  // Data sol·licitada de càrrec al banc (ReqdColltnDt).
+  dataCobrament     DateTime      @db.Date
+  estat             TEstatRemesa  @default(GENERADA)
+  // Suma exacta dels imports dels rebuts inclosos (CtrlSum).
+  importTotal       Float
+  // Nombre de rebuts inclosos (NbOfTxs).
+  nombrePagaments   Int
+  // Data en què l'administrador confirma haver pujat el XML al banc.
+  enviatEl          DateTime?
+  // Data en què es concilia el resultat del banc.
+  conciliatEl       DateTime?
+
+  // Relació amb Pagament
+  pagaments         Pagament[]
+
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+// Configuració SEPA del club (creditor): un únic registre.
+model ConfiguracioClub {
+  id                 String   @id @default(uuid())
+  // Nom del presentador de la remesa (GrpHdr/InitgPty/Nm).
+  nomPresentador     String   @db.VarChar(70)
+  // Identificador del presentador (GrpHdr/InitgPty/Id/PrvtId/Othr/Id).
+  idPresentador      String   @db.VarChar(35)
+  // Raó social del club (PmtInf/Cdtr/Nm).
+  nomCreditor        String   @db.VarChar(70)
+  // Codi ISO del país del club (Cdtr/PstlAdr/Ctry).
+  paisCreditor       String   @db.Char(2)
+  // Adreça postal del club (Cdtr/PstlAdr/AdrLine).
+  adrecaCreditor     String   @db.VarChar(70)
+  // IBAN del compte bancari del club (CdtrAcct/Id/IBAN).
+  ibanCreditor       String   @db.VarChar(34)
+  // BIC/SWIFT del banc del club (CdtrAgt/FinInstnId/BIC).
+  bicCreditor        String   @db.VarChar(11)
+  // Identificador de creditor SEPA (CdtrSchmeId).
+  idCreditorSepa     String   @db.VarChar(35)
+  // Nom del creditor final (PmtInf/UltmtCdtr/Nm).
+  nomCreditorFinal   String   @db.VarChar(70)
+  // Identificador del creditor final (PmtInf/UltmtCdtr/Id/OrgId/Othr/Id).
+  idCreditorFinal    String   @db.VarChar(35)
+  // Valor de BtchBookg: false deixa els rebuts desglossats al compte.
+  apuntamentAgrupat  Boolean  @default(false)
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 model Prova {

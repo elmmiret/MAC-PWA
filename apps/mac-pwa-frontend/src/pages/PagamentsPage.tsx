@@ -6,8 +6,9 @@ import type {
   MePagamentResponseDTO,
   PagamentListResponseDTO,
   PaginatedPagamentsResponseDTO,
+  PaginatedRemesesResponseDTO,
 } from 'shared';
-import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -29,9 +30,12 @@ import {
 import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
 import { PagamentsEstatSelector } from '../components/pagaments/PagamentsEstatSelector';
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
+import { PagamentRetryButton } from '../components/pagaments/PagamentRetryButton';
+import { PagamentEditDialog } from '../components/pagaments/PagamentEditDialog';
+import { PagamentRetornatDialog } from '../components/pagaments/PagamentRetornatDialog';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
-import { formatPagamentMotiu } from '../lib/pagaments';
+import { formatPagamentConcepte } from '../lib/pagaments';
 import { PagamentStatusIcon } from '../components/pagaments/PagamentStatusIcon';
 import { TableHeader } from '../components/ui/TableHeader';
 
@@ -95,9 +99,9 @@ function MyPagaments() {
               </TableHeader>
               <tbody className="divide-y divide-muted">
                 {data.map((pagament, index) => (
-                  <tr key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
+                  <tr key={`${pagament.concepte}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">
-                      {formatPagamentMotiu(pagament.motiu, pagament.createdAt)}
+                      {formatPagamentConcepte(pagament.concepte, pagament.createdAt)}
                     </th>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.createdAt)}</td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.dataLimit)}</td>
@@ -113,10 +117,10 @@ function MyPagaments() {
 
           <ul className="space-y-3 md:hidden">
             {data.map((pagament, index) => (
-              <li key={`${pagament.motiu}-${pagament.dataLimit}-${index}`} className="rounded-2xl border border-brand-100 bg-surface p-4">
+              <li key={`${pagament.concepte}-${pagament.dataLimit}-${index}`} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">
-                    {formatPagamentMotiu(pagament.motiu, pagament.createdAt)}
+                    {formatPagamentConcepte(pagament.concepte, pagament.createdAt)}
                   </h2>
                   <PagamentStatusIcon estat={pagament.estat} />
                 </div>
@@ -157,6 +161,8 @@ function AdminPagaments() {
   const [pendingAction, setPendingAction] = useState<'paid' | 'canceled' | 'delete' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [retornatId, setRetornatId] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
@@ -195,6 +201,15 @@ function AdminPagaments() {
     enabled: user?.admin === true,
   });
 
+  // Les remeses recents: serveixen per filtrar els pagaments d'una remesa i per
+  // poder enllaçar-hi des de la pàgina de remeses.
+  const remesesQuery = useQuery({
+    queryKey: ['remeses', 'opcions', user?.id],
+    queryFn: () => apiGet<PaginatedRemesesResponseDTO>('/remeses/paginated?limit=100'),
+    enabled: user?.admin === true,
+    staleTime: 5 * 60 * 1000,
+  });
+
   const pagaments = useMemo(
     () => pagamentsQuery.data?.pages.flatMap((page) => page.data) ?? [],
     [pagamentsQuery.data],
@@ -207,6 +222,19 @@ function AdminPagaments() {
   const someLoadedSelected = selectedIds.length > 0 && !allLoadedSelected;
   const selectedCount = selectAllMatching ? total : selectedIds.length;
   const hasSelection = selectedCount > 0;
+
+  // Els pagaments que ja tenen un reintent actiu (un altre pagament apunta al seu
+  // id com a original) no es poden tornar a reintentar. Només es sap dels
+  // pagaments carregats: el backend ho valida de nou quan hi ha un error.
+  const idsAmbReintentActiu = useMemo(
+    () =>
+      new Set(
+        pagaments
+          .map((pagament) => pagament.pagamentReintentatId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    [pagaments],
+  );
 
   // La selecció només es pot aplicar si tots els pagaments seleccionats són PENDENT
   // (el backend ho torna a validar, també quan la selecció és «tota la llista»).
@@ -261,6 +289,33 @@ function AdminPagaments() {
     }
   }
 
+  // Reintenta el cobrament d'un pagament retornat pel banc: es crea un pagament
+  // nou (amb el mateix import i mètode, i un intent incrementat), perquè el
+  // mateix rebut no es pot tornar a enviar a la banca.
+  async function reintentar(pagament: PagamentListResponseDTO) {
+    setPendingId(pagament.id);
+    setActionError(null);
+    setSuccess(null);
+
+    try {
+      await apiPost<PagamentListResponseDTO>(`/pagaments/${pagament.id}/reintentar`, {
+        // El reintent manté el mètode de pagament del rebut original.
+        metodePagament: pagament.metodePagament,
+      });
+
+      const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+      setSuccess(`S’ha creat el reintent del pagament de ${usuariLabel}.`);
+
+      // Se invalidan todas las combinaciones de filtros: el pagament nuevo puede
+      // aparecer en cualquiera de ellas.
+      await queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut reintentar el pagament.');
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   // Marca o desmarca un pagament. Si estava seleccionat «tot el filtre», en
   // desmarcar un fila es passa a una selecció explícita de les files carregades.
   function toggleRow(id: string) {
@@ -303,8 +358,12 @@ function AdminPagaments() {
 
     try {
       if (pendingAction === 'delete') {
-        const result = await apiDelete<{ deleted: number }>('/pagaments', payload);
-        setSuccess(`S’han eliminat ${result.deleted} pagaments.`);
+        const result = await apiDelete<{ deleted: number; ambRemesa: number }>('/pagaments', payload);
+        setSuccess(
+          result.ambRemesa > 0
+            ? `S’han eliminat ${result.deleted} pagaments. ${result.ambRemesa} no s’han esborrat perquè pertanyen a una remesa.`
+            : `S’han eliminat ${result.deleted} pagaments.`,
+        );
       } else {
         const result = await apiPatch<{ updated: number }>(`/pagaments/${pendingAction}`, payload);
         setSuccess(
@@ -496,6 +555,7 @@ function AdminPagaments() {
       <PagamentsFilters
         filters={filters}
         categories={categoriesQuery.data ?? []}
+        remeses={remesesQuery.data?.data ?? []}
         today={todayInAppTimeZone()}
         activeCount={activeFilterCount}
         onFiltersChange={handleFiltersChange}
@@ -563,8 +623,11 @@ function AdminPagaments() {
                   </th>
                   <th scope="col" className="px-5 py-3">Pagament</th>
                   <th scope="col" className="px-5 py-3 text-center">Estat</th>
-                  <th scope="col" className="w-28 px-5 py-3">
+                  <th scope="col" className="w-36 px-5 py-3">
                     <span className="sr-only">Accions</span>
+                  </th>
+                  <th scope="col" className="w-14 px-3 py-3">
+                    <span className="sr-only">Reintent</span>
                   </th>
                 </tr>
               </TableHeader>
@@ -592,6 +655,16 @@ function AdminPagaments() {
                         isPending={pendingId === pagament.id}
                         onMarkPaid={() => void updateEstat(pagament, 'paid')}
                         onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                        onEdit={() => setEditId(pagament.id)}
+                        onMarkRetornat={() => setRetornatId(pagament.id)}
+                      />
+                    </td>
+                    <td className="px-3 py-5 text-center align-middle">
+                      <PagamentRetryButton
+                        pagament={pagament}
+                        isPending={pendingId === pagament.id}
+                        hasActiveRetry={idsAmbReintentActiu.has(pagament.id)}
+                        onRetry={() => void reintentar(pagament)}
                       />
                     </td>
                   </tr>
@@ -616,12 +689,20 @@ function AdminPagaments() {
                   </div>
                   <PagamentStatusIcon estat={pagament.estat} />
                 </div>
-                <div className="mt-3 flex justify-end border-t border-muted pt-3">
+                <div className="mt-3 flex items-center justify-end gap-1 border-t border-muted pt-3">
+                  <PagamentRetryButton
+                    pagament={pagament}
+                    isPending={pendingId === pagament.id}
+                    hasActiveRetry={idsAmbReintentActiu.has(pagament.id)}
+                    onRetry={() => void reintentar(pagament)}
+                  />
                   <PagamentRowActions
                     pagament={pagament}
                     isPending={pendingId === pagament.id}
                     onMarkPaid={() => void updateEstat(pagament, 'paid')}
                     onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                    onEdit={() => setEditId(pagament.id)}
+                    onMarkRetornat={() => setRetornatId(pagament.id)}
                   />
                 </div>
               </li>
@@ -670,11 +751,56 @@ function AdminPagaments() {
         <PagamentCreateDialog
           categories={categoriesQuery.data ?? []}
           onClose={() => setIsCreateOpen(false)}
-          onCreated={(created) => {
+          onCreated={(resumen) => {
             setIsCreateOpen(false);
-            setSuccess(`S’han creat ${created} pagaments.`);
+
+            const avisos: string[] = [`S’han creat ${resumen.creats} pagaments.`];
+            if (resumen.omesosJaExistents > 0) {
+              avisos.push(
+                `${resumen.omesosJaExistents} ${
+                  resumen.omesosJaExistents === 1 ? 'pagament ja existia' : 'pagaments ja existien'
+                } per al mateix període i no s’han tornat a crear.`,
+              );
+            }
+            if (resumen.omesosSenseQuotaActiva.length > 0) {
+              avisos.push(
+                `No s’han facturat ${resumen.omesosSenseQuotaActiva.length} ${
+                  resumen.omesosSenseQuotaActiva.length === 1 ? 'categoria' : 'categories'
+                } perquè no tenen quota activa.`,
+              );
+            }
+            setSuccess(avisos.join(' '));
+
             // Se invalidan todas las combinaciones de filtros: los pagaments nuevos
             // pueden aparecer en cualquiera de ellas.
+            void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+          }}
+        />
+      ) : null}
+
+      {editId ? (
+        <PagamentEditDialog
+          pagament={pagaments.find((pagament) => pagament.id === editId) ?? pagaments[0]!}
+          onClose={() => setEditId(null)}
+          onSaved={(pagament) => {
+            setEditId(null);
+            const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+            setSuccess(`S’han desat els canvis del pagament de ${usuariLabel}.`);
+
+            void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+          }}
+        />
+      ) : null}
+
+      {retornatId ? (
+        <PagamentRetornatDialog
+          pagament={pagaments.find((pagament) => pagament.id === retornatId) ?? pagaments[0]!}
+          onClose={() => setRetornatId(null)}
+          onSaved={(pagament) => {
+            setRetornatId(null);
+            const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+            setSuccess(`El pagament de ${usuariLabel} s’ha marcat com a retornat.`);
+
             void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
           }}
         />

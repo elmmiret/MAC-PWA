@@ -16,6 +16,7 @@ const RankingsPage = lazy(() => import('./pages/RankingsPage').then(({ RankingsP
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then(({ CategoriesPage }) => ({ default: CategoriesPage })));
 const QuotesConfigPage = lazy(() => import('./pages/QuotesConfigPage').then(({ QuotesConfigPage }) => ({ default: QuotesConfigPage })));
 const UsuarisPage = lazy(() => import('./pages/UsuarisPage').then(({ UsuarisPage }) => ({ default: UsuarisPage })));
+const RemesesPage = lazy(() => import('./pages/RemesesPage').then(({ RemesesPage }) => ({ default: RemesesPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })));
 
 function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
@@ -61,6 +62,7 @@ function AppRouter() {
           <Route path="/usuaris" element={<ProtectedRoute adminOnly><UsuarisPage /></ProtectedRoute>} />
           <Route path="/categories" element={<ProtectedRoute adminOnly><CategoriesPage /></ProtectedRoute>} />
           <Route path="/quotes-config" element={<ProtectedRoute adminOnly><QuotesConfigPage /></ProtectedRoute>} />
+          <Route path="/remeses" element={<ProtectedRoute adminOnly><RemesesPage /></ProtectedRoute>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

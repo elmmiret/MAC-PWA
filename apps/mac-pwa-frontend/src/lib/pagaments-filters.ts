@@ -1,13 +1,22 @@
-import type { PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
+import type { MetodePagament, PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
 import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import { isValidPeriodeFacturacio } from './pagaments';
 
 // Estat dels pagaments (han de coincidir amb l'enum TEstat de Prisma).
-export const PAGAMENT_ESTATS: readonly PagamentEstat[] = ['PENDENT', 'PAGAT', 'CANCELAT'];
+export const PAGAMENT_ESTATS: readonly PagamentEstat[] = [
+  'PENDENT',
+  'EN_REMESA',
+  'PAGAT',
+  'RETORNAT',
+  'ANULLAT',
+];
 
 export const PAGAMENT_ESTAT_LABELS: Record<PagamentEstat, string> = {
   PENDENT: 'Pendent',
+  EN_REMESA: 'En remesa',
   PAGAT: 'Pagat',
-  CANCELAT: 'Cancel·lat',
+  RETORNAT: 'Retornat',
+  ANULLAT: 'Anul·lat',
 };
 
 // Selector principal d'estat: tots els pagaments o només un dels tres estats.
@@ -16,8 +25,19 @@ export type EstatSelector = 'tots' | PagamentEstat;
 export const ESTAT_SELECTOR_OPTIONS: { value: EstatSelector; label: string }[] = [
   { value: 'tots', label: 'Tots' },
   { value: 'PENDENT', label: 'Pendent' },
+  { value: 'EN_REMESA', label: 'En remesa' },
   { value: 'PAGAT', label: 'Pagat' },
-  { value: 'CANCELAT', label: 'Cancel·lat' },
+  { value: 'RETORNAT', label: 'Retornat' },
+  { value: 'ANULLAT', label: 'Anul·lat' },
+];
+
+// Mètodes de pagament d'un rebut (han de coincidir amb l'enum TMetodePagament
+// de Prisma).
+export const METODE_PAGAMENT_OPTIONS: { value: MetodePagament; label: string }[] = [
+  { value: 'SEPA', label: 'SEPA (domiciliació)' },
+  { value: 'EFECTIU', label: 'Efectiu' },
+  { value: 'BIZUM', label: 'Bizum' },
+  { value: 'TRANSFERENCIA', label: 'Transferència' },
 ];
 
 export type PagamentsFiltersState = {
@@ -29,6 +49,12 @@ export type PagamentsFiltersState = {
   categoriaId: string;
   // Tipus de la quota del pagament.
   tipus: QuotaTipus | '';
+  // Mètode de pagament del rebut.
+  metodePagament: MetodePagament | '';
+  // Període facturat del rebut (AAAA-MM).
+  periodeFacturacio: string;
+  // Remesa SEPA on ha entrat el rebut.
+  remesaId: string;
   preuMinim: string;
   preuMaxim: string;
   // Rang de dates de creació del pagament.
@@ -49,6 +75,9 @@ export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
   cerca: '',
   categoriaId: '',
   tipus: '',
+  metodePagament: '',
+  periodeFacturacio: '',
+  remesaId: '',
   preuMinim: '',
   preuMaxim: '',
   dataCreacioInici: '',
@@ -65,6 +94,9 @@ const FILTER_PARAM_KEYS = [
   'cerca',
   'categoriaId',
   'tipus',
+  'metodePagament',
+  'periodeFacturacio',
+  'remesaId',
   'preuMinim',
   'preuMaxim',
   'dataCreacioInici',
@@ -77,8 +109,9 @@ const FILTER_PARAM_KEYS = [
 // Converteix els paràmetres de la URL en l'estat dels filtres.
 export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsFiltersState {
   const estatParam = searchParams.get('estat');
-  const estat: EstatSelector =
-    estatParam === 'PENDENT' || estatParam === 'PAGAT' || estatParam === 'CANCELAT' ? estatParam : 'tots';
+  const estat: EstatSelector = PAGAMENT_ESTATS.includes(estatParam as PagamentEstat)
+    ? (estatParam as PagamentEstat)
+    : 'tots';
 
   const tipusParam = searchParams.get('tipus');
   const tipus: QuotaTipus | '' =
@@ -86,11 +119,20 @@ export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsF
       ? tipusParam
       : '';
 
+  const metodeParam = searchParams.get('metodePagament');
+  const metodePagament: MetodePagament | '' =
+    METODE_PAGAMENT_OPTIONS.some((opcio) => opcio.value === metodeParam)
+      ? (metodeParam as MetodePagament)
+      : '';
+
   return {
     estat,
     cerca: searchParams.get('cerca') ?? '',
     categoriaId: searchParams.get('categoriaId') ?? '',
     tipus,
+    metodePagament,
+    periodeFacturacio: searchParams.get('periodeFacturacio') ?? '',
+    remesaId: searchParams.get('remesaId') ?? '',
     preuMinim: searchParams.get('preuMinim') ?? '',
     preuMaxim: searchParams.get('preuMaxim') ?? '',
     dataCreacioInici: searchParams.get('dataCreacioInici') ?? '',
@@ -115,6 +157,9 @@ export function mergePagamentsFilters(
     cerca: filters.cerca,
     categoriaId: filters.categoriaId,
     tipus: filters.tipus,
+    metodePagament: filters.metodePagament,
+    periodeFacturacio: filters.periodeFacturacio,
+    remesaId: filters.remesaId,
     preuMinim: filters.preuMinim,
     preuMaxim: filters.preuMaxim,
     dataCreacioInici: filters.dataCreacioInici,
@@ -135,6 +180,13 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
   if (filters.cerca) params.set('cerca', filters.cerca);
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.tipus) params.set('tipus', filters.tipus);
+  if (filters.metodePagament) params.set('metodePagament', filters.metodePagament);
+  // El període només s'envia si té el format AAAA-MM: mentre l'administrador
+  // l'escriu, el backend el rebutjaria amb un HTTP 400.
+  if (filters.periodeFacturacio && isValidPeriodeFacturacio(filters.periodeFacturacio)) {
+    params.set('periodeFacturacio', filters.periodeFacturacio.trim());
+  }
+  if (filters.remesaId) params.set('remesaId', filters.remesaId);
   if (filters.preuMinim) params.set('preuMinim', filters.preuMinim);
   if (filters.preuMaxim) params.set('preuMaxim', filters.preuMaxim);
   if (filters.dataCreacioInici) params.set('dataCreacioInici', filters.dataCreacioInici);
@@ -153,6 +205,9 @@ export function countActivePagamentsFilters(filters: PagamentsFiltersState): num
     cerca: filters.cerca,
     categoriaId: filters.categoriaId,
     tipus: filters.tipus,
+    metodePagament: filters.metodePagament,
+    periodeFacturacio: filters.periodeFacturacio,
+    remesaId: filters.remesaId,
     preuMinim: filters.preuMinim,
     preuMaxim: filters.preuMaxim,
     dataCreacioInici: filters.dataCreacioInici,
@@ -177,6 +232,9 @@ export function toPagamentsFiltersDto(filters: PagamentsFiltersState): Pagaments
   if (filters.cerca) dto.cerca = filters.cerca;
   if (filters.categoriaId) dto.categoriaId = filters.categoriaId;
   if (filters.tipus) dto.tipus = filters.tipus;
+  if (filters.metodePagament) dto.metodePagament = filters.metodePagament;
+  if (filters.periodeFacturacio) dto.periodeFacturacio = filters.periodeFacturacio;
+  if (filters.remesaId) dto.remesaId = filters.remesaId;
   if (filters.preuMinim) dto.preuMinim = Number(filters.preuMinim);
   if (filters.preuMaxim) dto.preuMaxim = Number(filters.preuMaxim);
   if (filters.dataCreacioInici) dto.dataCreacioInici = filters.dataCreacioInici;

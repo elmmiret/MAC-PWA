@@ -3,6 +3,9 @@ import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import type {
     CreatePagamentsByCategoriesDTO,
     DeletePagamentsDTO,
+    MarcarRetornatDTO,
+    ReintentarPagamentDTO,
+    UpdatePagamentDTO,
     UpdatePagamentsEstatDTO,
 } from 'shared';
 import { PagamentService } from '../services/pagament.service.js';
@@ -10,7 +13,7 @@ import { parsePagamentFilters } from '../services/pagamentFilters.service.js';
 import { getRouteParam } from '../utils/route-params.js';
 import { getQueryParam } from '../utils/query-params.js';
 import { parseCursorQuery, parseLimitQuery } from '../utils/pagination.js';
-import { InvalidCursorError, InvalidFilterError, MissingQuotaConfigsError } from '../utils/errors.js';
+import { InvalidCursorError, InvalidFilterError } from '../utils/errors.js';
 
 export class PagamentController {
     private service: PagamentService;
@@ -28,13 +31,6 @@ export class PagamentController {
             );
             res.status(201).json(result);
         } catch (error: unknown) {
-            // Les combinacions tipus + categoria sense quota config activa s'envien
-            // al costat del missatge, perquè el client les pugui mostrar totes.
-            if (error instanceof MissingQuotaConfigsError) {
-                res.status(400).json({ message: error.message, combinacionsFaltants: error.combinacionsFaltants });
-                return;
-            }
-
             res.status(400).json({ message: error instanceof Error ? error.message : 'No s’han pogut crear els pagaments.' });
         }
     }
@@ -72,8 +68,41 @@ export class PagamentController {
 
     async deleteMany(req: Request, res: Response): Promise<void> {
         try {
-            const count = await this.service.deleteMany(req.body as DeletePagamentsDTO);
-            res.status(200).json({ deleted: count });
+            const result = await this.service.deleteMany(req.body as DeletePagamentsDTO);
+            res.status(200).json(result);
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
+    }
+
+    // Edita l'import i el mètode de pagament d'un rebut pendent.
+    async update(req: Request, res: Response): Promise<void> {
+        try {
+            const id = getRouteParam(req.params.id);
+            const result = await this.service.update(id, req.body as UpdatePagamentDTO);
+            res.status(200).json(result);
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
+    }
+
+    // Marca un rebut pagat com a retornat pel banc.
+    async marcarRetornat(req: Request, res: Response): Promise<void> {
+        try {
+            const id = getRouteParam(req.params.id);
+            const result = await this.service.marcarRetornat(id, req.body as MarcarRetornatDTO);
+            res.status(200).json(result);
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
+    }
+
+    // Reintenta el cobrament d'un rebut retornat.
+    async reintentar(req: Request, res: Response): Promise<void> {
+        try {
+            const id = getRouteParam(req.params.id);
+            const result = await this.service.reintentar(id, req.body as ReintentarPagamentDTO);
+            res.status(201).json(result);
         } catch (error: any) {
             res.status(400).json({ message: error.message });
         }

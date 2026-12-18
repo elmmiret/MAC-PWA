@@ -82,8 +82,8 @@
         - DONE ---> A la columna Usuaris de la taula de Categoria apareix el nombre real d'Usuaris dintre de la Categoria, pero jo solament vull que es mostri el nombre d'Usuaris NO admin de la Categoria.
     - Pagina de USUARIS:
         - DONE ---> Al fer click a la fila d'un Usuari, ara mateix apareixen les seves dades personals. Afegir a la fila un boto per a viatjar als seus Pagaments (cambi de ruta o aparició d'un modal)
-        - Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
-        - Afegir a la fila un boto per a assignar Usuaris a una Categoria, encara que no coincideixin els anys
+        - DONE ---> Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
+        - DONE ---> Afegir a la fila un boto per a assignar Usuaris a una Categoria, encara que no coincideixin els anys
         - DONE ---> Boto per a eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)
 
 - DONE ---> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
@@ -92,24 +92,42 @@
 - Implementar Rankings i Noticies
 
 - PRIORITARI !!!!!!!
-    - Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
+    - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
+    - DONE ---> Ara els Pagaments van per períodes 'AAAA-M', amb la clau [usuariId, quotaConfigId, periodeFacturacio, numeroIntent], d'aquesta manera, en un mateix mes, amb la mateixa quotaConfig, un Usuari no pot tenir més d'1 intent de normal, es pot repetir l'intent (+1) si el primer intent esta en ANULAT o RETORNAT.
+        [ Un usuari que ja té rebut del mateix període (amb estat ≠ ANULLAT) s'omet i es compta a omesosJaExistents (l'índex únic de la BD és la xarxa de seguretat) ]
+        aixo es el que s'ha fet, pero realment vull que es puguin fer més pagaments (1 o 3 a l'any depenent del tipus de quota, aixi que s'ha d'editar abans de passar a la fase 4)
+    - Arreglar DNI/NIF del schema, perque es el mateix.
+    - Posar filtre per nom i numeroSoci al conciliar una Remesa, per no haber de baixar a tot (la llista ha de ser paginada, que no se si ho es)
+    - Actualitzar les dades actualitzades quan cambia l'estat d'una Remesa (quan es concilia una Remesa, s'ha de fer refresh per veure reflectits els canvis en els Pagaments)
+
+    - DONE ---> Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
     - DONE ---> (Segons indicacions del club, no ha d'haber res per a gestionar aquests Usuaris 'extra') Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
     - Implementació de la generació dels archius XML. Abans caldrà:
         - DONE ---> Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
-        - Al editar un Usuari, si es menor, les 4 o 5 dades del tutor no poden quedar buides (van en pack) i, si no es menor, l'IBAN mai pot ser buit
+        - DONE ---> Al editar un Usuari, si es menor, les 4 o 5 dades del tutor no poden quedar buides (van en pack) i, si no es menor, l'IBAN mai pot ser buit
 
     (OBLIGATORI QUE ELS TOTS ELS CORREUS PRINCIPALS SIGUIN DIFERENTS PER A PODER INICIAR SESSIÓ, encara que siguin menors)
     - DONE ---> Boto per a CREAR / REGISTRAR Usuari
     - DONE ---> Boto per a ASSIGNAR familiars
     - Boto per a enviar correus electrònics massius als Usuaris seleccionats (si son menors, com han de tenir tutor legal, que s'enviin al tutor legal)
     - Crear 3-4 Usuaris per Categoria per a veure com funciona
-    - Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
+    - DONE ---> Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
     - DONE ---> Afegir atribut a Usuari que sigui un enter "numeroSoci", UNIQUE, que serveixi per a identificar els Usuaris (possiblement el correuPrincipal ja no serà únic, en un futur proper)
-    - Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari
-        Com que aquest correuTutorLegal pot repetir-se en diferents Usuaris, quan s'enviin correus massius, si 2 o més Usuaris menors tenen el mateix correuTutorLegal, llavors s'enviarà un únic, no 2 o més cops
+    - DONE ---> Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari
+    - Com que aquest correuTutorLegal pot repetir-se en diferents Usuaris, quan s'enviin correus massius, si 2 o més Usuaris menors tenen el mateix correuTutorLegal, llavors s'enviarà un únic, no 2 o més cops
     - Que funcionin les imatges
 
-
+IMPLEMENTACIÓ GENERACIÓ ARXIUS XML SEPA: full de ruta
+    - Veure el tipus d'arxiu XML SEPA que s'ha de generar i decidir quines dades falten al model de dades per a tenir-les totes
+    - Editar el model de dades (Usuari, Pagaments, Remesa) per a poder tenir totes les dades i els registres per a generar les remeses en format XML SEPA (s'ha de mirar quin tipus es)
+    - Decidir quins Pagaments han de ser els que entrin a les Remeses (últim en estat Pendent?, decidir) (les decisions per a una Remesa s'han de prendre abans, o es pot editar una Remesa?)
+    - Front i Back per a les Remeses:
+        - Filtres
+        - Llista amb paginació (com a les taules d'altres pagines) per a visualitzar les Remeses
+        - Veure quina informació mostrar en les files d'aquesta taula (info. per Remesa)
+        - A les files, implementar un boto, que obri un dialog (Dialog dels Pagaments de la Remesa clickada) on poder veure la llista de Pagaments (llista paginada amb filtre de remesa aplicat) de la fila de la Remesa que s'a fet click.
+        - Implementar altres botons com APROVAR / CANCELAR remesa (s'haura d'editar l'estat i altres atributs dels Pagaments asociats a les Remeses un cop clickat algun d'aquests 2 botons)
+        - Implementar boto per a generar aquestes remeses a la pagina de les Remeses. (només genera l'XML SEPA)
 
 - DONE ---> Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
 - DONE ---> Repassar el pach de temporadesAplicada de QuotaConfig (que es puguin afegir i eliminar temporades, i que apareguin en ordre descendent (crec que ja passa))
@@ -222,7 +240,14 @@
 
 14 novembre:
 - Implementació de tot el següent, relacionat amb les Categories i les seves assignacions als Usuaris:
-    -
+
+
+
+
+
+
+
+
 
 
 

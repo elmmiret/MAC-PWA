@@ -2,27 +2,34 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent }
 import { useQuery } from '@tanstack/react-query';
 import type {
   CategoriaResponseDTO,
-  PagamentResponseDTO,
+  GeneracioPagamentsResponseDTO,
   PagamentsPreviewResponseDTO,
   QuotaTipus,
 } from 'shared';
 import { ApiError, apiPost } from '../../lib/api';
 import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS } from '../../lib/quota-config-filters';
 import { formatCurrency } from '../../lib/format';
+import { PERIODE_FACTURACIO_EXAMPLE, isValidPeriodeFacturacio } from '../../lib/pagaments';
 
 interface PagamentCreateDialogProps {
   categories: CategoriaResponseDTO[];
   onClose: () => void;
-  // Recibe el número de pagaments creados para que la página pueda avisar.
-  onCreated: (created: number) => void;
+  // Recibe el resumen de la generación para que la página pueda avisar.
+  onCreated: (resumen: GeneracioPagamentsResponseDTO) => void;
 }
 
 const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
 const labelClasses = 'block text-sm font-medium text-text';
 
+// Període facturat per defecte: el mes en curs (p. ex. «2026-12»).
+function currentPeriod(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()).slice(0, 7);
+}
+
 export function PagamentCreateDialog({ categories, onClose, onCreated }: PagamentCreateDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [tipus, setTipus] = useState<QuotaTipus>(QUOTA_TIPUS[0]);
+  const [periodeFacturacio, setPeriodeFacturacio] = useState(currentPeriod);
   const [selectedCategoriaIds, setSelectedCategoriaIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -42,23 +49,43 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
   // en el que el administrador ha ido marcando las categorías.
   const categoriaIds = useMemo(() => [...selectedCategoriaIds].sort(), [selectedCategoriaIds]);
 
+  // El període ha de tenir el format AAAA-MM: és la clau d'idempotència de la
+  // generació, de manera que un mateix usuari no pugui ser facturat dues
+  // vegades pel mateix mes.
+  const periodeValid = isValidPeriodeFacturacio(periodeFacturacio);
+  const periodeIncorrecte = periodeFacturacio.trim() !== '' && !periodeValid;
+
   // Previsualización: no crea nada, solo dice qué combinaciones faltan la quota
   // config activa y cuántos pagaments se generarían por categoría.
   const previewQuery = useQuery({
-    queryKey: ['pagaments', 'preview', tipus, categoriaIds],
+    queryKey: ['pagaments', 'preview', tipus, categoriaIds, periodeFacturacio],
     queryFn: () =>
-      apiPost<PagamentsPreviewResponseDTO>(`/pagaments/preview/${tipus}`, { categoriaIds }),
-    enabled: categoriaIds.length > 0,
+      apiPost<PagamentsPreviewResponseDTO>(`/pagaments/preview/${tipus}`, {
+        categoriaIds,
+        periodeFacturacio: periodeFacturacio.trim(),
+      }),
+    enabled: categoriaIds.length > 0 && periodeValid,
     staleTime: 30_000,
   });
 
   const faltants = previewQuery.data?.combinacionsFaltants ?? [];
   const resumen = previewQuery.data?.resum ?? [];
-  const totalPagaments = resumen.reduce((total, item) => total + item.numUsuaris, 0);
+  // Los usuarios que ya tienen un recibo del mismo período no se facturan otra vez.
+  const totalPagaments = resumen.reduce(
+    (total, item) => total + item.numUsuaris - (item.numUsuarisJaExistents ?? 0),
+    0,
+  );
+  const totalJaExistents = resumen.reduce((total, item) => total + (item.numUsuarisJaExistents ?? 0), 0);
 
   // No se puede generar si no hay categorías, si la previsualización está en curso
   // (los datos serían antiguos) o si alguna combinación no tiene quota config activa.
-  const blocked = categoriaIds.length === 0 || previewQuery.isFetching || faltants.length > 0;
+  const blocked =
+    categoriaIds.length === 0 ||
+    previewQuery.isFetching ||
+    faltants.length > 0 ||
+    !periodeValid;
+
+
 
   function toggleCategoria(categoriaId: string) {
     setSelectedCategoriaIds((current) =>
@@ -88,10 +115,11 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
     setError(null);
 
     try {
-      const result = await apiPost<PagamentResponseDTO[]>(`/pagaments/byCategories/${tipus}`, {
+      const result = await apiPost<GeneracioPagamentsResponseDTO>(`/pagaments/byCategories/${tipus}`, {
         categoriaIds,
+        periodeFacturacio: periodeFacturacio.trim(),
       });
-      onCreated(result.length);
+      onCreated(result);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : 'No s’han pogut crear els pagaments.');
     } finally {
@@ -143,6 +171,32 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
                 <option key={valor} value={valor}>{QUOTA_TIPUS_LABELS[valor]}</option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className={labelClasses} htmlFor="pagament-create-periode">Període de facturació</label>
+            <input
+              id="pagament-create-periode"
+              type="text"
+              required
+              inputMode="numeric"
+              maxLength={7}
+              placeholder={PERIODE_FACTURACIO_EXAMPLE}
+              aria-invalid={periodeIncorrecte}
+              aria-describedby="pagament-create-periode-help"
+              className={`${inputClasses} ${periodeIncorrecte ? 'border-red-400 focus-visible:ring-red-400' : ''}`}
+              value={periodeFacturacio}
+              onChange={(event) => setPeriodeFacturacio(event.target.value)}
+            />
+            {periodeIncorrecte ? (
+              <p role="alert" className="mt-1.5 text-xs text-red-700">
+                El període ha de tenir el format AAAA-MM (per exemple, «{PERIODE_FACTURACIO_EXAMPLE}»).
+              </p>
+            ) : (
+              <p id="pagament-create-periode-help" className="mt-1.5 text-xs text-text-secondary">
+                Mes de facturació en format AAAA-MM. Un mateix usuari només rebrà un pagament de cada quota per mes.
+              </p>
+            )}
           </div>
 
           <fieldset>
@@ -233,6 +287,12 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
                     <p className="text-sm font-semibold text-text">
                       Es crearan {totalPagaments} {totalPagaments === 1 ? 'pagament' : 'pagaments'}
                     </p>
+                    {totalJaExistents > 0 ? (
+                      <p className="mt-1 text-xs text-amber-700">
+                        {totalJaExistents} {totalJaExistents === 1 ? 'usuari ja té' : 'usuaris ja tenen'} un rebut
+                        d’aquest període i no es tornen a facturar.
+                      </p>
+                    ) : null}
                     <ul className="mt-2 divide-y divide-muted">
                       {resumen.map((item) => (
                         <li key={item.categoriaId} className="flex items-center justify-between gap-3 py-2">
@@ -243,7 +303,8 @@ export function PagamentCreateDialog({ categories, onClose, onCreated }: Pagamen
                             </p>
                           </div>
                           <span className="shrink-0 text-sm tabular-nums text-text-secondary">
-                            {item.numUsuaris} {item.numUsuaris === 1 ? 'usuari' : 'usuaris'}
+                            {item.numUsuaris - (item.numUsuarisJaExistents ?? 0)}{' '}
+                            {item.numUsuaris - (item.numUsuarisJaExistents ?? 0) === 1 ? 'usuari' : 'usuaris'}
                           </span>
                         </li>
                       ))}

@@ -1,4 +1,5 @@
 import type { PaginatedResponseDTO } from './pagination.dto.js';
+import type { TipusSequencia } from './pagament.dto.js';
 
 // Tipus de quota disponibles. Han de coincidir amb l'enum TQuota de Prisma.
 export type QuotaTipus = 'LLICENCIA' | 'ACTIVITAT' | 'COMPETICIO' | 'SOCI';
@@ -8,6 +9,9 @@ export interface CreateQuotaConfigDTO {
     tipus: string;
     preuBase: number;
     categoriaId: string;
+    // Seqüència de pagament per defecte dels rebuts d'aquesta quota (RCUR per a les
+    // quotes periòdiques, OOFF per a les puntuals).
+    tipusSequenciaDefecte?: TipusSequencia;
 }
 
 export interface DeleteQuotaConfigsDTO {
@@ -16,6 +20,8 @@ export interface DeleteQuotaConfigsDTO {
 
 export interface UpdateQuotaConfigDTO {
     nom?: string;
+    // Seqüència de pagament per defecte dels rebuts d'aquesta quota.
+    tipusSequenciaDefecte?: TipusSequencia;
 }
 
 export interface AddTemporadesQuotaConfigDTO {
@@ -33,6 +39,8 @@ export interface QuotaConfigResponseDTO {
     preuBase: number;
     temporadesAplicada: string[];
     activa: boolean;
+    // Seqüència de pagament per defecte dels rebuts d'aquesta quota (SeqTp).
+    tipusSequenciaDefecte: TipusSequencia;
     // Id de la Categoria associada.
     categoria: string | null;
     // Tipus de la Categoria associada (per exemple, SUB_20), llegible per a l'usuari.

@@ -1,8 +1,20 @@
 import type { PaginatedResponseDTO } from './pagination.dto.js';
 import type { QuotaTipus } from './quotaConfig.dto.js';
 
+// Mètode de pagament d'un rebut o d'un usuari. Ha de coincidir amb l'enum
+// TMetodePagament de Prisma.
+export type MetodePagament = 'SEPA' | 'EFECTIU' | 'BIZUM' | 'TRANSFERENCIA';
+
+// Seqüència de pagament dins d'una remesa SEPA (camp SeqTp del fitxer pain.008).
+// Ha de coincidir amb l'enum TTipusSequencia de Prisma.
+export type TipusSequencia = 'RCUR' | 'OOFF' | 'FRST' | 'FNAL';
+
 export interface CreatePagamentsByCategoriesDTO {
     categoriaIds: string[];
+    // Període facturat dels rebuts que es creen, en format AAAA-MM (p. ex. «2026-12»).
+    // És obligatori: identifica el cobrament i evita duplicar-lo. Un mateix usuari
+    // no pot tenir dos rebuts de la mateixa quota config i període.
+    periodeFacturacio: string;
 }
 
 // Combinació de tipus de quota i categoria que no té cap QuotaConfig activa,
@@ -23,6 +35,9 @@ export interface ResumCategoriaDTO {
     preuBase: number;
     // Nombre d'usuaris no administradors als que se'ls generarà un pagament.
     numUsuaris: number;
+    // Nombre d'usuaris que ja tenen un pagament del mateix període (no se'ls
+    // generarà un altre).
+    numUsuarisJaExistents?: number;
 }
 
 // Resposta de la previsualització de la generació de pagaments per categories.
@@ -32,6 +47,17 @@ export interface PagamentsPreviewResponseDTO {
     combinacionsFaltants: CombinacioFaltantDTO[];
     // Resum per categoria amb QuotaConfig activa.
     resum: ResumCategoriaDTO[];
+}
+
+// Resum del resultat de generar pagaments per categories.
+export interface GeneracioPagamentsResponseDTO {
+    // Nombre de pagaments creats.
+    creats: number;
+    // Nombre de pagaments que ja existien per al mateix període: no es tornen a crear.
+    omesosJaExistents: number;
+    // Combinacions tipus + categoria que no tenien quota config activa i, per tant,
+    // no s'ha generat cap pagament.
+    omesosSenseQuotaActiva: CombinacioFaltantDTO[];
 }
 
 export interface UpdatePagamentsEstatDTO {
@@ -49,13 +75,52 @@ export interface DeletePagamentsDTO {
     filtres?: PagamentsPaginatsFiltersDTO;
 }
 
+// Edició d'un rebut pendent: import i mètode de pagament.
+export interface UpdatePagamentDTO {
+    // Nou import del rebut (en euros). Ha de ser major que zero.
+    preu?: number;
+    // Mètode de pagament del rebut.
+    metodePagament?: MetodePagament;
+}
+
+// Marcar un rebut com a retornat pel banc (devolució).
+export interface MarcarRetornatDTO {
+    // Motiu del retorn (p. ex. «AM04 - Saldo insuficient»).
+    motiu?: string;
+}
+
+// Reintent de cobrament d'un rebut retornat.
+export interface ReintentarPagamentDTO {
+    // Mètode de pagament del rebut nou.
+    metodePagament: MetodePagament;
+    // Import del rebut nou (per defecte, el de l'original).
+    preu?: number;
+    // Nota sobre la comissió de devolució: s'afegeix al concepte del rebut nou.
+    notaComissio?: string;
+    // Cert que el soci ja ha abonat el rebut (per exemple, en mà o Bizum).
+    jaPagat?: boolean;
+}
+
 export interface PagamentResponseDTO {
     id: string;
     preu: number;
     estat: string;
     dataPagament: string | null;
     dataLimit: string;
-    motiu: string;
+    // Text que veu el soci a l'extracte bancari.
+    concepte: string;
+    // Mètode de pagament del rebut.
+    metodePagament: string;
+    // Període facturat del rebut.
+    periodeFacturacio: string;
+    // Número d'intent del període (1 = cobrament original, 2 = reintent).
+    numeroIntent: number;
+    // Id de la remesa SEPA on ha entrat el rebut (null si encara no n'hi ha cap).
+    remesaId: string | null;
+    // Referència única del rebut a SEPA (EndToEndId).
+    idExtremAExtrem: string | null;
+    // Id del rebut original, si aquest és un reintent.
+    pagamentReintentatId: string | null;
     usuariId: string;
     quotaConfigId: string;
     createdAt: string;
@@ -67,14 +132,19 @@ export interface MePagamentResponseDTO {
     estat: string;
     dataPagament: string | null;
     dataLimit: string;
-    motiu: string;
-    // Data de creació del pagament: el motiu no la inclou, de manera que s'exposa
+    // Text que veu el soci a l'extracte bancari.
+    concepte: string;
+    // Mètode de pagament del rebut.
+    metodePagament: string;
+    // Període facturat del rebut.
+    periodeFacturacio: string;
+    // Data de creació del pagament: el concepte no la inclou, de manera que s'exposa
     // explícitament perquè el llistat de l'usuari la pugui mostrar.
     createdAt: string;
 }
 
 // Estat del pagament. Ha de coincidir amb l'enum TEstat de Prisma.
-export type PagamentEstat = 'PENDENT' | 'PAGAT' | 'CANCELAT';
+export type PagamentEstat = 'PENDENT' | 'EN_REMESA' | 'PAGAT' | 'RETORNAT' | 'ANULLAT';
 
 // Filtres aplicables al llistat paginat de pagaments.
 // Els filtres no aplicats s'ometen; cada rang de dates és independent
@@ -88,6 +158,12 @@ export interface PagamentsPaginatsFiltersDTO {
     tipus?: QuotaTipus;
     // Estat del pagament.
     estat?: PagamentEstat;
+    // Mètode de pagament del rebut.
+    metodePagament?: MetodePagament;
+    // Període facturat del rebut, en format AAAA-MM (p. ex. «2026-12»).
+    periodeFacturacio?: string;
+    // Remesa SEPA on ha entrat el rebut (Remesa.id).
+    remesaId?: string;
     // Preu mínim i màxim del pagament.
     preuMinim?: number;
     preuMaxim?: number;
@@ -119,7 +195,28 @@ export interface PagamentListResponseDTO {
     estat: string;
     dataPagament: string | null;
     dataLimit: string;
-    motiu: string;
+    // Text que veu el soci a l'extracte bancari.
+    concepte: string;
+    // Mètode de pagament del rebut.
+    metodePagament: string;
+    // Seqüència de pagament dins de la remesa SEPA (SeqTp).
+    tipusSequencia: string;
+    // Període facturat del rebut.
+    periodeFacturacio: string;
+    // Número d'intent del període (1 = cobrament original, 2 = reintent).
+    numeroIntent: number;
+    // Referència única del rebut a SEPA (EndToEndId).
+    idExtremAExtrem: string | null;
+    // Id de la remesa SEPA on ha entrat el rebut (null si encara no n'hi ha cap).
+    remesaId: string | null;
+    // Nom de la remesa SEPA on ha entrat el rebut.
+    remesaNom: string | null;
+    // Id del rebut original, si aquest és un reintent.
+    pagamentReintentatId: string | null;
+    // Data del retorn bancari (si el rebut s'ha retornat).
+    retornatEl: string | null;
+    // Motiu del retorn bancari.
+    motiuRetorn: string | null;
     usuariId: string;
     // Número de soci de l'usuari del pagament (identificador del club).
     usuariNumeroSoci: string | null;
@@ -141,4 +238,3 @@ export interface PagamentListResponseDTO {
 
 // Resposta paginada de pagaments.
 export type PaginatedPagamentsResponseDTO = PaginatedResponseDTO<PagamentListResponseDTO>;
-

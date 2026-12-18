@@ -18,6 +18,8 @@ import { PagamentsFilters } from '../pagaments/PagamentsFilters';
 import { PagamentsEstatSelector } from '../pagaments/PagamentsEstatSelector';
 import { PagamentDetails } from '../pagaments/PagamentDetails';
 import { PagamentRowActions } from '../pagaments/PagamentRowActions';
+import { PagamentEditDialog } from '../pagaments/PagamentEditDialog';
+import { PagamentRetornatDialog } from '../pagaments/PagamentRetornatDialog';
 import { PagamentStatusIcon } from '../pagaments/PagamentStatusIcon';
 import { PaymentsPageIconButton } from '../ui/PaymentsPageIconButton';
 
@@ -42,6 +44,8 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [retornatId, setRetornatId] = useState<string | null>(null);
 
   // Els filtres són locals del diàleg (no viuen a la URL): l'usuari ja és fixat
   // pel filtre usuariId, que no es mostra.
@@ -254,6 +258,8 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
                           isPending={pendingId === pagament.id}
                           onMarkPaid={() => void updateEstat(pagament, 'paid')}
                           onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                          onEdit={() => setEditId(pagament.id)}
+                          onMarkRetornat={() => setRetornatId(pagament.id)}
                         />
                       </td>
                     </tr>
@@ -300,6 +306,30 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
           </>
         ) : null}
       </div>
+
+      {editId ? (
+        <PagamentEditDialog
+          pagament={pagaments.find((pagament) => pagament.id === editId) ?? pagaments[0]!}
+          onClose={() => setEditId(null)}
+          onSaved={() => {
+            setEditId(null);
+            setSuccess('S’han desat els canvis del pagament.');
+            void queryClient.invalidateQueries({ queryKey: ['pagaments'] });
+          }}
+        />
+      ) : null}
+
+      {retornatId ? (
+        <PagamentRetornatDialog
+          pagament={pagaments.find((pagament) => pagament.id === retornatId) ?? pagaments[0]!}
+          onClose={() => setRetornatId(null)}
+          onSaved={() => {
+            setRetornatId(null);
+            setSuccess('El pagament s’ha marcat com a retornat.');
+            void queryClient.invalidateQueries({ queryKey: ['pagaments'] });
+          }}
+        />
+      ) : null}
 
       <div className="flex shrink-0 justify-end border-t border-muted p-5 sm:p-6">
         <button
