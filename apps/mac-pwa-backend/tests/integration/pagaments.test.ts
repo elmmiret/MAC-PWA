@@ -348,6 +348,27 @@ describe('Edició, retorn i reintent', { skip: urlTest ? false : reason }, () =>
         );
     });
 
+    it('rebutja un mètode de pagament invàlid en el reintent', async () => {
+        const pagament = await prisma.pagament.findFirst({ where: { usuariId: USUARI_2 } });
+        assert.ok(pagament);
+
+        await prisma.pagament.update({
+            where: { id: pagament.id },
+            data: { estat: 'RETORNAT', retornatEl: new Date() },
+        });
+
+        await assert.rejects(
+            () => service.reintentar(pagament.id, { metodePagament: 'BITCOIN' as never }),
+            /Mètode de pagament invàlid/,
+        );
+
+        // No s'ha creat cap rebut.
+        const rebuts = await prisma.pagament.findMany({
+            where: { usuariId: USUARI_2, pagamentReintentatId: { not: null } },
+        });
+        assert.equal(rebuts.length, 0);
+    });
+
     it('no esborra els pagaments que pertanyen a una remesa', async () => {
         const pagament = await prisma.pagament.findFirst({ where: { usuariId: USUARI_2 } });
         assert.ok(pagament);

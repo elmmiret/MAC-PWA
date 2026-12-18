@@ -516,6 +516,11 @@ export class PagamentService implements IPagamentService {
         const jaPagat = dto.jaPagat === true;
         const nouId = randomUUID();
 
+        // El mètode de pagament del reintent ha de ser un dels del mètode SEPA.
+        if (!Object.values(TMetodePagament).includes(dto.metodePagament as TMetodePagament)) {
+            throw new Error(`Mètode de pagament invàlid: ${dto.metodePagament}.`);
+        }
+
         const nou = await this.pagamentRepository.create({
             id: nouId,
             usuariId: original.usuariId,

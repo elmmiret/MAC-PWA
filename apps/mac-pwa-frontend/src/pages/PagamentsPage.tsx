@@ -7,7 +7,7 @@ import type {
   PagamentListResponseDTO,
   PaginatedPagamentsResponseDTO,
 } from 'shared';
-import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -29,6 +29,7 @@ import {
 import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
 import { PagamentsEstatSelector } from '../components/pagaments/PagamentsEstatSelector';
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
+import { PagamentRetryButton } from '../components/pagaments/PagamentRetryButton';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
 import { formatPagamentConcepte } from '../lib/pagaments';
@@ -208,6 +209,19 @@ function AdminPagaments() {
   const selectedCount = selectAllMatching ? total : selectedIds.length;
   const hasSelection = selectedCount > 0;
 
+  // Els pagaments que ja tenen un reintent actiu (un altre pagament apunta al seu
+  // id com a original) no es poden tornar a reintentar. Només es sap dels
+  // pagaments carregats: el backend ho valida de nou quan hi ha un error.
+  const idsAmbReintentActiu = useMemo(
+    () =>
+      new Set(
+        pagaments
+          .map((pagament) => pagament.pagamentReintentatId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    [pagaments],
+  );
+
   // La selecció només es pot aplicar si tots els pagaments seleccionats són PENDENT
   // (el backend ho torna a validar, també quan la selecció és «tota la llista»).
   const selectionHasNotPending = useMemo(
@@ -256,6 +270,33 @@ function AdminPagaments() {
       await queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut actualitzar el pagament.');
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  // Reintenta el cobrament d'un pagament retornat pel banc: es crea un pagament
+  // nou (amb el mateix import i mètode, i un intent incrementat), perquè el
+  // mateix rebut no es pot tornar a enviar a la banca.
+  async function reintentar(pagament: PagamentListResponseDTO) {
+    setPendingId(pagament.id);
+    setActionError(null);
+    setSuccess(null);
+
+    try {
+      await apiPost<PagamentListResponseDTO>(`/pagaments/${pagament.id}/reintentar`, {
+        // El reintent manté el mètode de pagament del rebut original.
+        metodePagament: pagament.metodePagament,
+      });
+
+      const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+      setSuccess(`S’ha creat el reintent del pagament de ${usuariLabel}.`);
+
+      // Se invalidan todas las combinaciones de filtros: el pagament nuevo puede
+      // aparecer en cualquiera de ellas.
+      await queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut reintentar el pagament.');
     } finally {
       setPendingId(null);
     }
@@ -570,6 +611,9 @@ function AdminPagaments() {
                   <th scope="col" className="w-28 px-5 py-3">
                     <span className="sr-only">Accions</span>
                   </th>
+                  <th scope="col" className="w-14 px-3 py-3">
+                    <span className="sr-only">Reintent</span>
+                  </th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
@@ -598,6 +642,14 @@ function AdminPagaments() {
                         onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
                       />
                     </td>
+                    <td className="px-3 py-5 text-center align-middle">
+                      <PagamentRetryButton
+                        pagament={pagament}
+                        isPending={pendingId === pagament.id}
+                        hasActiveRetry={idsAmbReintentActiu.has(pagament.id)}
+                        onRetry={() => void reintentar(pagament)}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -620,7 +672,13 @@ function AdminPagaments() {
                   </div>
                   <PagamentStatusIcon estat={pagament.estat} />
                 </div>
-                <div className="mt-3 flex justify-end border-t border-muted pt-3">
+                <div className="mt-3 flex items-center justify-end gap-1 border-t border-muted pt-3">
+                  <PagamentRetryButton
+                    pagament={pagament}
+                    isPending={pendingId === pagament.id}
+                    hasActiveRetry={idsAmbReintentActiu.has(pagament.id)}
+                    onRetry={() => void reintentar(pagament)}
+                  />
                   <PagamentRowActions
                     pagament={pagament}
                     isPending={pendingId === pagament.id}
