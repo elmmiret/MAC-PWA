@@ -397,6 +397,7 @@ const options: swaggerJSDoc.Options = {
                         numeroIntent: { type: 'integer' },
                         idExtremAExtrem: { type: 'string', nullable: true },
                         remesaId: { type: 'string', nullable: true },
+                        remesaNom: { type: 'string', nullable: true, description: 'Nom de la remesa SEPA on ha entrat el pagament.' },
                         pagamentReintentatId: { type: 'string', nullable: true },
                         retornatEl: { type: 'string', format: 'date-time', nullable: true },
                         motiuRetorn: { type: 'string', nullable: true },

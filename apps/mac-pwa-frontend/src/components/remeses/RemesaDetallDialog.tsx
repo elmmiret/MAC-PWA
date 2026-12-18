@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { RemesaDetallDTO } from 'shared';
 import { ApiError, apiGet } from '../../lib/api';
@@ -14,6 +15,7 @@ interface RemesaDetallDialogProps {
 
 export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -138,7 +140,18 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
         ) : null}
       </div>
 
-      <div className="flex justify-end border-t border-muted p-5 sm:p-6">
+      <div className="flex flex-wrap justify-end gap-3 border-t border-muted p-5 sm:p-6">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            navigate(`/pagaments?remesaId=${encodeURIComponent(remesaId)}`);
+          }}
+          className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+        >
+          Veure els pagaments
+        </button>
+
         <button
           type="button"
           onClick={onClose}

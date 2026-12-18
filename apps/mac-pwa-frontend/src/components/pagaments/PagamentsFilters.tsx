@@ -1,12 +1,17 @@
-import type { CategoriaResponseDTO } from 'shared';
+import type { CategoriaResponseDTO, MetodePagament, RemesaResponseDTO } from 'shared';
 import type { PagamentsFiltersState } from '../../lib/pagaments-filters';
+import { METODE_PAGAMENT_OPTIONS } from '../../lib/pagaments-filters';
 import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS } from '../../lib/quota-config-filters';
+import { PERIODE_FACTURACIO_EXAMPLE, isValidPeriodeFacturacio } from '../../lib/pagaments';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
 import { DateRangeGroup } from '../filters/DateRangeGroup';
 
 interface PagamentsFiltersProps {
   filters: PagamentsFiltersState;
   categories: CategoriaResponseDTO[];
+  // Remeses SEPA per poder filtrar pels rebuts d'una remesa concreta. Si no es
+  // passen (diàleg de pagaments d'un usuari), el filtre de remesa no es mostra.
+  remeses?: RemesaResponseDTO[];
   today: string;
   activeCount: number;
   onFiltersChange: (filters: PagamentsFiltersState) => void;
@@ -24,6 +29,7 @@ const labelClasses = 'block text-sm font-medium text-text';
 export function PagamentsFilters({
   filters,
   categories,
+  remeses,
   today,
   activeCount,
   onFiltersChange,
@@ -88,6 +94,63 @@ export function PagamentsFilters({
           <option key={tipus} value={tipus}>{QUOTA_TIPUS_LABELS[tipus]}</option>
         ))}
       </select>
+    </div>
+  );
+
+  const metodeField = (
+    <div>
+      <label className={labelClasses} htmlFor="pagaments-filtre-metode">Mètode de pagament</label>
+      <select
+        id="pagaments-filtre-metode"
+        className={inputClasses}
+        value={filters.metodePagament}
+        onChange={(event) => update({ metodePagament: event.target.value as MetodePagament | '' })}
+      >
+        <option value="">Tots els mètodes</option>
+        {METODE_PAGAMENT_OPTIONS.map((opcio) => (
+          <option key={opcio.value} value={opcio.value}>{opcio.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const periodeField = (
+    <div>
+      <label className={labelClasses} htmlFor="pagaments-filtre-periode">Període facturat</label>
+      <input
+        id="pagaments-filtre-periode"
+        type="text"
+        inputMode="numeric"
+        maxLength={7}
+        placeholder={PERIODE_FACTURACIO_EXAMPLE}
+        aria-invalid={!isValidPeriodeFacturacio(filters.periodeFacturacio)}
+        className={inputClasses}
+        value={filters.periodeFacturacio}
+        onChange={(event) => update({ periodeFacturacio: event.target.value })}
+      />
+      <p className="mt-1.5 text-xs text-text-secondary">
+        Format AAAA-MM (per exemple, {PERIODE_FACTURACIO_EXAMPLE}).
+      </p>
+    </div>
+  );
+
+  const remesaField = (
+    <div>
+      <label className={labelClasses} htmlFor="pagaments-filtre-remesa">Remesa SEPA</label>
+      <select
+        id="pagaments-filtre-remesa"
+        className={inputClasses}
+        value={filters.remesaId}
+        onChange={(event) => update({ remesaId: event.target.value })}
+      >
+        <option value="">Totes les remeses</option>
+        {(remeses ?? []).map((remesa) => (
+          <option key={remesa.id} value={remesa.id}>{remesa.nom}</option>
+        ))}
+      </select>
+      <p className="mt-1.5 text-xs text-text-secondary">
+        Només els rebuts que han entrat en aquesta remesa.
+      </p>
     </div>
   );
 
@@ -161,6 +224,12 @@ export function PagamentsFilters({
             {vencutsField}
             {preuMinimField}
             {preuMaximField}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {metodeField}
+            {periodeField}
+            {remesaField}
           </div>
         </>
       ) : (

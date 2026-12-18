@@ -149,6 +149,7 @@ export class PagamentService implements IPagamentService {
             numeroIntent: pagament.numeroIntent,
             idExtremAExtrem: pagament.idExtremAExtrem,
             remesaId: pagament.remesaId,
+            remesaNom: pagament.remesa?.nom ?? null,
             pagamentReintentatId: pagament.pagamentReintentatId,
             retornatEl: pagament.retornatEl?.toISOString() ?? null,
             motiuRetorn: pagament.motiuRetorn,

@@ -209,6 +209,8 @@ export interface PagamentListResponseDTO {
     idExtremAExtrem: string | null;
     // Id de la remesa SEPA on ha entrat el rebut (null si encara no n'hi ha cap).
     remesaId: string | null;
+    // Nom de la remesa SEPA on ha entrat el rebut.
+    remesaNom: string | null;
     // Id del rebut original, si aquest és un reintent.
     pagamentReintentatId: string | null;
     // Data del retorn bancari (si el rebut s'ha retornat).

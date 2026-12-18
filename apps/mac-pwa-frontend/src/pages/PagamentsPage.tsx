@@ -6,6 +6,7 @@ import type {
   MePagamentResponseDTO,
   PagamentListResponseDTO,
   PaginatedPagamentsResponseDTO,
+  PaginatedRemesesResponseDTO,
 } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
@@ -30,6 +31,8 @@ import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
 import { PagamentsEstatSelector } from '../components/pagaments/PagamentsEstatSelector';
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 import { PagamentRetryButton } from '../components/pagaments/PagamentRetryButton';
+import { PagamentEditDialog } from '../components/pagaments/PagamentEditDialog';
+import { PagamentRetornatDialog } from '../components/pagaments/PagamentRetornatDialog';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
 import { PagamentDetails } from '../components/pagaments/PagamentDetails';
 import { formatPagamentConcepte } from '../lib/pagaments';
@@ -158,6 +161,8 @@ function AdminPagaments() {
   const [pendingAction, setPendingAction] = useState<'paid' | 'canceled' | 'delete' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [retornatId, setRetornatId] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
@@ -194,6 +199,15 @@ function AdminPagaments() {
     queryKey: ['categories', user?.id],
     queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
     enabled: user?.admin === true,
+  });
+
+  // Les remeses recents: serveixen per filtrar els pagaments d'una remesa i per
+  // poder enllaçar-hi des de la pàgina de remeses.
+  const remesesQuery = useQuery({
+    queryKey: ['remeses', 'opcions', user?.id],
+    queryFn: () => apiGet<PaginatedRemesesResponseDTO>('/remeses/paginated?limit=100'),
+    enabled: user?.admin === true,
+    staleTime: 5 * 60 * 1000,
   });
 
   const pagaments = useMemo(
@@ -541,6 +555,7 @@ function AdminPagaments() {
       <PagamentsFilters
         filters={filters}
         categories={categoriesQuery.data ?? []}
+        remeses={remesesQuery.data?.data ?? []}
         today={todayInAppTimeZone()}
         activeCount={activeFilterCount}
         onFiltersChange={handleFiltersChange}
@@ -608,7 +623,7 @@ function AdminPagaments() {
                   </th>
                   <th scope="col" className="px-5 py-3">Pagament</th>
                   <th scope="col" className="px-5 py-3 text-center">Estat</th>
-                  <th scope="col" className="w-28 px-5 py-3">
+                  <th scope="col" className="w-36 px-5 py-3">
                     <span className="sr-only">Accions</span>
                   </th>
                   <th scope="col" className="w-14 px-3 py-3">
@@ -640,6 +655,8 @@ function AdminPagaments() {
                         isPending={pendingId === pagament.id}
                         onMarkPaid={() => void updateEstat(pagament, 'paid')}
                         onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                        onEdit={() => setEditId(pagament.id)}
+                        onMarkRetornat={() => setRetornatId(pagament.id)}
                       />
                     </td>
                     <td className="px-3 py-5 text-center align-middle">
@@ -684,6 +701,8 @@ function AdminPagaments() {
                     isPending={pendingId === pagament.id}
                     onMarkPaid={() => void updateEstat(pagament, 'paid')}
                     onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                    onEdit={() => setEditId(pagament.id)}
+                    onMarkRetornat={() => setRetornatId(pagament.id)}
                   />
                 </div>
               </li>
@@ -754,6 +773,34 @@ function AdminPagaments() {
 
             // Se invalidan todas las combinaciones de filtros: los pagaments nuevos
             // pueden aparecer en cualquiera de ellas.
+            void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+          }}
+        />
+      ) : null}
+
+      {editId ? (
+        <PagamentEditDialog
+          pagament={pagaments.find((pagament) => pagament.id === editId) ?? pagaments[0]!}
+          onClose={() => setEditId(null)}
+          onSaved={(pagament) => {
+            setEditId(null);
+            const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+            setSuccess(`S’han desat els canvis del pagament de ${usuariLabel}.`);
+
+            void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+          }}
+        />
+      ) : null}
+
+      {retornatId ? (
+        <PagamentRetornatDialog
+          pagament={pagaments.find((pagament) => pagament.id === retornatId) ?? pagaments[0]!}
+          onClose={() => setRetornatId(null)}
+          onSaved={(pagament) => {
+            setRetornatId(null);
+            const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+            setSuccess(`El pagament de ${usuariLabel} s’ha marcat com a retornat.`);
+
             void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
           }}
         />

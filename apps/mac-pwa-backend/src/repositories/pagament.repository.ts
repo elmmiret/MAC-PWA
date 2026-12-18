@@ -28,6 +28,8 @@ const pagamentListInclude = {
             categoria: { select: { id: true, tipus: true } },
         },
     },
+    // La remesa SEPA on ha entrat el rebut (només per veure'n el nom).
+    remesa: { select: { id: true, nom: true } },
 } satisfies Prisma.PagamentInclude;
 
 export type PagamentWithListRelations = Prisma.PagamentGetPayload<{

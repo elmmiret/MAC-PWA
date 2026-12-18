@@ -38,6 +38,14 @@ export function PagamentDetails({ pagament, showUsuari = true }: PagamentDetails
         {pagament.dataPagament ? (
           <span className={`${chipClasses} tabular-nums`}>Pagat el {formatDate(pagament.dataPagament)}</span>
         ) : null}
+        {pagament.remesaNom ? (
+          <span className={chipClasses} title={pagament.remesaId ?? undefined}>
+            Remesa: {pagament.remesaNom}
+          </span>
+        ) : null}
+        {pagament.periodeFacturacio ? (
+          <span className={`${chipClasses} tabular-nums`}>Període {pagament.periodeFacturacio}</span>
+        ) : null}
       </div>
 
       {concepte ? <p className="break-words text-xs text-text-secondary">{concepte}</p> : null}
