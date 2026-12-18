@@ -33,6 +33,7 @@ From `mac-pwa-backend/`:
   createdb mac_pwa_test
   TEST_DATABASE_URL='postgresql://admin_mac:Password123!@localhost:5433/mac_pwa_test?schema=public' npm run test:integration
   ```
+- The integration tests run **sequentially** (`--test-concurrency=1`): they share the same database, and the remittance preview does not filter by category, so a test running in parallel would see the receipts of another test.
 - `postinstall` runs `prisma skills sync` and `prisma generate` when dependencies are installed.
 
 ## Backend specifics
@@ -96,7 +97,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
   - The `MsgId` is `buildMsgId()` (`REM` + timestamp + 12 characters) and the `CtrlSum` is computed in integer cents (`sumCents`), so the total is exact.
   - Without the club configuration (`ConfiguracioClub`) there is no remittance: the XML could not be built.
 - `GET /api/remeses/paginated` returns `PaginatedRemesesResponseDTO` (`{ data, nextCursor, total }`) with the filters `estat`, `cerca` (name or `MsgId`) and the `dataCobrament` range. The cursor is the generic timestamp cursor of `src/utils/pagination.ts` (`encodeTimestampCursor`), the same one the payments use.
-- `GET /api/remeses/{id}` returns the detail with its receipts (`RemesaDetallDTO`).
+- `GET /api/remeses/{id}` returns the detail with its receipts (`RemesaDetallDTO`). Each receipt carries its **state** (`estat`), the return date and the reason: a receipt of an already reconciled remittance can be marked as returned later (a late return), and the remittance must show it.
 - `GET /api/remeses/{id}/xml` downloads the `pain.008` file. The XML is **generated from the stored data** (the remittance, its receipts, the users' bank data and the club configuration), so the file that is sent to the bank and the one that is downloaded again are always the same. The `CreDtTm` is the creation timestamp of the remittance, not the moment of the download.
 - `PATCH /api/remeses/{id}/marcar-enviada` moves the remittance from `GENERADA` to `ENVIADA` (with `enviatEl`). The receipts stay in `EN_REMESA`.
 - `POST /api/remeses/{id}/anullar` moves the remittance to `ANULLADA` and **releases the receipts**: they go back to `PENDENT` and their `remesaId` is cleared, so they can be billed in another remittance. A `CONCILIADA` remittance cannot be cancelled.
@@ -117,7 +118,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
   - `GENERADA` or `ENVIADA`: **Anul·la** (with a `ConfirmDialog`: the receipts go back to `PENDENT`).
 - The XML download uses `apiFetch` (not `apiGet`): the response is an XML file, not JSON. The blob is downloaded with a temporary object URL named `remesa-<idMissatge>.xml`.
 - `RemesaCreateDialog` (`src/components/remeses/RemesaCreateDialog.tsx`) asks for the name, the collection date and, optionally, the billing period (`AAAA-MM`) and the quota type. It shows a **live preview** (`POST /api/remeses/preview`) with the receipts that would enter the remittance, the total amount and **the receipts that are left out with the exact reason** (the reasons come from the backend, so the wording is the same on both sides). The create button stays disabled while there are no eligible receipts.
-- `RemesaConciliarDialog` lists the receipts of the remittance with a checkbox per receipt ("returned by the bank") and a field for the reason. The receipts that are not marked go to `PAGAT`.
+- `RemesaConciliarDialog` lists the receipts of the remittance with a checkbox per receipt ("returned by the bank") and a field for the reason. The receipts that are not marked go to `PAGAT`. Above the list there is a **search box** ("Nom complet / Número de soci") that also matches the `EndToEndId`: the bank returns the reference of the receipt, so it is the fastest way to find the returned ones.
 - `ConfiguracioClubDialog` manages the club's SEPA creditor (the same fields as `UpdateConfiguracioClubDTO`). The form is a **child component** that is only mounted when the configuration has loaded, so its initial state comes from the server (the `react-hooks/set-state-in-effect` rule forbids filling a form from an effect).
 - Every mutation invalidates the **base** query key (`['remeses', 'infinite', userId]`) and also `['pagaments']`: the receipts of a remittance change their state.
 
@@ -128,6 +129,11 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - The **exceptions** are the ones that create a new row on purpose: the `ANULLAT` receipts (they do not block a new charge) and the **retries** (`POST /api/pagaments/{id}/reintentar`, which creates a new row with `numeroIntent = max + 1`).
 - The **number of attempts is always `max + 1`**, never a fixed 1: the generation asks the repository for the highest attempt of each member (`findMaxNumeroIntentPerUsuari()`) and creates the new receipt with the next one. It is **mandatory**: the unique index `(usuariId, quotaConfigId, periodeFacturacio, numeroIntent)` would reject a second receipt with attempt 1, so a member whose receipt of that month was cancelled (`ANULLAT`) would make the **whole generation fail** with a `P2002` error.
 - The `temporadesAplicada` of the quota config are **not** part of the key: they are only used by the `temporada` filter of the quota configs endpoint and by the UI. What the generation does check is that the quota config is **active**.
+
+## The SEPA end-to-end test
+
+- `tests/integration/flux-sepa.test.ts` walks the whole administrator journey in one test: the club configuration, the generation of the receipts, the preview, the creation of the remittance, the XML, the sending, the reconciliation, a **late return** (a `PAGAT` receipt marked as returned, keeping its `remesaId`), the retry (a new receipt with `numeroIntent = 2`) and the cancellation of a remittance (the receipt goes back to `PENDENT`).
+- It is the regression test of the whole system: if any of the phases breaks, this test fails.
 
 ## The SEPA kernel (backend)
 

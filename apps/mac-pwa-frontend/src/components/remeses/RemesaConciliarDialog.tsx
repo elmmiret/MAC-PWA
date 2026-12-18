@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { RemesaDetallDTO } from 'shared';
 import { ApiError, apiGet, apiPost } from '../../lib/api';
@@ -18,6 +18,7 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Ids dels rebuts que el banc ha retornat i el motiu de cadascun.
   const [retornats, setRetornats] = useState<Record<string, string>>({});
+  const [cerca, setCerca] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -38,6 +39,27 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
   });
 
   const remesa = remesaQuery.data;
+
+  // Cerca per número de soci, nom, correu o referència SEPA (EndToEndId): el
+  // banc retorna la referència del rebut i és el que permet trobar ràpidament
+  // els rebuts retornats quan la remesa en té molts.
+  const rebutsFiltrats = useMemo(() => {
+    const tots = remesa?.pagaments ?? [];
+    const cercaNormalitzada = cerca.trim().toLowerCase();
+
+    if (!cercaNormalitzada) return tots;
+
+    return tots.filter((pagament) =>
+      [
+        pagament.usuariNumeroSoci,
+        pagament.usuariNom,
+        pagament.usuariEmail,
+        pagament.idExtremAExtrem,
+      ]
+        .filter((valor): valor is string => Boolean(valor))
+        .some((valor) => valor.toLowerCase().includes(cercaNormalitzada)),
+    );
+  }, [remesa, cerca]);
 
   function toggleRetornat(pagamentId: string) {
     setRetornats((current) => {
@@ -122,8 +144,29 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
         ) : null}
 
         {remesa ? (
-          <ul className="space-y-3">
-            {remesa.pagaments.map((pagament) => {
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-cerca">
+                Nom complet / Número de soci
+              </label>
+              <input
+                id="remesa-conciliar-cerca"
+                type="search"
+                autoComplete="off"
+                placeholder="Busca el rebut"
+                className={inputClasses}
+                value={cerca}
+                onChange={(event) => setCerca(event.target.value)}
+              />
+              <p className="mt-1.5 text-xs text-text-secondary">
+                {rebutsFiltrats.length === remesa.pagaments.length
+                  ? `${remesa.pagaments.length} rebuts a la remesa.`
+                  : `Mostrant ${rebutsFiltrats.length} de ${remesa.pagaments.length} rebuts.`}
+              </p>
+            </div>
+
+            <ul className="space-y-3">
+            {rebutsFiltrats.map((pagament) => {
               const isRetornat = retornats[pagament.id] !== undefined;
 
               return (
@@ -167,7 +210,8 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
                 </li>
               );
             })}
-          </ul>
+            </ul>
+          </div>
         ) : null}
       </div>
 

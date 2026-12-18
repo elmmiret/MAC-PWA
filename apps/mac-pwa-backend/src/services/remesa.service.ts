@@ -121,7 +121,7 @@ export class RemesaService {
      * Es genera a partir de les dades desades, de manera que el fitxer que
      * s'envia al banc i el que es torna a descarregar són sempre el mateix.
      */
-    async getXml(id: string): Promise<string> {
+    async getXml(id: string): Promise<{ xml: string; idMissatge: string }> {
         const remesa = await this.remesaRepository.findById(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
@@ -134,7 +134,7 @@ export class RemesaService {
 
         const pagaments = remesa.pagaments.map((pagament) => this.toXmlPagament(pagament));
 
-        return buildPain008({
+        const xml = buildPain008({
             idMissatge: remesa.idMissatge,
             nombrePagaments: remesa.nombrePagaments,
             importTotal: remesa.importTotal,
@@ -143,6 +143,8 @@ export class RemesaService {
             pagaments,
             club: this.toClub(configuracio),
         });
+
+        return { xml, idMissatge: remesa.idMissatge };
     }
 
     // Marca la remesa com a enviada al banc.
@@ -355,6 +357,9 @@ export class RemesaService {
             concepte: pagament.concepte,
             idExtremAExtrem: pagament.idExtremAExtrem ?? '',
             tipusSequencia: pagament.tipusSequencia,
+            estat: pagament.estat,
+            retornatEl: pagament.retornatEl?.toISOString() ?? null,
+            motiuRetorn: pagament.motiuRetorn,
             usuariNumeroSoci: pagament.usuari.numeroSoci,
             usuariNom: nom || null,
             usuariEmail: pagament.usuari.emailPrincipal,

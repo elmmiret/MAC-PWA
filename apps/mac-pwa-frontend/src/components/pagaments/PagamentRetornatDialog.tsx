@@ -87,8 +87,8 @@ export function PagamentRetornatDialog({ pagament, onClose, onSaved }: PagamentR
           ) : null}
 
           <p className="text-sm text-text-secondary">
-            El banc ha devuelto el rebut. El pagament deixarà de tenir data de pagament i podrà
-            reintentar-se amb un intent nou.
+            El banc ha retornat el rebut. El pagament deixarà de tenir data de pagament i podrà
+            reintentar-se de nou.
           </p>
 
           <div>

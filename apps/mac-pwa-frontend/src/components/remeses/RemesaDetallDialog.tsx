@@ -6,6 +6,7 @@ import { ApiError, apiGet } from '../../lib/api';
 import { formatCurrency } from '../../lib/format';
 import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { RemesaStatusIcon } from './RemesaStatusIcon';
+import { PagamentStatusIcon } from '../pagaments/PagamentStatusIcon';
 import { REMESA_ESTAT_LABELS } from '../../lib/remeses-filters';
 
 interface RemesaDetallDialogProps {
@@ -105,13 +106,14 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
             </dl>
 
             <div className="overflow-x-auto rounded-2xl border border-brand-100">
-              <table className="w-full min-w-[32rem] text-left text-sm">
+              <table className="w-full min-w-[36rem] text-left text-sm">
                 <caption className="sr-only">Rebuts de la remesa</caption>
                 <thead className="bg-brand-500 text-base font-semibold text-white">
                   <tr>
                     <th scope="col" className="px-4 py-3">Sócia</th>
                     <th scope="col" className="px-4 py-3">Concepte</th>
                     <th scope="col" className="px-4 py-3 text-right">Import</th>
+                    <th scope="col" className="px-4 py-3 text-center">Estat</th>
                     <th scope="col" className="px-4 py-3">Referència SEPA</th>
                   </tr>
                 </thead>
@@ -129,6 +131,12 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
                       <td className="px-4 py-3 text-text-secondary">{pagament.concepte}</td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums text-text">
                         {formatCurrency(pagament.preu)}
+                      </td>
+                      <td className="px-4 py-3 text-center align-middle">
+                        <PagamentStatusIcon estat={pagament.estat} className="h-5 w-5" />
+                        {pagament.motiuRetorn ? (
+                          <span className="mt-1 block text-xs text-text-secondary">{pagament.motiuRetorn}</span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary">{pagament.idExtremAExtrem}</td>
                     </tr>

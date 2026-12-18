@@ -22,6 +22,7 @@ if (urlTest) {
 
 const { prisma } = await import('../../src/config/prisma.js');
 const { RemesaService } = await import('../../src/services/remesa.service.js');
+const { PagamentService } = await import('../../src/services/pagament.service.js');
 const { ConfiguracioClubService } = await import('../../src/services/configuracioClub.service.js');
 
 const CATEGORIA = 'cat-rem-test';
@@ -37,7 +38,7 @@ const USUARIS = [USUARI_1, USUARI_2, USUARI_3];
 
 const IBAN = 'ES9121000418450200051332';
 const NIF = '12345678Z';
-const NOM_REMESA = 'Remesa de prova';
+const NOM_REMESA = 'Remesa SEPA de prova';
 
 const service = new RemesaService();
 const clubService = new ConfiguracioClubService();
@@ -231,7 +232,7 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
             dataCobrament: '2026-12-01',
         });
 
-        const xml = await service.getXml(remesa.id);
+        const { xml } = await service.getXml(remesa.id);
 
         assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
         assert.ok(xml.includes('xmlns="urn:iso:std:iso:20022:tech:xsd:pain.008.001.02"'));
@@ -279,6 +280,41 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         assert.equal(pagament?.dataPagament, null);
         // El rebut conserva la remesa: la traçabilitat comptable.
         assert.equal(pagament?.remesaId, remesa.id);
+    });
+
+    it('el detall mostra l’estat de cada rebut, fins i tot després de la conciliació', async () => {
+        const remesa = await service.create({
+            nom: NOM_REMESA,
+            dataCobrament: '2026-12-01',
+        });
+
+        await service.marcarEnviada(remesa.id);
+
+        // Es concilia sense cap retorn: el rebut queda pagat.
+        await service.conciliar(remesa.id, { pagamentsRetornats: [] });
+
+        const conciliada = await service.getById(remesa.id);
+        const pagat = conciliada.pagaments.find((pagament) => pagament.id === 'pag-rem-1');
+
+        assert.equal(pagat?.estat, 'PAGAT');
+        assert.equal(pagat?.motiuRetorn, null);
+
+        // Un rebut pagat d'una remesa conciliada es pot marcar com a retornat
+        // des de la pàgina de pagaments: conserva la remesa (traçabilitat).
+        const pagamentService = new PagamentService();
+        const marcat = await pagamentService.marcarRetornat('pag-rem-1', { motiu: 'AM04 - Saldo insuficient' });
+
+        assert.equal(marcat.estat, 'RETORNAT');
+        assert.equal(marcat.remesaId, remesa.id);
+        assert.equal(marcat.dataPagament, null);
+
+        // I el detall de la remesa en reflecteix el canvi.
+        const detall = await service.getById(remesa.id);
+        const retornat = detall.pagaments.find((pagament) => pagament.id === 'pag-rem-1');
+
+        assert.equal(retornat?.estat, 'RETORNAT');
+        assert.equal(retornat?.motiuRetorn, 'AM04 - Saldo insuficient');
+        assert.ok(retornat?.retornatEl);
     });
 
     it('anul·la la remesa i allibera els rebuts', async () => {

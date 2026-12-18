@@ -56,11 +56,11 @@ export class RemesaController {
     async getXml(req: Request, res: Response): Promise<void> {
         try {
             const id = getRouteParam(req.params.id);
-            const xml = await this.service.getXml(id);
+            const { xml, idMissatge } = await this.service.getXml(id);
 
             res.status(200);
             res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-            res.setHeader('Content-Disposition', `attachment; filename="remesa-${id}.xml"`);
+            res.setHeader('Content-Disposition', `attachment; filename="${idMissatge}.xml"`);
             res.send(xml);
         } catch (error: unknown) {
             this.sendError(res, error, 'No s’ha pogut generar el fitxer XML.');

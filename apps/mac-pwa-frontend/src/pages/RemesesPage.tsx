@@ -123,7 +123,7 @@ export function RemesesPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `remesa-${remesa.idMissatge}.xml`;
+      link.download = `${remesa.idMissatge}.xml`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -536,9 +536,11 @@ function RemesaAccions({
         Detall
       </button>
 
-      <button type="button" onClick={onDownloadXml} disabled={isPending} className={actionButtonClasses}>
-        XML
-      </button>
+      {remesa.estat !== 'ANULLADA' ? (
+        <button type="button" onClick={onDownloadXml} disabled={isPending} className={actionButtonClasses}>
+          XML
+        </button>
+      ) : null}
 
       {remesa.estat === 'GENERADA' ? (
         <button

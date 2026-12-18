@@ -640,11 +640,17 @@ Estructura fidel al fitxer de mostra proporcionat (incloent `<InitgPty>/<PrvtId>
 
 ## 7. Llista de Verificació per a l'Agent abans de Finalitzar
 
-- [ ] Comprovar que tots els identificadors SEPA derivats d'UUID de 36 caràcters (`MsgId`, `PmtInfId`, `MndtId`, `EndToEndId`) compleixen estrictament `longitud <= 35`.
-- [ ] Comprovar que `remesa_id` a `Pagament` accepta `NULL` i que `ANULLAR` una remesa el retorna a `NULL` i `estat = 'PENDENT'`.
-- [ ] Comprovar que marcar un pagament com a `RETORNAT` no esborra el seu `remesa_id`.
-- [ ] Comparar un XML generat amb el fitxer real d'exemple del club per confirmar que les etiquetes `<InitgPty>`, `<BtchBookg>`, `<PstlAdr>`, `<UltmtCdtr>`, `<DbtrAgt><FinInstnId/></DbtrAgt>` i `<Dbtr>/<Id>` coincideixen exactament.
-- [ ] Escriure tests unitaris per a: `validarIban` (MOD 97-10), `validarNif`, `netejarTextSepa` (incloent-hi accents catalans, `ç` i `l·l`), compactació d'UUID a <= 35 caràcters, càlcul exacte de `CtrlSum` en cèntims, idempotència en generar quotes, prevenció de doble inclusió en remeses i flux de reintent després d'un retorn.
+- [x] Comprovar que tots els identificadors SEPA derivats d'UUID de 36 caràcters (`MsgId`, `PmtInfId`, `MndtId`, `EndToEndId`) compleixen estrictament `longitud <= 35`. -> `assertSepaId()` a `src/utils/sepa/identifiers.ts`, amb proves unitàries.
+- [x] Comprovar que `remesa_id` a `Pagament` accepta `NULL` i que `ANULLAR` una remesa el retorna a `NULL` i `estat = 'PENDENT'`. -> Prova d'integració «anul·la la remesa i allibera els rebuts».
+- [x] Comprovar que marcar un pagament com a `RETORNAT` no esborra el seu `remesa_id`. -> Proves «marca un pagament pagat com a retornat i en conserva la remesa» i «el detall mostra l'estat de cada rebut».
+- [x] Comparar un XML generat amb el fitxer real d'exemple del club per confirmar que les etiquetes `<InitgPty>`, `<BtchBookg>`, `<PstlAdr>`, `<UltmtCdtr>`, `<DbtrAgt><FinInstnId/></DbtrAgt>` i `<Dbtr>/<Id>` coincideixen exactament. -> El kernel (`src/utils/sepa/pain008.ts`) reprodueix l'estructura del fitxer del club; prova d'integració «genera el fitxer XML amb l'estructura del club».
+- [x] Escriure tests unitaris per a: `validarIban` (MOD 97-10), `validarNif`, `netejarTextSepa` (incloent-hi accents catalans, `ç` i `l·l`), compactació d'UUID a <= 35 caràcters, càlcul exacte de `CtrlSum` en cèntims, idempotència en generar quotes, prevenció de doble inclusió en remeses i flux de reintent després d'un retorn. -> 69 proves unitàries (`tests/sepa/` i `tests/unit/`) i 23 proves d'integració (`tests/integration/`), incloses `flux-sepa.test.ts` amb el camí complet de l'administrador.
+
+Notes de la implementació respecte a l'especificació:
+- Els endpoints de remeses segueixen l'estil del projecte (verbs en anglès i resposta JSON): `POST /api/remeses/preview` (en lloc de `GET /api/remeses/previsualitzar`), `POST /api/remeses`, `GET /api/remeses/paginated`, `GET /api/remeses/{id}`, `GET /api/remeses/{id}/xml`, `PATCH /api/remeses/{id}/marcar-enviada`, `POST /api/remeses/{id}/anullar` i `POST /api/remeses/{id}/conciliar`.
+- La generació de rebuts manté `POST /api/pagaments/byCategories/{type}` (en lloc de `POST /api/pagaments/generar`), amb el període de facturació obligatori i en format `AAAA-MM`.
+- El fitxer XML es descarrega amb el nom `{idMissatge}.xml` i no s'ofereix en les remeses `ANULLADA`.
+- El `concepte` del rebut és `Quota «Llicència» · SUB_20 · 2026-12` (la quota, la categoria i el període).
 
 
 

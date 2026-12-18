@@ -15,6 +15,8 @@ export const remesaPagamentSelect = {
     estat: true,
     metodePagament: true,
     remesaId: true,
+    retornatEl: true,
+    motiuRetorn: true,
     usuari: {
         select: {
             id: true,

@@ -70,6 +70,13 @@ export interface RemesaPagamentDTO {
     idExtremAExtrem: string;
     // Seqüència de pagament dins de la remesa (SeqTp).
     tipusSequencia: TipusSequencia;
+    // Estat del rebut: pot canviar després de la conciliació (p. ex. si el banc
+    // el retorna més endavant, la remesa es queda com a conciliada).
+    estat: string;
+    // Data del retorn bancari (si el rebut s'ha retornat).
+    retornatEl: string | null;
+    // Motiu del retorn bancari.
+    motiuRetorn: string | null;
     // Número de soci de l'usuari del rebut.
     usuariNumeroSoci: string | null;
     // Nom i cognoms de l'usuari del rebut.
