@@ -330,6 +330,17 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         const pagament = await prisma.pagament.findUnique({ where: { id: 'pag-rem-1' } });
         assert.equal(pagament?.estat, 'PENDENT');
         assert.equal(pagament?.remesaId, null);
+
+        // La remesa es conserva (amb el seu historial) però ja no té rebuts: el
+        // seu XML es buit i no es pot tornar a generar.
+        const remesaAnulada = await service.getById(remesa.id);
+        assert.equal(remesaAnulada.estat, 'ANULLADA');
+        assert.equal(remesaAnulada.pagaments.length, 0);
+
+        await assert.rejects(
+            service.getXml(remesa.id),
+            /No es pot generar el fitxer XML d’una remesa anul·lada/,
+        );
     });
 
     it('llista les remeses de manera paginada', async () => {

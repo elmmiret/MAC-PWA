@@ -127,6 +127,13 @@ export class RemesaService {
             throw new NotFoundError('Remesa no trobada.');
         }
 
+        // Una remesa anul·lada ja no té els seus rebuts (s'han alliberat), de
+        // manera que el fitxer XML seria buit i no coincidiria amb els totals
+        // desats. Per això no es pot tornar a generar.
+        if (remesa.estat === TEstatRemesa.ANULLADA) {
+            throw new Error('No es pot generar el fitxer XML d’una remesa anul·lada.');
+        }
+
         const configuracio = await this.configuracioClubService.get();
         if (!configuracio) {
             throw new Error('Cal configurar les dades SEPA del club per generar el fitxer XML.');
