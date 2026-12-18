@@ -134,6 +134,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 
 - `tests/integration/flux-sepa.test.ts` walks the whole administrator journey in one test: the club configuration, the generation of the receipts, the preview, the creation of the remittance, the XML, the sending, the reconciliation, a **late return** (a `PAGAT` receipt marked as returned, keeping its `remesaId`), the retry (a new receipt with `numeroIntent = 2`) and the cancellation of a remittance (the receipt goes back to `PENDENT`).
 - It is the regression test of the whole system: if any of the phases breaks, this test fails.
+- `tests/integration/verificacio-sepa.test.ts` turns the **verification checklist of the specification** (`Documentació.txt`, section 7) into assertions: the length of the SEPA identifiers (≤ 35), the IBAN/NIF validators, the text cleaning, the `CtrlSum` in cents, the idempotency of the generation, the exact tags of the club's XML file, the prevention of a double inclusion in a remittance and the late return.
 
 ## The SEPA kernel (backend)
 
