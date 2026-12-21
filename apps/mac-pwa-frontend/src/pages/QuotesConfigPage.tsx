@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedQuotaConfigsResponseDTO, QuotaConfigResponseDTO } from 'shared';
-import { ApiError, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { EditIconButton } from '../components/ui/EditIconButton';
 import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 import { formatCurrency } from '../lib/format';
@@ -48,6 +49,12 @@ interface PendingToggle {
   action: ToggleAction;
 }
 
+// Cos del missatge d'error del backend quan una quota té pagaments: el backend
+// respon amb HTTP 409 i la llista d'ids de les quotes que no es poden esborrar.
+interface DeleteConflict {
+  quotaConfigIds: string[];
+}
+
 function getTipusLabel(tipus: string): string {
   return QUOTA_TIPUS_LABELS[tipus as keyof typeof QUOTA_TIPUS_LABELS] ?? tipus;
 }
@@ -62,6 +69,11 @@ export function QuotesConfigPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingQuota, setEditingQuota] = useState<QuotaConfigResponseDTO | null>(null);
+  // Ids de les quotes seleccionades per esborrar. L'endpoint d'esborrat només
+  // accepta ids, així que no hi ha mode «totes les que coincideixin».
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(false);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseQuotaConfigFilters(searchParams), [searchParams]);
@@ -105,7 +117,27 @@ export function QuotesConfigPage() {
   );
   const total = quotaConfigsQuery.data?.pages[0]?.total ?? 0;
 
+  // Estat de la selecció: quantes quotes hi ha seleccionades i si la casella
+  // de la capçalera s'ha de mostrar a mitges.
+  const allLoadedSelected = quotaConfigs.length > 0 && quotaConfigs.every((quota) => selectedIds.includes(quota.id));
+  const someLoadedSelected = selectedIds.length > 0 && !allLoadedSelected;
+  const hasSelection = selectedIds.length > 0;
+
+  // Quotes seleccionades (amb les dades que ja tenim carregades).
+  const selectedQuotas = useMemo(
+    () => quotaConfigs.filter((quota) => selectedIds.includes(quota.id)),
+    [quotaConfigs, selectedIds],
+  );
+
+  // Quotes seleccionades que tenen pagaments: no es poden esborrar.
+  const selectedAmbPagaments = useMemo(
+    () => selectedQuotas.filter((quota) => quota.numPagaments > 0),
+    [selectedQuotas],
+  );
+
   function handleFiltersChange(next: QuotaConfigFiltersState) {
+    // La selecció es refereix al filtre anterior: en canviar-lo, es deselecciona tot.
+    setSelectedIds([]);
     setSearchParams(mergeQuotaConfigFilters(searchParams, next), { preventScrollReset: true });
   }
 
@@ -149,6 +181,70 @@ export function QuotesConfigPage() {
   function handleShowInactives() {
     handleFiltersChange({ ...filters, activa: 'inactives' });
     setSuccess(null);
+  }
+
+  // Marca o desmarca una quota de la selecció.
+  function toggleRow(id: string) {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id],
+    );
+  }
+
+  // La casella de la capçalera selecciona o deselecciona totes les quotes
+  // carregades.
+  function toggleAll() {
+    if (allLoadedSelected) {
+      setSelectedIds([]);
+      return;
+    }
+
+    setSelectedIds(quotaConfigs.map((quota) => quota.id));
+  }
+
+  // Esborra les quotes seleccionades. El backend rebutja totes les quotes del
+  // grup si en té alguna amb pagaments (HTTP 409), de manera que no se'n
+  // esborra cap.
+  async function confirmDelete() {
+    if (selectedIds.length === 0) return;
+
+    setIsDeleting(true);
+    setActionError(null);
+
+    try {
+      await apiDelete<void>('/quotaConfigs/delete', { ids: selectedIds });
+
+      setPendingDelete(false);
+      setSelectedIds([]);
+      setSuccess({
+        message:
+          selectedIds.length === 1
+            ? 'S’ha eliminat la quota seleccionada.'
+            : `S’han eliminat ${selectedIds.length} quotes.`,
+      });
+
+      // La llista es torna a demanar perquè les quotes esborrades ja no hi
+      // són. S'invaliden totes les combinacions de filtres.
+      await queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        const body = error.body as DeleteConflict | undefined;
+        const ids = body?.quotaConfigIds ?? [];
+        const noms = ids
+          .map((id) => quotaConfigs.find((quota) => quota.id === id)?.nom)
+          .filter((nom): nom is string => Boolean(nom));
+
+        setActionError(
+          noms.length > 0
+            ? `No s’ha esborrat cap quota: ${noms.map((nom) => `«${nom}»`).join(', ')} ${noms.length === 1 ? 'té' : 'tenen'} pagaments associats.`
+            : 'No s’ha esborrat cap quota: alguna d’elles té pagaments associats.',
+        );
+      } else {
+        setActionError(error instanceof ApiError ? error.message : 'No s’han pogut eliminar les quotes.');
+      }
+      setPendingDelete(false);
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   // La germela és la quota activa del mateix tipus i categoria que s'activarà.
@@ -262,6 +358,38 @@ export function QuotesConfigPage() {
     );
   }
 
+  function renderDeleteConfirmMessage() {
+    const count = selectedIds.length;
+
+    return (
+      <>
+        <p>
+          S’han d’esborrar{' '}
+          <strong className="text-text">
+            {count === 1 ? 'la quota seleccionada' : `les ${count} quotes seleccionades`}
+          </strong>
+          . Aquesta acció no es pot desfer.
+        </p>
+
+        {selectedAmbPagaments.length > 0 ? (
+          <p className="mt-2 text-red-700">
+            Aquestes quotes tenen pagaments associats i{' '}
+            {selectedAmbPagaments.length === 1 ? 'no es podrà esborrar' : 'no es podran esborrar'}:
+            {' '}
+            {selectedAmbPagaments.map((quota) => `«${quota.nom}»`).join(', ')}. Cal esborrar-los
+            primer.
+          </p>
+        ) : (
+          <p className="mt-2">
+            {count === 1
+              ? 'La quota no té pagaments associats, així que es podrà esborrar.'
+              : 'Cap de les quotes seleccionades té pagaments associats, així que es podran esborrar.'}
+          </p>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -274,15 +402,37 @@ export function QuotesConfigPage() {
                 : `${total} quotes configurades`
               : 'Consulta imports, temporades i estat de cada quota.'}
           </p>
+          {hasSelection ? (
+            <p role="status" className="mt-1 text-sm font-medium text-text-secondary">
+              {selectedIds.length === 1
+                ? '1 quote seleccionada'
+                : `${selectedIds.length} quotes seleccionades`}
+            </p>
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={() => setIsCreateOpen(true)}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-        >
-          <span aria-hidden="true" className="text-lg leading-none">+</span>
-          Nova Quota
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            <span aria-hidden="true" className="text-lg leading-none">+</span>
+            Nova Quota
+          </button>
+
+          <DeleteIconButton
+            label={
+              hasSelection
+                ? `Elimina les ${selectedIds.length} quotes seleccionades`
+                : 'Elimina les quotes seleccionades'
+            }
+            disabled={!hasSelection}
+            onClick={() => {
+              setActionError(null);
+              setPendingDelete(true);
+            }}
+          />
+        </div>
       </header>
 
       {success ? (
@@ -399,6 +549,18 @@ export function QuotesConfigPage() {
               <caption className="sr-only">Configuració de quotes</caption>
               <TableHeader>
                 <tr>
+                  <th scope="col" className="w-12 px-3 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={allLoadedSelected}
+                      ref={(node) => {
+                        if (node) node.indeterminate = someLoadedSelected;
+                      }}
+                      onChange={toggleAll}
+                      aria-label="Selecciona totes les quotes"
+                    />
+                  </th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Edita</span>
                   </th>
@@ -413,6 +575,15 @@ export function QuotesConfigPage() {
               <tbody className="divide-y divide-muted">
                 {quotaConfigs.map((quota) => (
                   <tr key={quota.id} className="hover:bg-brand-50/60">
+                    <td className="w-12 px-3 py-4 text-center align-middle">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                        checked={selectedIds.includes(quota.id)}
+                        onChange={() => toggleRow(quota.id)}
+                        aria-label={`Selecciona la quota ${quota.nom}`}
+                      />
+                    </td>
                     <td className="px-2 py-4">
                       <EditIconButton
                         label={`Edita la quota ${quota.nom}`}
@@ -446,11 +617,20 @@ export function QuotesConfigPage() {
             {quotaConfigs.map((quota) => (
               <li key={quota.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="break-words font-semibold text-text">{quota.nom}</h2>
-                    <p className="mt-1 text-sm text-text-secondary">
-                      {getTipusLabel(quota.tipus)} · {quota.categoriaTipus ?? 'Sense categoria'}
-                    </p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                      checked={selectedIds.includes(quota.id)}
+                      onChange={() => toggleRow(quota.id)}
+                      aria-label={`Selecciona la quota ${quota.nom}`}
+                    />
+                    <div className="min-w-0">
+                      <h2 className="break-words font-semibold text-text">{quota.nom}</h2>
+                      <p className="mt-1 text-sm text-text-secondary">
+                        {getTipusLabel(quota.tipus)} · {quota.categoriaTipus ?? 'Sense categoria'}
+                      </p>
+                    </div>
                   </div>
                   <EditIconButton
                     label={`Edita la quota ${quota.nom}`}
@@ -546,6 +726,21 @@ export function QuotesConfigPage() {
           isPending={isToggling}
           onConfirm={() => void confirmToggle()}
           onCancel={() => setPendingToggle(null)}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Eliminar les quotes seleccionades"
+          message={renderDeleteConfirmMessage()}
+          confirmLabel="Elimina"
+          isPending={isDeleting}
+          // Si alguna de les quotes té pagaments, el backend rebutjarà tot el
+          // grup: no es permet confirmar una operació que no es pot fer.
+          confirmDisabled={selectedAmbPagaments.length > 0}
+          destructive
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setPendingDelete(false)}
         />
       ) : null}
     </div>

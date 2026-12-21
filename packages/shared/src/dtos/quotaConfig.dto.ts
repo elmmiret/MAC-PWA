@@ -45,6 +45,9 @@ export interface QuotaConfigResponseDTO {
     categoria: string | null;
     // Tipus de la Categoria associada (per exemple, SUB_20), llegible per a l'usuari.
     categoriaTipus: string | null;
+    // Nombre de pagaments que tenen aquesta quota. Una quota amb pagaments no
+    // es pot esborrar, així que el client ho avisa abans de confirmar.
+    numPagaments: number;
     createdAt: string;
     updatedAt: string;
 }

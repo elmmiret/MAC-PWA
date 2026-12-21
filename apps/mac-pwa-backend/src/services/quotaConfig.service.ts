@@ -45,6 +45,7 @@ export class QuotaConfigService implements IQuotaConfigService {
             tipusSequenciaDefecte: config.tipusSequenciaDefecte,
             categoria: config.categoria?.id ?? null,
             categoriaTipus: config.categoria?.tipus ?? null,
+            numPagaments: config._count.pagaments,
             createdAt: config.createdAt.toISOString(),
             updatedAt: config.updatedAt.toISOString(),
         };

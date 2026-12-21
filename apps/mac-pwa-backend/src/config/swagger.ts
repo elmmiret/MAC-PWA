@@ -713,6 +713,7 @@ const options: swaggerJSDoc.Options = {
                         tipusSequenciaDefecte: { type: 'string', enum: ['RCUR', 'OOFF', 'FRST', 'FNAL'] },
                         categoria: { type: 'string', nullable: true, description: 'Id de la Categoria associada.' },
                         categoriaTipus: { type: 'string', nullable: true, description: 'Tipus de la Categoria associada (per exemple, SUB_20).' },
+                        numPagaments: { type: 'number', description: 'Nombre de pagaments que tenen aquesta quota (una quota amb pagaments no es pot esborrar).' },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
                     },
