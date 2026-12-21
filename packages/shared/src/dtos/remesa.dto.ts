@@ -108,9 +108,9 @@ export interface RemesaPagamentExclosDTO {
 }
 
 // Detall d'una remesa: la remesa i els rebuts que hi ha entrat.
+// Detall d'una remesa. Els rebuts no s'inclouen: es demanen a la llista
+// paginada de pagaments filtrada per remesa.
 export interface RemesaDetallDTO extends RemesaResponseDTO {
-    // Rebuts de la remesa, amb les dades que surten al fitxer XML.
-    pagaments: RemesaPagamentDTO[];
 }
 
 // Previsualització d'una remesa: quins rebuts hi entren, quins queden fora i per què.

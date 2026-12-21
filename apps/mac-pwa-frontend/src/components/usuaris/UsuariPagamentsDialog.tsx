@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import type { PagamentListResponseDTO, PaginatedPagamentsResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiGet, apiPatch } from '../../lib/api';
+import { useQueryClient } from '@tanstack/react-query';
+import type { PagamentListResponseDTO, UsuariResponseDTO } from 'shared';
+import { ApiError, apiPatch } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
 import { getUsuariDisplayName } from '../../lib/usuari';
 import { todayInAppTimeZone } from '../../lib/date';
 import {
   EMPTY_PAGAMENTS_FILTERS,
-  buildPagamentsApiQuery,
   countActivePagamentsFilters,
   type PagamentsFiltersState,
 } from '../../lib/pagaments-filters';
@@ -16,6 +15,8 @@ import { EmptyState, LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { TableHeader } from '../ui/TableHeader';
 import { PagamentsFilters } from '../pagaments/PagamentsFilters';
 import { PagamentsEstatSelector } from '../pagaments/PagamentsEstatSelector';
+import { PagamentsPagination } from '../pagaments/PagamentsPagination';
+import { usePagamentsList } from '../pagaments/usePagamentsList';
 import { PagamentDetails } from '../pagaments/PagamentDetails';
 import { PagamentRowActions } from '../pagaments/PagamentRowActions';
 import { PagamentEditDialog } from '../pagaments/PagamentEditDialog';
@@ -30,17 +31,11 @@ interface UsuariPagamentsDialogProps {
   onClose: () => void;
 }
 
-// Mateixos valors que PagamentsPage perquè el diàleg es comporti igual que la pàgina.
-const PAGAMENTS_PAGE_SIZE = 10;
-const PAGAMENTS_STALE_TIME_MS = 5 * 60 * 1000;
-const PAGAMENTS_GC_TIME_MS = 30 * 60 * 1000;
-
 export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariPagamentsDialogProps) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -56,29 +51,26 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
 
   const activeFilterCount = countActivePagamentsFilters(filters);
 
-  const queryKey = ['pagaments', 'infinite', user?.id, filters] as const;
-
-  const pagamentsQuery = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedPagamentsResponseDTO>(
-        `/pagaments/paginated${buildPagamentsApiQuery(filters, PAGAMENTS_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  // La llista paginada és la mateixa de la pàgina de pagaments (hook compartit).
+  const {
+    pagaments,
+    total,
+    sentinelRef,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    isLoading,
+    isSuccess,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = usePagamentsList({
+    scope: user?.id,
+    filters,
     enabled: user?.admin === true,
-    staleTime: PAGAMENTS_STALE_TIME_MS,
-    gcTime: PAGAMENTS_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
   });
-
-  const pagaments = useMemo(
-    () => pagamentsQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [pagamentsQuery.data],
-  );
-  const total = pagamentsQuery.data?.pages[0]?.total ?? 0;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -86,27 +78,6 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
     dialog.showModal();
     return () => dialog.close();
   }, []);
-
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pagamentsQuery;
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Marca un pagament com a pagat o cancel·lat.
   async function updateEstat(pagament: PagamentListResponseDTO, action: 'paid' | 'canceled') {
@@ -140,10 +111,9 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
     navigate(`/pagaments${numeroSoci}`);
   }
 
-  const isLoading = pagamentsQuery.isLoading;
-  const isEmpty = pagamentsQuery.isSuccess && pagaments.length === 0;
-  const errorMessage = pagamentsQuery.error instanceof ApiError
-    ? pagamentsQuery.error.message
+  const isEmpty = isSuccess && pagaments.length === 0;
+  const errorMessage = error instanceof ApiError
+    ? error.message
     : 'No s’han pogut carregar els pagaments. Comprova la connexió i torna-ho a provar.';
   const displayName = getUsuariDisplayName(usuari);
 
@@ -191,7 +161,7 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
           />
 
           <p className="text-sm font-medium text-text-secondary">
-            {pagamentsQuery.isSuccess
+            {isSuccess
               ? `${total} ${total === 1 ? 'pagament' : 'pagaments'}`
               : 'Carregant els pagaments…'}
           </p>
@@ -218,8 +188,8 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
 
         {isLoading ? <LoadingSkeleton rows={4} label="Carregant els pagaments…" /> : null}
 
-        {pagamentsQuery.isError ? (
-          <QueryError message={errorMessage} onRetry={() => void pagamentsQuery.refetch()} isRetrying={pagamentsQuery.isRefetching} />
+        {isError ? (
+          <QueryError message={errorMessage} onRetry={() => void refetch()} isRetrying={isRefetching} />
         ) : null}
 
         {isEmpty ? (
@@ -268,41 +238,13 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
               </table>
             </div>
 
-            <div className="space-y-3">
-              {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
-              <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-              <p role="status" aria-live="polite" className="sr-only">
-                {isFetchingNextPage ? 'S’estan carregant més pagaments…' : ''}
-              </p>
-
-              {isFetchingNextPage ? (
-                <LoadingSkeleton rows={2} label="Carregant més pagaments…" />
-              ) : null}
-
-              {pagamentsQuery.isFetchNextPageError ? (
-                <QueryError
-                  message="No s’han pogut carregar més pagaments. Torna-ho a provar per continuar la llista."
-                  onRetry={() => void fetchNextPage()}
-                  isRetrying={isFetchingNextPage}
-                />
-              ) : null}
-
-              {hasNextPage && !pagamentsQuery.isFetchNextPageError ? (
-                <button
-                  type="button"
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-                >
-                  {isFetchingNextPage ? 'Carregant…' : 'Carrega més pagaments'}
-                </button>
-              ) : null}
-
-              {!hasNextPage ? (
-                <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-              ) : null}
-            </div>
+            <PagamentsPagination
+              sentinelRef={sentinelRef}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              isFetchNextPageError={isFetchNextPageError}
+              onLoadMore={() => void fetchNextPage()}
+            />
           </>
         ) : null}
       </div>

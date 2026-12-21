@@ -41,6 +41,21 @@ export type RemesaPagamentRow = Prisma.PagamentGetPayload<{
     select: typeof remesaPagamentSelect;
 }>;
 
+// Dades de la remesa sense els rebuts.
+export type RemesaResumen = {
+    id: string;
+    idMissatge: string;
+    nom: string;
+    dataCobrament: Date;
+    estat: TEstatRemesa;
+    importTotal: number;
+    nombrePagaments: number;
+    enviatEl: Date | null;
+    conciliatEl: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 export class RemesaRepository {
     /**
      * Rebuts candidats a entrar en una remesa.
@@ -116,20 +131,19 @@ export class RemesaRepository {
     }
 
     // Remesa amb els seus rebuts (per al detall i per reconstruir el XML).
-    async findById(id: string): Promise<{
-        id: string;
-        idMissatge: string;
-        nom: string;
-        dataCobrament: Date;
-        estat: TEstatRemesa;
-        importTotal: number;
-        nombrePagaments: number;
-        enviatEl: Date | null;
-        conciliatEl: Date | null;
-        createdAt: Date;
-        updatedAt: Date;
-        pagaments: RemesaPagamentRow[];
-    } | null> {
+    /**
+     * Remesa sense els rebuts.
+     *
+     * És la consulta que fan servir les operacions que només necessiten la
+     * capçalera (estat, dates i totals): carregar els rebuts amb les dades
+     * bancàries dels socis seria una càrrega inútil.
+     */
+    async findByIdResumen(id: string): Promise<RemesaResumen | null> {
+        return prisma.remesa.findUnique({ where: { id } });
+    }
+
+    /** Remesa amb tots els rebuts i les dades que surten al fitxer XML. */
+    async findById(id: string): Promise<(RemesaResumen & { pagaments: RemesaPagamentRow[] }) | null> {
         return prisma.remesa.findUnique({
             where: { id },
             include: {

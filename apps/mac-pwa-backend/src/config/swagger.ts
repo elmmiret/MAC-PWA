@@ -495,17 +495,9 @@ const options: swaggerJSDoc.Options = {
                     },
                 },
                 RemesaDetallDTO: {
+                    description: 'Remesa amb les dades de la capçalera. Els rebuts es demanen a la llista paginada de pagaments filtrada per remesa.',
                     allOf: [
                         { $ref: '#/components/schemas/RemesaResponseDTO' },
-                        {
-                            type: 'object',
-                            properties: {
-                                pagaments: {
-                                    type: 'array',
-                                    items: { $ref: '#/components/schemas/RemesaPagamentDTO' },
-                                },
-                            },
-                        },
                     ],
                 },
                 RemesaFiltresDTO: {

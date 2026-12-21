@@ -293,15 +293,20 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         // Es concilia sense cap retorn: el rebut queda pagat.
         await service.conciliar(remesa.id, { pagamentsRetornats: [] });
 
-        const conciliada = await service.getById(remesa.id);
-        const pagat = conciliada.pagaments.find((pagament) => pagament.id === 'pag-rem-1');
+        // Els rebuts de la remesa es consulten a la llista paginada de
+        // pagaments filtrada per remesa (el detall de la remesa ja no els porta).
+        const pagamentService = new PagamentService();
+        const conciliada = await pagamentService.obtenirPagamentsPaginats({
+            limit: 50,
+            filters: { remesaId: remesa.id },
+        });
+        const pagat = conciliada.data.find((pagament) => pagament.id === 'pag-rem-1');
 
         assert.equal(pagat?.estat, 'PAGAT');
         assert.equal(pagat?.motiuRetorn, null);
 
         // Un rebut pagat d'una remesa conciliada es pot marcar com a retornat
         // des de la pàgina de pagaments: conserva la remesa (traçabilitat).
-        const pagamentService = new PagamentService();
         const marcat = await pagamentService.marcarRetornat('pag-rem-1', { motiu: 'AM04 - Saldo insuficient' });
 
         assert.equal(marcat.estat, 'RETORNAT');
@@ -309,8 +314,11 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         assert.equal(marcat.dataPagament, null);
 
         // I el detall de la remesa en reflecteix el canvi.
-        const detall = await service.getById(remesa.id);
-        const retornat = detall.pagaments.find((pagament) => pagament.id === 'pag-rem-1');
+        const detall = await pagamentService.obtenirPagamentsPaginats({
+            limit: 50,
+            filters: { remesaId: remesa.id },
+        });
+        const retornat = detall.data.find((pagament) => pagament.id === 'pag-rem-1');
 
         assert.equal(retornat?.estat, 'RETORNAT');
         assert.equal(retornat?.motiuRetorn, 'AM04 - Saldo insuficient');
@@ -335,7 +343,13 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         // seu XML es buit i no es pot tornar a generar.
         const remesaAnulada = await service.getById(remesa.id);
         assert.equal(remesaAnulada.estat, 'ANULLADA');
-        assert.equal(remesaAnulada.pagaments.length, 0);
+
+        // I ja no té cap rebut associat.
+        const senseRebuts = await new PagamentService().obtenirPagamentsPaginats({
+            limit: 50,
+            filters: { remesaId: remesa.id },
+        });
+        assert.equal(senseRebuts.total, 0);
 
         await assert.rejects(
             service.getXml(remesa.id),

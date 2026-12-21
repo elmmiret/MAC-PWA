@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CategoriaResponseDTO,
   MePagamentResponseDTO,
   PagamentListResponseDTO,
-  PaginatedPagamentsResponseDTO,
 } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
@@ -17,7 +16,6 @@ import { formatCurrency, formatDate } from '../lib/format';
 import { todayInAppTimeZone } from '../lib/date';
 import {
   EMPTY_PAGAMENTS_FILTERS,
-  buildPagamentsApiQuery,
   countActivePagamentsFilters,
   hasActivePagamentsFilters,
   mergePagamentsFilters,
@@ -27,6 +25,8 @@ import {
   type PagamentsFiltersState,
 } from '../lib/pagaments-filters';
 import { PagamentsFilters } from '../components/pagaments/PagamentsFilters';
+import { PagamentsPagination } from '../components/pagaments/PagamentsPagination';
+import { usePagamentsList } from '../components/pagaments/usePagamentsList';
 import { PagamentsEstatSelector } from '../components/pagaments/PagamentsEstatSelector';
 import { PagamentRowActions } from '../components/pagaments/PagamentRowActions';
 import { PagamentRetryButton } from '../components/pagaments/PagamentRetryButton';
@@ -37,14 +37,6 @@ import { PagamentDetails } from '../components/pagaments/PagamentDetails';
 import { formatPagamentConcepte } from '../lib/pagaments';
 import { PagamentStatusIcon } from '../components/pagaments/PagamentStatusIcon';
 import { TableHeader } from '../components/ui/TableHeader';
-
-// Nombre de pagaments que es demanen per pàgina.
-const PAGAMENTS_PAGE_SIZE = 10;
-
-// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
-// quan l'usuari torna a fer scroll cap amunt.
-const PAGAMENTS_STALE_TIME_MS = 5 * 60 * 1000;
-const PAGAMENTS_GC_TIME_MS = 30 * 60 * 1000;
 
 export function PagamentsPage() {
   const { isAdmin } = useAuth();
@@ -177,27 +169,9 @@ function AdminPagaments() {
     [filters, cercaDebounced, numeroSociDebounced],
   );
 
-  const pagamentsQueryKey = ['pagaments', 'infinite', user?.id, queryFilters] as const;
-
   // Clave base de la lista: cada combinación de filtros es una entrada distinta de
   // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
   const pagamentsBaseQueryKey = ['pagaments', 'infinite', user?.id] as const;
-
-  const pagamentsQuery = useInfiniteQuery({
-    queryKey: pagamentsQueryKey,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedPagamentsResponseDTO>(
-        `/pagaments/paginated${buildPagamentsApiQuery(queryFilters, PAGAMENTS_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    enabled: user?.admin === true,
-    staleTime: PAGAMENTS_STALE_TIME_MS,
-    gcTime: PAGAMENTS_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-  });
 
   const categoriesQuery = useQuery({
     queryKey: ['categories', user?.id],
@@ -205,11 +179,27 @@ function AdminPagaments() {
     enabled: user?.admin === true,
   });
 
-  const pagaments = useMemo(
-    () => pagamentsQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [pagamentsQuery.data],
-  );
-  const total = pagamentsQuery.data?.pages[0]?.total ?? 0;
+  // La llista paginada (amb scroll infinit) la comparteixen la pàgina, el
+  // diàleg de pagaments d'un usuari i els diàlegs de remesa.
+  const {
+    pagaments,
+    total,
+    sentinelRef,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    isLoading: isLoadingPagaments,
+    isSuccess: isSuccessPagaments,
+    isError: isErrorPagaments,
+    error: errorPagaments,
+    isRefetching: isRefetchingPagaments,
+    refetch: refetchPagaments,
+  } = usePagamentsList({
+    scope: user?.id,
+    filters: queryFilters,
+    enabled: user?.admin === true,
+  });
 
   // Estat de la selecció: quants pagaments hi ha seleccionats i si la casella
   // de la capçalera s'ha de mostrar a mitges.
@@ -428,32 +418,10 @@ function AdminPagaments() {
     );
   }
 
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pagamentsQuery;
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  const isLoading = pagamentsQuery.isLoading || categoriesQuery.isLoading;
-  const isEmpty = pagamentsQuery.isSuccess && pagaments.length === 0;
-  const errorMessage = pagamentsQuery.error instanceof ApiError
-    ? pagamentsQuery.error.message
+  const isLoading = isLoadingPagaments || categoriesQuery.isLoading;
+  const isEmpty = isSuccessPagaments && pagaments.length === 0;
+  const errorMessage = errorPagaments instanceof ApiError
+    ? errorPagaments.message
     : 'No s’han pogut carregar els pagaments. Comprova la connexió i torna-ho a provar.';
 
   return (
@@ -462,7 +430,7 @@ function AdminPagaments() {
         <div>
           <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Pagaments</h1>
           <p className="mt-1 text-sm text-text-secondary">
-            {pagamentsQuery.isSuccess
+            {isSuccessPagaments
               ? hasFilters
                 ? `${total} pagaments coincideixen amb els filtres`
                 : `${total} pagaments`
@@ -558,11 +526,11 @@ function AdminPagaments() {
 
       {isLoading ? <LoadingSkeleton rows={5} label="Carregant els pagaments…" /> : null}
 
-      {pagamentsQuery.isError ? (
+      {isErrorPagaments ? (
         <QueryError
           message={errorMessage}
-          onRetry={() => void pagamentsQuery.refetch()}
-          isRetrying={pagamentsQuery.isRefetching}
+          onRetry={() => void refetchPagaments()}
+          isRetrying={isRefetchingPagaments}
         />
       ) : null}
 
@@ -703,41 +671,13 @@ function AdminPagaments() {
             ))}
           </ul>
 
-          <div className="space-y-3">
-            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
-            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-            <p role="status" aria-live="polite" className="sr-only">
-              {isFetchingNextPage ? 'S’estan carregant més pagaments…' : ''}
-            </p>
-
-            {isFetchingNextPage ? (
-              <LoadingSkeleton rows={2} label="Carregant més pagaments…" />
-            ) : null}
-
-            {pagamentsQuery.isFetchNextPageError ? (
-              <QueryError
-                message="No s’han pogut carregar més pagaments. Torna-ho a provar per continuar la llista."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !pagamentsQuery.isFetchNextPageError ? (
-              <button
-                type="button"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isFetchingNextPage ? 'Carregant…' : 'Carrega més pagaments'}
-              </button>
-            ) : null}
-
-            {!hasNextPage ? (
-              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-            ) : null}
-          </div>
+          <PagamentsPagination
+            sentinelRef={sentinelRef}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            onLoadMore={() => void fetchNextPage()}
+          />
         </>
       ) : null}
 
