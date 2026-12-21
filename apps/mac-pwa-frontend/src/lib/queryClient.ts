@@ -26,3 +26,18 @@ export async function invalidateUsuarisDependents(): Promise<void> {
     queryClient.invalidateQueries({ queryKey: ['rankings'], refetchType: 'all' }),
   ]);
 }
+
+// Consultas que dependen de las remesas: la lista de remesas, el detalle (y la
+// conciliación) de una remesa, la vista previa de la creación y los pagos.
+// Cuando una remesa cambia de estado sus recibos también cambian (de PENDENT a
+// EN_REMESA al enviarla, a PAGAT o RETORNAT al conciliarla, y de vuelta a
+// PENDENT al anularla), así que hay que invalidar las dos listas.
+// El prefijo ['remesas'] cubre el detalle de cualquier remesa, aunque su
+// consulta no esté montada en ese momento: al invalidarla queda marcada como
+// obsoleta y se refresca en cuanto se vuelve a abrir el diálogo.
+export async function invalidateRemesesDependents(): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['remeses'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['pagaments'], refetchType: 'all' }),
+  ]);
+}

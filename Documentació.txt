@@ -114,17 +114,25 @@
     -Llista de Pagaments per a conciliar una Remesa no te Paginacio (reutilitzar llista paginada de Pagaments amb el filtre del nom de la Remesa (actualitzat a la fase anterior))
     -Actualitzar les dades dels Pagaments quan cambia l'estat d'una Remesa (quan es concilia una Remesa (o cambia d'estat i, per tant els seus Pagaments associats tambe), s'ha de fer refresh per veure reflectits els canvis en els Pagaments; que no passi)
 
-    -boto 'Detall' d'una Remesa no aplica paginació en els Pagaments mostrats (reutilitzar llista paginada de Pagaments amb el filtre de Remesa aplicat i que les files de la llista segueixin mostrant la mateixa informació que ara mateix)
+
     - DONE ---> Un Pagament anul·lat no es pot reintentar ara mateix (si la logica ho permet, que es pugui fer) NO FER RES ja que al tornar a crear pagaments per al mateix període del qual shan cancelat els Pagaments, permet fer nous Pagaments com els anul·lats, sense duplicar els pendents o pagats, així que ja està bé (permet tornar a generar els Pagaments anul·lats d'un Període)
     -Deprecated de la terminal
     -Afegir tests unitaris
 
-    - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
+    - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren) de les taules:
+        - Usuaris:
+        - Pagaments:
+        - Remeses:
+        - QuotesConfig:
     - Arreglar DNI/NIF del schema, perque es el mateix.
     - Boto per a fer a un Usuari admin (ha de ser un Usuari sense Pagaments y sense Categoria assignada, es a dir, sense dades)
-    - Arreglar filtres, millor estructuracio
+    - Arreglar filtres:
+        - Usuaris:
+        - Pagaments:
+        - Remeses:
+        - QuotesConfig:
 
-    - Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
+    - DONE ---> Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
     - Endpoint per a poder editar un Usuari NO ha de deixar editar: id, firebaseUid, correuPrincipal, entrenador (hi ha un endpoint concret per aixo), nom, cognom1 y cognom2.
         - tipusDocument y numeroDocument van junts, si un camp està poblat, l'altre també
         - nomTutor, tipusDocumentTutor y numeroDocumentTutor (tambe emailTutor (per introduir) i IBAN) també van junts, si un està poblat, els altres també ho han d'estar

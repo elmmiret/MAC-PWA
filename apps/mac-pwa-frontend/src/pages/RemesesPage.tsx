@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import type { PaginatedRemesesResponseDTO, RemesaResponseDTO } from 'shared';
 import { ApiError, apiFetch, apiGet, apiPatch, apiPost } from '../lib/api';
+import { invalidateRemesesDependents } from '../lib/queryClient';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -40,7 +41,6 @@ const actionButtonClasses =
 
 export function RemesesPage() {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [actionError, setActionError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -63,9 +63,9 @@ export function RemesesPage() {
 
   const remesesQueryKey = ['remeses', 'infinite', user?.id, queryFilters] as const;
 
-  // Clave base de la lista: cada combinación de filtros es una entrada distinta de
-  // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
-  const remesesBaseQueryKey = ['remeses', 'infinite', user?.id] as const;
+  // Cada combinación de filtros es una entrada distinta de la caché, así que hay
+  // que invalidarlas todas (no solo la que está abierta). Lo hace el helper
+  // invalidateRemesesDependents(), que invalida por prefijo ['remesas'].
 
   const remesesQuery = useInfiniteQuery({
     queryKey: remesesQueryKey,
@@ -147,7 +147,8 @@ export function RemesesPage() {
       await apiPatch<RemesaResponseDTO>(`/remeses/${remesa.id}/marcar-enviada`, {});
       setSuccess(`La remesa «${remesa.nom}» s’ha marcat com a enviada.`);
 
-      await queryClient.invalidateQueries({ queryKey: remesesBaseQueryKey });
+      // Els rebuts passen a EN_REMESA i la remesa canvia d'estat.
+      await invalidateRemesesDependents();
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut marcar la remesa com a enviada.');
     } finally {
@@ -167,9 +168,8 @@ export function RemesesPage() {
       setSuccess(`La remesa «${pendingAnular.nom}» s’ha anul·lat i els rebuts han tornat a pendents.`);
       setPendingAnular(null);
 
-      await queryClient.invalidateQueries({ queryKey: remesesBaseQueryKey });
       // Els rebuts alliberats tornen a la llista de pagaments.
-      await queryClient.invalidateQueries({ queryKey: ['pagaments'] });
+      await invalidateRemesesDependents();
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No s’ha pogut anul·lar la remesa.');
     } finally {
@@ -451,9 +451,8 @@ export function RemesesPage() {
             setIsCreateOpen(false);
             setSuccess(`S’ha creat la remesa «${remesa.nom}» amb ${remesa.nombrePagaments} rebuts.`);
 
-            void queryClient.invalidateQueries({ queryKey: remesesBaseQueryKey });
             // Els rebuts passen a EN_REMESA: la llista de pagaments canvia.
-            void queryClient.invalidateQueries({ queryKey: ['pagaments'] });
+            void invalidateRemesesDependents();
           }}
         />
       ) : null}
@@ -480,8 +479,7 @@ export function RemesesPage() {
               `La remesa s’ha conciliat: ${resposta.pagats} rebuts pagats i ${resposta.retornats} retornats.`,
             );
 
-            void queryClient.invalidateQueries({ queryKey: remesesBaseQueryKey });
-            void queryClient.invalidateQueries({ queryKey: ['pagaments'] });
+            void invalidateRemesesDependents();
           }}
         />
       ) : null}
