@@ -117,10 +117,12 @@
     -boto 'Detall' d'una Remesa no aplica paginació en els Pagaments mostrats (reutilitzar llista paginada de Pagaments amb el filtre de Remesa aplicat i que les files de la llista segueixin mostrant la mateixa informació que ara mateix)
     - DONE ---> Un Pagament anul·lat no es pot reintentar ara mateix (si la logica ho permet, que es pugui fer) NO FER RES ja que al tornar a crear pagaments per al mateix període del qual shan cancelat els Pagaments, permet fer nous Pagaments com els anul·lats, sense duplicar els pendents o pagats, així que ja està bé (permet tornar a generar els Pagaments anul·lats d'un Període)
     -Deprecated de la terminal
+    -Afegir tests unitaris
 
     - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
     - Arreglar DNI/NIF del schema, perque es el mateix.
     - Boto per a fer a un Usuari admin (ha de ser un Usuari sense Pagaments y sense Categoria assignada, es a dir, sense dades)
+    - Arreglar filtres, millor estructuracio
 
     - Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
     - Endpoint per a poder editar un Usuari NO ha de deixar editar: id, firebaseUid, correuPrincipal, entrenador (hi ha un endpoint concret per aixo), nom, cognom1 y cognom2.
@@ -135,7 +137,7 @@
     - DONE ---> Boto per a CREAR / REGISTRAR Usuari
     - DONE ---> Boto per a ASSIGNAR familiars
     - Boto per a enviar correus electrònics massius als Usuaris seleccionats (si son menors, com han de tenir tutor legal, que s'enviin al tutor legal)
-    - Crear 3-4 Usuaris per Categoria per a veure com funciona
+    - DONE ---> Crear 3-4 Usuaris per Categoria per a veure com funciona
     - DONE ---> Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
     - DONE ---> Afegir atribut a Usuari que sigui un enter "numeroSoci", UNIQUE, que serveixi per a identificar els Usuaris (possiblement el correuPrincipal ja no serà únic, en un futur proper)
     - DONE ---> Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari

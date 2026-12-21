@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { TEstat, TEstatRemesa, TMetodePagament, TQuota } from '@prisma/client';
+import { Prisma, TEstat, TEstatRemesa, TMetodePagament, TQuota } from '@prisma/client';
 import type {
     ConciliarRemesaDTO,
     CreateRemesaDTO,
@@ -18,6 +18,7 @@ import {
     type RemesaPagamentRow,
 } from '../repositories/remesa.repository.js';
 import { ConfiguracioClubService } from './configuracioClub.service.js';
+import { RemesaSearchService } from './remesaSearch.service.js';
 import { buildRemesaWhere } from './remesaFilters.service.js';
 import { InvalidCursorError, NotFoundError } from '../utils/errors.js';
 import { MAX_REMESA_NOM_LENGTH } from '../config/sepa.js';
@@ -30,10 +31,12 @@ import { buildPain008, type RemesaClub, type RemesaPagament } from '../utils/sep
 export class RemesaService {
     private remesaRepository: RemesaRepository;
     private configuracioClubService: ConfiguracioClubService;
+    private remesaSearchService: RemesaSearchService;
 
     constructor() {
         this.remesaRepository = new RemesaRepository();
         this.configuracioClubService = new ConfiguracioClubService();
+        this.remesaSearchService = new RemesaSearchService();
     }
 
     /**
@@ -247,7 +250,7 @@ export class RemesaService {
         cursor?: string | undefined;
         filters: RemesesPaginatsFiltersDTO;
     }): Promise<PaginatedRemesesResponseDTO> {
-        const where = buildRemesaWhere(params.filters);
+        const where = await this.buildWhere(params.filters);
 
         let cursor = undefined;
         if (params.cursor) {
@@ -273,6 +276,22 @@ export class RemesaService {
             nextCursor,
             total,
         };
+    }
+
+    /**
+     * Construeix el filtre de Prisma de les remeses.
+     *
+     * La cerca textual («cerca») no es pot aplicar a la base de dades perquè ha
+     * de ser insensible als accents: es calculen els ids de les remeses que
+     * coincideixen (RemesaSearchService) i es filtra per ells.
+     */
+    private async buildWhere(filters: RemesesPaginatsFiltersDTO): Promise<Prisma.RemesaWhereInput> {
+        const where = buildRemesaWhere(filters);
+
+        if (!filters.cerca) return where;
+
+        const remesaIds = await this.remesaSearchService.idsAmbCerca(filters.cerca);
+        return { AND: [where, { id: { in: remesaIds } }] };
     }
 
     /**

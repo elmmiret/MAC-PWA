@@ -323,6 +323,14 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *           enum: [PENDENT, EN_REMESA, PAGAT, RETORNAT, ANULLAT]
  *         description: Només pagaments amb l'estat indicat
  *       - in: query
+ *         name: remesaNom
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Nom de la remesa on ha entrat el rebut (coincidència parcial):
+ *           escriure «Desembre» retorna la remesa «Mensualitat Desembre 2026».
+ *       - in: query
  *         name: preuMinim
  *         required: false
  *         schema:

@@ -170,6 +170,9 @@ export interface PagamentsPaginatsFiltersDTO {
     periodeFacturacio?: string;
     // Remesa SEPA on ha entrat el rebut (Remesa.id).
     remesaId?: string;
+    // Nom de la remesa on ha entrat el rebut (Remesa.nom): coincidència parcial,
+    // de manera que escriure «Desembre» troba la remesa «Mensualitat Desembre 2026».
+    remesaNom?: string;
     // Preu mínim i màxim del pagament.
     preuMinim?: number;
     preuMaxim?: number;

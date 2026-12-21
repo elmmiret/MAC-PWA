@@ -151,11 +151,15 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
       <div className="flex flex-wrap justify-end gap-3 border-t border-muted p-5 sm:p-6">
         <button
           type="button"
+          disabled={!remesa}
           onClick={() => {
             onClose();
-            navigate(`/pagaments?remesaId=${encodeURIComponent(remesaId)}`);
+            // Es filtra pel NOM de la remesa (i no per l'id) perquè el camp
+            // «Nom de la remesa» de la pàgina de pagaments mostri el filtre i
+            // l'administrador el pugui ampliar o canviar.
+            navigate(`/pagaments?remesaNom=${encodeURIComponent(remesa?.nom ?? '')}`);
           }}
-          className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+          className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Veure els pagaments
         </button>

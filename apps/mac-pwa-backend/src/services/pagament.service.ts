@@ -26,6 +26,7 @@ import {
 } from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { AdminClaimsService } from './adminClaims.service.js';
+import { RemesaSearchService } from './remesaSearch.service.js';
 import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
 import { MAX_CONCEPTE_LENGTH } from '../config/sepa.js';
@@ -51,11 +52,13 @@ export class PagamentService implements IPagamentService {
     private pagamentRepository: PagamentRepository;
     private usuariRepository: UsuariRepository;
     private adminClaimsService: AdminClaimsService;
+    private remesaSearchService: RemesaSearchService;
 
     constructor() {
         this.pagamentRepository = new PagamentRepository();
         this.usuariRepository = new UsuariRepository();
         this.adminClaimsService = new AdminClaimsService();
+        this.remesaSearchService = new RemesaSearchService();
     }
 
     private parseType(value: string): TQuota {
@@ -556,10 +559,26 @@ export class PagamentService implements IPagamentService {
 
         if (dto.filtres) {
             const filters = parsePagamentFilters(dto.filtres as Record<string, unknown>);
-            return { where: buildPagamentWhere(filters), filters };
+            return { where: await this.buildWhere(filters), filters };
         }
 
         throw new Error('Cal indicar almenys un pagament.');
+    }
+
+    /**
+     * Construeix el filtre de Prisma dels pagaments.
+     *
+     * El filtre pel nom de la remesa («remesaNom») no es pot aplicar a la base
+     * de dades perquè ha de ser insensible als accents: es calculen els ids de
+     * les remeses que coincideixen (RemesaSearchService) i es filtra per ells.
+     */
+    private async buildWhere(filters: PagamentsPaginatsFiltersDTO): Promise<Prisma.PagamentWhereInput> {
+        const where = buildPagamentWhere(filters);
+
+        if (!filters.remesaNom) return where;
+
+        const remesaIds = await this.remesaSearchService.idsAmbNom(filters.remesaNom);
+        return { AND: [where, { remesaId: { in: remesaIds } }] };
     }
 
     // Comprova que tots els pagaments indicats existeixin i estiguin en estat PENDENT.
@@ -600,7 +619,7 @@ export class PagamentService implements IPagamentService {
         cursor?: string | undefined;
         filters: PagamentsPaginatsFiltersDTO;
     }): Promise<PaginatedPagamentsResponseDTO> {
-        const where = buildPagamentWhere(params.filters);
+        const where = await this.buildWhere(params.filters);
 
         let cursor = undefined;
         if (params.cursor) {

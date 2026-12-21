@@ -236,6 +236,20 @@ export class RemesaRepository {
         return prisma.remesa.count({ where });
     }
 
+    /**
+     * Id, nom i identificador de missatge de totes les remeses.
+     *
+     * Serveix per filtrar pel nom sense accents: la comparació es fa al
+     * servidor perquè el text s'ha de normalitzar abans, i la base de dades no
+     * ho pot fer. La taula de remeses és molt petita, així que es pot carregar
+     * sencera.
+     */
+    async findAllPerfil(): Promise<{ id: string; nom: string; idMissatge: string }[]> {
+        return prisma.remesa.findMany({
+            select: { id: true, nom: true, idMissatge: true },
+        });
+    }
+
     // Indica si el cursor correspon a una remesa que encara forma part del conjunt filtrat.
     async cursorExists(where: Prisma.RemesaWhereInput, cursor: RemesaCursor): Promise<boolean> {
         const row = await prisma.remesa.findFirst({

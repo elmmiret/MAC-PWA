@@ -57,8 +57,11 @@ export type PagamentsFiltersState = {
   metodePagament: MetodePagament | '';
   // Període facturat del rebut (AAAA-MM).
   periodeFacturacio: string;
-  // Remesa SEPA on ha entrat el rebut.
+  // Remesa SEPA on ha entrat el rebut (identificador exacte; l'usen els
+  // diàlegs de remesa per obrir els rebuts d'una remesa concreta).
   remesaId: string;
+  // Nom de la remesa on ha entrat el rebut (coincidència parcial).
+  remesaNom: string;
   preuMinim: string;
   preuMaxim: string;
   // Rang de dates de creació del pagament.
@@ -84,6 +87,7 @@ export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
   metodePagament: '',
   periodeFacturacio: '',
   remesaId: '',
+  remesaNom: '',
   preuMinim: '',
   preuMaxim: '',
   dataCreacioInici: '',
@@ -105,6 +109,7 @@ const FILTER_PARAM_KEYS = [
   'metodePagament',
   'periodeFacturacio',
   'remesaId',
+  'remesaNom',
   'preuMinim',
   'preuMaxim',
   'dataCreacioInici',
@@ -143,6 +148,7 @@ export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsF
     metodePagament,
     periodeFacturacio: searchParams.get('periodeFacturacio') ?? '',
     remesaId: searchParams.get('remesaId') ?? '',
+    remesaNom: searchParams.get('remesaNom') ?? '',
     preuMinim: searchParams.get('preuMinim') ?? '',
     preuMaxim: searchParams.get('preuMaxim') ?? '',
     dataCreacioInici: searchParams.get('dataCreacioInici') ?? '',
@@ -172,6 +178,7 @@ export function mergePagamentsFilters(
     metodePagament: filters.metodePagament,
     periodeFacturacio: filters.periodeFacturacio,
     remesaId: filters.remesaId,
+    remesaNom: filters.remesaNom,
     preuMinim: filters.preuMinim,
     preuMaxim: filters.preuMaxim,
     dataCreacioInici: filters.dataCreacioInici,
@@ -201,6 +208,7 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
     params.set('periodeFacturacio', filters.periodeFacturacio.trim());
   }
   if (filters.remesaId) params.set('remesaId', filters.remesaId);
+  if (filters.remesaNom) params.set('remesaNom', filters.remesaNom);
   if (filters.preuMinim) params.set('preuMinim', filters.preuMinim);
   if (filters.preuMaxim) params.set('preuMaxim', filters.preuMaxim);
   if (filters.dataCreacioInici) params.set('dataCreacioInici', filters.dataCreacioInici);
@@ -214,6 +222,9 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
 }
 
 // Número de filtres actius (per mostrar-ho al botó del panell).
+// El filtre per remesa que es compta és el del NOM (l'únic amb un control a la
+// pantalla). El remesaId és programàtic — el fixen els diàlegs de remesa — i no
+// es compta, igual que l'usuariId.
 export function countActivePagamentsFilters(filters: PagamentsFiltersState): number {
   return countActiveFilterValues({
     cerca: filters.cerca,
@@ -223,7 +234,7 @@ export function countActivePagamentsFilters(filters: PagamentsFiltersState): num
     tipus: filters.tipus,
     metodePagament: filters.metodePagament,
     periodeFacturacio: filters.periodeFacturacio,
-    remesaId: filters.remesaId,
+    remesaNom: filters.remesaNom,
     preuMinim: filters.preuMinim,
     preuMaxim: filters.preuMaxim,
     dataCreacioInici: filters.dataCreacioInici,
@@ -253,6 +264,7 @@ export function toPagamentsFiltersDto(filters: PagamentsFiltersState): Pagaments
   if (filters.metodePagament) dto.metodePagament = filters.metodePagament;
   if (filters.periodeFacturacio) dto.periodeFacturacio = filters.periodeFacturacio;
   if (filters.remesaId) dto.remesaId = filters.remesaId;
+  if (filters.remesaNom) dto.remesaNom = filters.remesaNom;
   if (filters.preuMinim) dto.preuMinim = Number(filters.preuMinim);
   if (filters.preuMaxim) dto.preuMaxim = Number(filters.preuMaxim);
   if (filters.dataCreacioInici) dto.dataCreacioInici = filters.dataCreacioInici;

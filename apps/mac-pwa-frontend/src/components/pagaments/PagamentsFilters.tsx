@@ -1,4 +1,4 @@
-import type { CategoriaResponseDTO, MetodePagament, RemesaResponseDTO } from 'shared';
+import type { CategoriaResponseDTO, MetodePagament } from 'shared';
 import type { PagamentsFiltersState } from '../../lib/pagaments-filters';
 import { METODE_PAGAMENT_OPTIONS } from '../../lib/pagaments-filters';
 import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS } from '../../lib/quota-config-filters';
@@ -9,9 +9,6 @@ import { DateRangeGroup } from '../filters/DateRangeGroup';
 interface PagamentsFiltersProps {
   filters: PagamentsFiltersState;
   categories: CategoriaResponseDTO[];
-  // Remeses SEPA per poder filtrar pels rebuts d'una remesa concreta. Si no es
-  // passen (diàleg de pagaments d'un usuari), el filtre de remesa no es mostra.
-  remeses?: RemesaResponseDTO[];
   today: string;
   activeCount: number;
   onFiltersChange: (filters: PagamentsFiltersState) => void;
@@ -29,7 +26,6 @@ const labelClasses = 'block text-sm font-medium text-text';
 export function PagamentsFilters({
   filters,
   categories,
-  remeses,
   today,
   activeCount,
   onFiltersChange,
@@ -174,20 +170,19 @@ export function PagamentsFilters({
 
   const remesaField = (
     <div>
-      <label className={labelClasses} htmlFor="pagaments-filtre-remesa">Remesa SEPA</label>
-      <select
-        id="pagaments-filtre-remesa"
+      <label className={labelClasses} htmlFor="pagaments-filtre-remesa-nom">Nom de la remesa</label>
+      <input
+        id="pagaments-filtre-remesa-nom"
+        type="search"
         className={inputClasses}
-        value={filters.remesaId}
-        onChange={(event) => update({ remesaId: event.target.value })}
-      >
-        <option value="">Totes les remeses</option>
-        {(remeses ?? []).map((remesa) => (
-          <option key={remesa.id} value={remesa.id}>{remesa.nom}</option>
-        ))}
-      </select>
+        value={filters.remesaNom}
+        maxLength={100}
+        autoComplete="off"
+        placeholder=""
+        onChange={(event) => update({ remesaNom: event.target.value })}
+      />
       <p className="mt-1.5 text-xs text-text-secondary">
-        Només els rebuts que han entrat en aquesta remesa.
+        Només els rebuts d'una remesa el nom de la qual contingui el text.
       </p>
     </div>
   );

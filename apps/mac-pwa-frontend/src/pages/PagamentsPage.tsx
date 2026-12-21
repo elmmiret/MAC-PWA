@@ -6,7 +6,6 @@ import type {
   MePagamentResponseDTO,
   PagamentListResponseDTO,
   PaginatedPagamentsResponseDTO,
-  PaginatedRemesesResponseDTO,
 } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
@@ -204,15 +203,6 @@ function AdminPagaments() {
     queryKey: ['categories', user?.id],
     queryFn: () => apiGet<CategoriaResponseDTO[]>('/categories'),
     enabled: user?.admin === true,
-  });
-
-  // Les remeses recents: serveixen per filtrar els pagaments d'una remesa i per
-  // poder enllaçar-hi des de la pàgina de remeses.
-  const remesesQuery = useQuery({
-    queryKey: ['remeses', 'opcions', user?.id],
-    queryFn: () => apiGet<PaginatedRemesesResponseDTO>('/remeses/paginated?limit=100'),
-    enabled: user?.admin === true,
-    staleTime: 5 * 60 * 1000,
   });
 
   const pagaments = useMemo(
@@ -560,7 +550,6 @@ function AdminPagaments() {
       <PagamentsFilters
         filters={filters}
         categories={categoriesQuery.data ?? []}
-        remeses={remesesQuery.data?.data ?? []}
         today={todayInAppTimeZone()}
         activeCount={activeFilterCount}
         onFiltersChange={handleFiltersChange}

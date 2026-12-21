@@ -126,7 +126,7 @@ function buildPeriodeFacturacioFilter(raw: string): Prisma.PagamentWhereInput {
     return { periodeFacturacio: raw };
 }
 
-// Remesa SEPA on ha entrat el rebut.
+// Remesa SEPA on ha entrat el rebut (identificador exacte).
 function buildRemesaFilter(raw: string): Prisma.PagamentWhereInput {
     return { remesaId: raw };
 }
@@ -251,6 +251,14 @@ export function parsePagamentFilters(query: Record<string, unknown>): PagamentsP
         filters.remesaId = assertUuid(remesaId, 'remesa');
     }
 
+    const remesaNom = getRawValue(query, 'remesaNom');
+    if (remesaNom) {
+        if (remesaNom.length > MAX_SEARCH_LENGTH) {
+            throw new InvalidFilterError(`El nom de la remesa és massa llarg (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
+        }
+        filters.remesaNom = remesaNom;
+    }
+
     const preuMinim = getRawValue(query, 'preuMinim');
     if (preuMinim) {
         filters.preuMinim = assertNonNegativeNumber(preuMinim, 'preu mínim');
@@ -316,6 +324,10 @@ export function hasActivePagamentFilters(filters: PagamentsPaginatsFiltersDTO): 
 /**
  * Converteix els filtres validats en un filtre de Prisma.
  * Retorna {} quan no hi ha cap filtre actiu.
+ *
+ * El filtre «remesaNom» NO es resol aquí: ha de ser insensible als accents i la
+ * base de dades no ho pot fer. El resol PagamentService.buildWhere(), que
+ * calcula els ids de les remeses que coincideixen i filtra per ells.
  */
 export function buildPagamentWhere(filters: PagamentsPaginatsFiltersDTO): Prisma.PagamentWhereInput {
     const conditions: Prisma.PagamentWhereInput[] = [];

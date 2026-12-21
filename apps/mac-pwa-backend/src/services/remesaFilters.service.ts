@@ -1,40 +1,18 @@
 import { Prisma, TEstatRemesa } from '@prisma/client';
 import type { RemesaEstat, RemesesPaginatsFiltersDTO } from 'shared';
 import { InvalidFilterError } from '../utils/errors.js';
-import { MAX_SEARCH_LENGTH, assertDateOnly, escapeLike } from '../utils/filters.js';
+import { MAX_SEARCH_LENGTH, assertDateOnly } from '../utils/filters.js';
 import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 
-// Nombre màxim de paraules que es tenen en compte a la cerca.
-const MAX_SEARCH_TOKENS = 10;
-
 // Filtres simples: un paràmetre de consulta -> una condició de Prisma.
-const SIMPLE_FILTERS: { param: 'cerca' | 'estat'; build: (raw: string) => Prisma.RemesaWhereInput | null }[] = [
-    { param: 'cerca', build: buildCercaFilter },
+// Per afegir un filtre nou basta amb afegir una entrada aquí.
+//
+// La cerca textual («cerca») NO es resol aquí: ha de ser insensible als accents
+// i la base de dades no ho pot fer. La resol RemesaService.buildWhere(), que
+// calcula els ids de les remeses que coincideixen i filtra per ells.
+const SIMPLE_FILTERS: { param: 'estat'; build: (raw: string) => Prisma.RemesaWhereInput | null }[] = [
     { param: 'estat', build: buildEstatFilter },
 ];
-
-// Cerca textual al nom de la remesa i al seu identificador de missatge (MsgId).
-// Totes les paraules han d'aparèixer (AND entre paraules) i cada paraula pot
-// aparèixer en qualsevol dels camps (OR entre camps).
-function buildCercaFilter(raw: string): Prisma.RemesaWhereInput | null {
-    const tokens = raw
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, MAX_SEARCH_TOKENS)
-        .map(escapeLike);
-
-    if (tokens.length === 0) return null;
-
-    return {
-        AND: tokens.map((token) => ({
-            OR: [
-                { nom: { contains: token, mode: 'insensitive' } },
-                // Identificador del fitxer XML: el banc l'ensenya quan hi ha incidències.
-                { idMissatge: { contains: token, mode: 'insensitive' } },
-            ],
-        })),
-    };
-}
 
 function buildEstatFilter(raw: string): Prisma.RemesaWhereInput {
     return { estat: raw as TEstatRemesa };
@@ -93,13 +71,16 @@ export function parseRemesaFilters(query: Record<string, unknown>): RemesesPagin
 /**
  * Converteix els filtres validats en un filtre de Prisma.
  * Retorna {} quan no hi ha cap filtre actiu.
+ *
+ * La cerca textual («cerca») NO s'hi aplica: la resol RemesaService.buildWhere(),
+ * perquè ha de ser insensible als accents.
  */
 export function buildRemesaWhere(filters: RemesesPaginatsFiltersDTO): Prisma.RemesaWhereInput {
     const conditions: Prisma.RemesaWhereInput[] = [];
 
     for (const filter of SIMPLE_FILTERS) {
         const value = filters[filter.param];
-        if (value === undefined || value === '') continue;
+        if (value === undefined) continue;
 
         const condition = filter.build(String(value));
         if (condition) conditions.push(condition);
