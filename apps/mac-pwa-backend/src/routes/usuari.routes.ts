@@ -21,8 +21,11 @@ const authenticated = [verifyFirebaseToken];
  *     summary: Registra un usuari nou
  *     description: >
  *       Crea el pre-registre de l'usuari a PostgreSQL, li assigna la categoria
- *       oficial segons l'any de naixement i, si és menor d'edat, desa les dades
- *       del tutor legal. L'usuari i la categoria es creen en una sola transacció.
+ *       oficial segons l'any de naixement i desa les dades del tutor legal
+ *       quan n'hi ha: si l'usuari és menor d'edat el tutor és obligatori, i
+ *       també s'accepta quan l'administrador decideix que el titular del compte
+ *       és el tutor legal (també per a un adult). En tots dos casos l'IBAN és
+ *       el del tutor. L'usuari i la categoria es creen en una sola transacció.
  *     tags: [Usuaris]
  *     security:
  *       - bearerAuth: []

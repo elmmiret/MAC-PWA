@@ -134,7 +134,8 @@ export class UsuariService implements IUsuariService {
     }
 
     // Valida les dades del tutor legal. Són obligatòries quan l'usuari és
-    // menor d'edat, i han d'anar totes quatre juntes.
+    // menor d'edat o quan el titular del compte és el tutor legal, i han d'anar
+    // totes quatre juntes.
     private validateTutor(dto: RegistrarUsuariDTO): {
         nomTutor: string;
         emailTutor: string;
@@ -143,10 +144,10 @@ export class UsuariService implements IUsuariService {
     } {
         const tutor = dto.tutor;
         if (!tutor?.nomTutor?.trim() || !tutor.numeroDocumentTutor?.trim()) {
-            throw new Error("Un usuari menor d'edat necessita el nom i el número de document del tutor legal.");
+            throw new Error('Cal indicar el nom i el número de document del tutor legal.');
         }
         if (!tutor.emailTutor?.trim()) {
-            throw new Error("Un usuari menor d'edat necessita el correu electrònic del tutor legal.");
+            throw new Error('Cal indicar el correu electrònic del tutor legal.');
         }
         if (tutor.tipusDocumentTutor !== 'DNI' && tutor.tipusDocumentTutor !== 'NIF') {
             throw new Error("El tipus de document del tutor ha de ser DNI o NIF.");
@@ -189,13 +190,20 @@ export class UsuariService implements IUsuariService {
             throw new Error('Ja existeix un usuari amb aquest correu electrònic.');
         }
 
-        // Si l'usuari és menor d'edat cal el tutor legal; si és major, les dades
-        // del tutor s'ignorEN (no tenen sentit).
-        const tutor = isMinor(dto.dataNaixement) ? this.validateTutor(dto) : null;
+        // Les dades del tutor legal s'envien quan l'usuari és menor d'edat
+        // (llavors són obligatòries) o quan l'administrador decideix que el
+        // titular del compte és el tutor legal (també per a un adult). Si no
+        // s'envien, l'usuari és el titular del compte.
+        const esMenor = isMinor(dto.dataNaixement);
+        if (esMenor && !dto.tutor) {
+            throw new Error("Un usuari menor d'edat necessita les dades del tutor legal.");
+        }
+        const tutor = dto.tutor ? this.validateTutor(dto) : null;
 
         // El paquet de dades bancàries ha d'anar sencer: l'IBAN és obligatori i
-        // el titular del compte en són el DNI/NIE (el de l'usuari o, si és menor,
-        // el del tutor legal). El número de mandat el genera la base de dades.
+        // el titular del compte en són el DNI/NIE (el de l'usuari o, si el compte
+        // és del tutor legal, el del tutor). El número de mandat el genera la
+        // base de dades.
         const nomTitularCompte = dto.nomTitularCompte?.trim()
             || tutor?.nomTutor
             || `${dto.nom.trim()} ${dto.cognom1.trim()} ${dto.cognom2.trim()}`;

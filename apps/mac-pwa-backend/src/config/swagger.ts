@@ -58,7 +58,7 @@ const options: swaggerJSDoc.Options = {
                         tutor: {
                             type: 'object',
                             nullable: true,
-                            description: 'Dades del tutor legal (obligatòries si l\'usuari és menor d\'edat)',
+                            description: 'Dades del tutor legal (obligatòries si l\'usuari és menor d\'edat, i si el titular del compte és el tutor legal)',
                             properties: {
                                 nomTutor: { type: 'string' },
                                 emailTutor: { type: 'string', description: 'Correu electrònic del tutor legal.' },

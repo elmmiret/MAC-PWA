@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import type { DadesTutorDTO } from 'shared';
 
 interface UsuariTutorDialogProps {
+  // Motiu pel qual s'obre el diàleg: perquè l'usuari és menor d'edat o perquè
+  // el titular del compte és el tutor legal (també en un adult).
+  motiu: 'menor' | 'titular';
   // Torna al diàleg de registre (es cancel·la el diàleg del tutor).
   onClose: () => void;
   // Confirma les dades del tutor legal i l'IBAN del tutor.
@@ -12,10 +15,10 @@ interface UsuariTutorDialogProps {
 const inputClasses = 'w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400';
 
 /**
- * Segon diàleg del registre: es obre quan l'usuari és menor d'edat i demana
- * les dades del tutor legal (totes obligatòries) i l'IBAN del tutor.
+ * Segon diàleg del registre: es obre quan cal les dades del tutor legal i
+ * demana totes les dades (obligatòries) i l'IBAN del tutor.
  */
-export function UsuariTutorDialog({ onClose, onConfirm, submitting }: UsuariTutorDialogProps) {
+export function UsuariTutorDialog({ motiu, onClose, onConfirm, submitting }: UsuariTutorDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [nomTutor, setNomTutor] = useState('');
   const [emailTutor, setEmailTutor] = useState('');
@@ -84,7 +87,9 @@ export function UsuariTutorDialog({ onClose, onConfirm, submitting }: UsuariTuto
             Dades del tutor legal
           </h2>
           <p className="text-sm text-text-secondary">
-            L’usuari és menor d’edat: cal les dades del tutor legal i el seu IBAN.
+            {motiu === 'menor'
+              ? 'L’usuari és menor d’edat: cal les dades del tutor legal i el seu IBAN.'
+              : 'El compte és del tutor legal: cal les seves dades i el seu IBAN.'}
           </p>
         </div>
         <button

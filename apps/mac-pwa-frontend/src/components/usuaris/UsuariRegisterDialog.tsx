@@ -39,8 +39,11 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
   const [validationError, setValidationError] = useState<string | null>(null);
   // Número de soci ja comprovat (per buscar-ne un de duplicat).
   const [numeroSociComprovat, setNumeroSociComprovat] = useState<string | null>(null);
-  // Segon pas: dades del tutor legal (menors d'edat).
+  // Segon pas: dades del tutor legal (menors d'edat o titular del compte).
   const [tutorVisible, setTutorVisible] = useState(false);
+  // El titular del compte és el tutor legal (només es pot marcar si l'usuari
+  // és major d'edat: en els menors el titular és el tutor de sempre).
+  const [titularEsTutor, setTitularEsTutor] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -50,6 +53,8 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
   }, []);
 
   const esMenor = isMinor(values.dataNaixement);
+  // Cal el tutor quan l'usuari és menor d'edat o quan el compte és del tutor.
+  const calTutor = esMenor || titularEsTutor;
 
   // Comprova si el número de soci ja existeix (només quan el camp es deixa).
   const duplicatQuery = useQuery({
@@ -93,10 +98,12 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
       return 'El nom, el primer cognom i el segon cognom són obligatoris.';
     }
     if (!values.dataNaixement) return 'La data de naixement és obligatòria.';
-    if (!esMenor && !values.iban.trim()) return "L'IBAN és obligatori.";
+    // Quan el compte és del tutor legal, l'IBAN i el NIF els demana el diàleg
+    // del tutor: aquí no calen.
+    if (!calTutor && !values.iban.trim()) return "L'IBAN és obligatori.";
     // En els majors d'edat, el NIF del titular del compte és obligatori: sense
     // ell, les dades bancàries quedarien a mitges.
-    if (!esMenor && !values.nifTitularCompte.trim()) {
+    if (!calTutor && !values.nifTitularCompte.trim()) {
       return 'El NIF del titular del compte és obligatori.';
     }
     return null;
@@ -115,8 +122,9 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
       return;
     }
 
-    // Un menor d'edat necessita les dades del tutor legal: s'obre el segon diàleg.
-    if (esMenor) {
+    // Calen les dades del tutor legal (menor d'edat o compte del tutor):
+    // s'obre el segon diàleg.
+    if (calTutor) {
       setTutorVisible(true);
       return;
     }
@@ -276,12 +284,39 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
               />
             </div>
 
-            {esMenor ? (
-              <>
-                <p className="text-sm text-text-secondary sm:col-span-2">
-                  L’usuari és menor d’edat: l’IBAN i el NIF seran els del tutor legal.
-                </p>
-              </>
+            {/* El titular del compte pot ser el tutor legal. En els menors
+                d'edat ho és sempre, així que la casella es mostra marcada i
+                deshabilitada. */}
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="usuari-register-titular-tutor"
+                className={`flex min-h-11 items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors ${
+                  esMenor ? 'opacity-60' : 'cursor-pointer hover:border-brand-400'
+                }`}
+              >
+                <input
+                  id="usuari-register-titular-tutor"
+                  type="checkbox"
+                  className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                  checked={calTutor}
+                  disabled={esMenor}
+                  onChange={(event) => setTitularEsTutor(event.target.checked)}
+                />
+                <span className="text-sm font-medium text-text">
+                  El titular del compte és el tutor legal
+                </span>
+              </label>
+              <p className="mt-1.5 text-xs text-text-secondary">
+                {esMenor
+                  ? 'L’usuari és menor d’edat: el titular del compte és sempre el tutor legal.'
+                  : 'Si es marca, l’IBAN i el NIF seran els del tutor legal en lloc dels de l’usuari.'}
+              </p>
+            </div>
+
+            {calTutor ? (
+              <p className="text-sm text-text-secondary sm:col-span-2">
+                L’IBAN i el NIF seran els del tutor legal.
+              </p>
             ) : (
               <>
                 <div className="sm:col-span-2">
@@ -350,6 +385,7 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
 
       {tutorVisible ? (
         <UsuariTutorDialog
+          motiu={esMenor ? 'menor' : 'titular'}
           onClose={() => setTutorVisible(false)}
           onConfirm={handleTutorConfirm}
           submitting={mutation.isPending}
