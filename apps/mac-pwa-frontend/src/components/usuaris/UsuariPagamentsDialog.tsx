@@ -133,11 +133,11 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
   }
 
   // Tanca el diàleg i va a la pàgina de pagaments amb el filtre de l'usuari aplicat
-  // (el número de soci es mostra al camp de cerca de la pàgina).
+  // (el número de soci es mostra al camp de número de soci de la pàgina).
   function goToPagamentsPage() {
     onClose();
-    const cerca = usuari.numeroSoci ? `?cerca=${encodeURIComponent(usuari.numeroSoci)}` : '';
-    navigate(`/pagaments${cerca}`);
+    const numeroSoci = usuari.numeroSoci ? `?numeroSoci=${encodeURIComponent(usuari.numeroSoci)}` : '';
+    navigate(`/pagaments${numeroSoci}`);
   }
 
   const isLoading = pagamentsQuery.isLoading;

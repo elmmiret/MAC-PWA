@@ -18,7 +18,12 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Ids dels rebuts que el banc ha retornat i el motiu de cadascun.
   const [retornats, setRetornats] = useState<Record<string, string>>({});
+  // Número de soci exacte: tota la cadena ha de coincidir amb el número.
+  const [numeroSoci, setNumeroSoci] = useState('');
+  // Text buscat al nom i al correu de l'usuari del rebut.
   const [cerca, setCerca] = useState('');
+  // Referència SEPA del rebut (EndToEndId): el banc la retorna quan és retornat.
+  const [referencia, setReferencia] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -40,26 +45,40 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
 
   const remesa = remesaQuery.data;
 
-  // Cerca per número de soci, nom, correu o referència SEPA (EndToEndId): el
-  // banc retorna la referència del rebut i és el que permet trobar ràpidament
-  // els rebuts retornats quan la remesa en té molts.
+  // Filtre de la llista de rebuts. Els tres camps són independents i es
+  // combinen amb AND:
+  //  - Número de soci: coincideix sencer (el «2» no és el «12»).
+  //  - Nom complet: coincideix parcialment al nom o al correu.
+  //  - Referència SEPA: coincideix parcialment a l'EndToEndId. El banc
+  //    retorna la referència del rebut, i és el que permet trobar ràpidament
+  //    els rebuts retornats quan la remesa en té molts.
   const rebutsFiltrats = useMemo(() => {
     const tots = remesa?.pagaments ?? [];
+    const numeroSociNormalitzat = numeroSoci.trim().toLowerCase();
     const cercaNormalitzada = cerca.trim().toLowerCase();
+    const referenciaNormalitzada = referencia.trim().toLowerCase();
 
-    if (!cercaNormalitzada) return tots;
+    return tots.filter((pagament) => {
+      if (numeroSociNormalitzat) {
+        const valor = pagament.usuariNumeroSoci?.toLowerCase();
+        if (valor !== numeroSociNormalitzat) return false;
+      }
 
-    return tots.filter((pagament) =>
-      [
-        pagament.usuariNumeroSoci,
-        pagament.usuariNom,
-        pagament.usuariEmail,
-        pagament.idExtremAExtrem,
-      ]
-        .filter((valor): valor is string => Boolean(valor))
-        .some((valor) => valor.toLowerCase().includes(cercaNormalitzada)),
-    );
-  }, [remesa, cerca]);
+      if (cercaNormalitzada) {
+        const coincideix = [pagament.usuariNom, pagament.usuariEmail]
+          .filter((valor): valor is string => Boolean(valor))
+          .some((valor) => valor.toLowerCase().includes(cercaNormalitzada));
+        if (!coincideix) return false;
+      }
+
+      if (referenciaNormalitzada) {
+        const valor = pagament.idExtremAExtrem?.toLowerCase();
+        if (!valor || !valor.includes(referenciaNormalitzada)) return false;
+      }
+
+      return true;
+    });
+  }, [remesa, numeroSoci, cerca, referencia]);
 
   function toggleRetornat(pagamentId: string) {
     setRetornats((current) => {
@@ -145,25 +164,57 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
 
         {remesa ? (
           <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-cerca">
-                Nom complet / Número de soci
-              </label>
-              <input
-                id="remesa-conciliar-cerca"
-                type="search"
-                autoComplete="off"
-                placeholder="Busca el rebut"
-                className={inputClasses}
-                value={cerca}
-                onChange={(event) => setCerca(event.target.value)}
-              />
-              <p className="mt-1.5 text-xs text-text-secondary">
-                {rebutsFiltrats.length === remesa.pagaments.length
-                  ? `${remesa.pagaments.length} rebuts a la remesa.`
-                  : `Mostrant ${rebutsFiltrats.length} de ${remesa.pagaments.length} rebuts.`}
-              </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-numero-soci">
+                  Número de soci
+                </label>
+                <input
+                  id="remesa-conciliar-numero-soci"
+                  type="text"
+                  autoComplete="off"
+                  className={inputClasses}
+                  value={numeroSoci}
+                  onChange={(event) => setNumeroSoci(event.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-cerca">
+                  Nom complet
+                </label>
+                <input
+                  id="remesa-conciliar-cerca"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Busca el rebut"
+                  className={inputClasses}
+                  value={cerca}
+                  onChange={(event) => setCerca(event.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-referencia">
+                  Referència SEPA
+                </label>
+                <input
+                  id="remesa-conciliar-referencia"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="EndToEndId"
+                  className={inputClasses}
+                  value={referencia}
+                  onChange={(event) => setReferencia(event.target.value)}
+                />
+              </div>
             </div>
+
+            <p className="text-xs text-text-secondary">
+              {rebutsFiltrats.length === remesa.pagaments.length
+                ? `${remesa.pagaments.length} rebuts a la remesa.`
+                : `Mostrant ${rebutsFiltrats.length} de ${remesa.pagaments.length} rebuts.`}
+            </p>
 
             <ul className="space-y-3">
             {rebutsFiltrats.map((pagament) => {

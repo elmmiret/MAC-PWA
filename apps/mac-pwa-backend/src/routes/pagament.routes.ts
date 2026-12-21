@@ -283,8 +283,24 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *         schema:
  *           type: string
  *         description: >
- *           Text buscat al nom, cognoms i correu principal de l'usuari del pagament.
+ *           Text buscat al nom i als cognoms de l'usuari del pagament.
  *           Totes les paraules han d'aparèixer.
+ *       - in: query
+ *         name: numeroSoci
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Número de soci exacte de l'usuari del pagament: tota la cadena ha de
+ *           coincidir amb el número, de manera que «2» no retorna ni el «12» ni el «22».
+ *       - in: query
+ *         name: referencia
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Referència SEPA del rebut (EndToEndId). El banc la retorna quan un
+ *           rebut és retornat, i és la forma més ràpida de trobar-lo.
  *       - in: query
  *         name: categoriaId
  *         required: false

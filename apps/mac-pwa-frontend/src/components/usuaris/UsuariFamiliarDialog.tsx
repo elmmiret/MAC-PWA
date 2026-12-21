@@ -39,14 +39,15 @@ export function UsuariFamiliarDialog({ usuariIds, onClose, onAssigned }: UsuariF
     queryKey: ['cercaFamiliar', cercaDebounced],
     queryFn: () =>
       apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated?cerca=${encodeURIComponent(cercaDebounced)}&limit=100`,
+        `/usuaris/allUsuaris/paginated?numeroSoci=${encodeURIComponent(cercaDebounced)}&limit=100`,
       ),
     enabled: cercaDebounced !== '',
     staleTime: 30_000,
   });
 
-  // El familiar ha de coincidir exactament amb el número de soci introduït
-  // (la cerca del backend és parcial).
+  // El filtre per número de soci del backend és exacte (tota la cadena ha de
+  // coincidir), de manera que ja només torna l'usuari buscat. La comparació es
+  // repeteix aquí com a xarxa de seguretat.
   const familiar = useMemo(
     () =>
       (familiarQuery.data?.data ?? []).find(

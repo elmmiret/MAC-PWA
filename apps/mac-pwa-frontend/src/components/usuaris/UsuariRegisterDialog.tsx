@@ -58,12 +58,15 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
     queryKey: ['numeroSociCheck', numeroSociComprovat],
     queryFn: () =>
       apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated?cerca=${encodeURIComponent(numeroSociComprovat ?? '')}`,
+        `/usuaris/allUsuaris/paginated?numeroSoci=${encodeURIComponent(numeroSociComprovat ?? '')}`,
       ),
     enabled: numeroSociComprovat !== null && numeroSociComprovat !== '',
     staleTime: 30_000,
   });
 
+  // El filtre per número de soci del backend és exacte: ja només torna els
+  // usuaris el número dels quals coincideix sencer. La comparació es repeteix
+  // aquí com a xarxa de seguretat.
   const numeroSociDuplicat =
     numeroSociComprovat !== null
     && numeroSociComprovat === values.numeroSoci.trim()

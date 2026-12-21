@@ -150,8 +150,14 @@ export type PagamentEstat = 'PENDENT' | 'EN_REMESA' | 'PAGAT' | 'RETORNAT' | 'AN
 // Els filtres no aplicats s'ometen; cada rang de dates és independent
 // (es pot filtrar només per l'inici, només pel fi o per tots dos).
 export interface PagamentsPaginatsFiltersDTO {
-    // Text lliure: es cerca al nom, cognoms i número de soci de l'usuari.
+    // Text lliure: es cerca al nom i als cognoms de l'usuari.
     cerca?: string;
+    // Número de soci exacte de l'usuari del pagament: tota la cadena ha de
+    // coincidir amb el número, de manera que «2» no correspon al «12» ni al «22».
+    numeroSoci?: string;
+    // Referència SEPA del rebut (EndToEndId): el banc la retorna quan un rebut
+    // és retornat, i és la forma més ràpida de trobar-lo.
+    referencia?: string;
     // Categoria de la QuotaConfig del pagament (Categoria.id).
     categoriaId?: string;
     // Tipus de la quota del pagament.

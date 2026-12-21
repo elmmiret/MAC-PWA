@@ -122,9 +122,9 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
   // Cierra el modal y va a otra página con el filtro de búsqueda aplicado.
   // El identificador de la búsqueda es el número de soci (si el usuario no lo tiene,
   // se va a la página sin filtro).
-  function goTo(path: string, cerca: string | null) {
+  function goTo(path: string, numeroSoci: string | null) {
     onClose();
-    navigate(cerca ? `${path}?cerca=${encodeURIComponent(cerca)}` : path);
+    navigate(numeroSoci ? `${path}?numeroSoci=${encodeURIComponent(numeroSoci)}` : path);
   }
 
   const isLoading = atletesQuery.isLoading;

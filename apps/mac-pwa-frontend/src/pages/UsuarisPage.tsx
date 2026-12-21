@@ -75,10 +75,12 @@ export function UsuarisPage() {
   const hasFilters = hasActiveUsuarisFilters(filters);
 
   // La cerca s'envia al backend amb retard per no fer una petició per cada tecla.
+  // Els dos camps de text (nom i número de soci) tenen el seu prop retard.
   const cercaDebounced = useDebouncedValue(filters.cerca, 300);
+  const numeroSociDebounced = useDebouncedValue(filters.numeroSoci, 300);
   const queryFilters = useMemo(
-    () => ({ ...filters, cerca: cercaDebounced }),
-    [filters, cercaDebounced],
+    () => ({ ...filters, cerca: cercaDebounced, numeroSoci: numeroSociDebounced }),
+    [filters, cercaDebounced, numeroSociDebounced],
   );
 
   const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
@@ -146,11 +148,11 @@ export function UsuarisPage() {
     return `${numeroSoci}${getCategoryName(usuari)}`;
   }
 
-  // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el correu
-  // principal es mostra al camp de cerca de la pàgina).
+  // Va a la pàgina de pagaments amb el filtre de l'usuari aplicat (el número
+  // de soci es mostra al camp de número de soci de la pàgina).
   function goToPagamentsPage(usuari: UsuariResponseDTO) {
-    const cerca = usuari.numeroSoci ? `?cerca=${encodeURIComponent(usuari.numeroSoci)}` : '';
-    navigate(`/pagaments${cerca}`);
+    const numeroSoci = usuari.numeroSoci ? `?numeroSoci=${encodeURIComponent(usuari.numeroSoci)}` : '';
+    navigate(`/pagaments${numeroSoci}`);
   }
 
   function handleFiltersChange(next: UsuarisFiltersState) {
@@ -163,6 +165,16 @@ export function UsuarisPage() {
   function handleCercaChange(cerca: string) {
     clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, cerca }), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
+  // El número de soci es fa igual que la cerca: és un camp de text i no ha de
+  // generar una entrada d'historial per cada tecla.
+  function handleNumeroSociChange(numeroSoci: string) {
+    clearSelection();
+    setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, numeroSoci }), {
       replace: true,
       preventScrollReset: true,
     });
@@ -429,10 +441,12 @@ export function UsuarisPage() {
       <UsuarisFilters
         filters={filters}
         cercaInput={filters.cerca}
+        numeroSociInput={filters.numeroSoci}
         categories={categoriesQuery.data ?? []}
         today={todayInAppTimeZone()}
         activeCount={activeFilterCount}
         onCercaInputChange={handleCercaChange}
+        onNumeroSociInputChange={handleNumeroSociChange}
         onFiltersChange={handleFiltersChange}
         onClear={handleClearFilters}
       />

@@ -6,10 +6,12 @@ import { DateRangeGroup } from '../filters/DateRangeGroup';
 interface UsuarisFiltersProps {
   filters: UsuarisFiltersState;
   cercaInput: string;
+  numeroSociInput: string;
   categories: CategoriaResponseDTO[];
   today: string;
   activeCount: number;
   onCercaInputChange: (value: string) => void;
+  onNumeroSociInputChange: (value: string) => void;
   onFiltersChange: (filters: UsuarisFiltersState) => void;
   onClear: () => void;
 }
@@ -20,10 +22,12 @@ const labelClasses = 'block text-sm font-medium text-text';
 export function UsuarisFilters({
   filters,
   cercaInput,
+  numeroSociInput,
   categories,
   today,
   activeCount,
   onCercaInputChange,
+  onNumeroSociInputChange,
   onFiltersChange,
   onClear,
 }: UsuarisFiltersProps) {
@@ -33,9 +37,26 @@ export function UsuarisFilters({
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet / Número de soci</label>
+          <label className={labelClasses} htmlFor="usuaris-filtre-numero-soci">Número de soci</label>
+          <input
+            id="usuaris-filtre-numero-soci"
+            type="text"
+            className={inputClasses}
+            value={numeroSociInput}
+            maxLength={100}
+            autoComplete="off"
+            placeholder=""
+            onChange={(event) => onNumeroSociInputChange(event.target.value)}
+          />
+          <p className="mt-1.5 text-xs text-text-secondary">
+            El número ha de coincidir sencer: «2» no correspon al «12».
+          </p>
+        </div>
+
+        <div>
+          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet</label>
           <input
             id="usuaris-filtre-cerca"
             type="search"
@@ -47,7 +68,7 @@ export function UsuarisFilters({
             onChange={(event) => onCercaInputChange(event.target.value)}
           />
           <p className="mt-1.5 text-xs text-text-secondary">
-            Buscar pel nom, cognoms i número de soci.
+            Busca pel nom i pels cognoms.
           </p>
         </div>
 

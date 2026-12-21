@@ -41,9 +41,28 @@ export function PagamentsFilters({
     onFiltersChange({ ...filters, ...patch });
   }
 
+  const numeroSociField = (
+    <div>
+      <label className={labelClasses} htmlFor="pagaments-filtre-numero-soci">Número de soci</label>
+      <input
+        id="pagaments-filtre-numero-soci"
+        type="text"
+        className={inputClasses}
+        value={filters.numeroSoci}
+        maxLength={100}
+        autoComplete="off"
+        placeholder=""
+        onChange={(event) => update({ numeroSoci: event.target.value })}
+      />
+      <p className="mt-1.5 text-xs text-text-secondary">
+        El número ha de coincidir sencer: «2» no correspon al «12».
+      </p>
+    </div>
+  );
+
   const cercaField = (
     <div>
-      <label className={labelClasses} htmlFor="pagaments-filtre-cerca">Nom complet / Número de soci</label>
+      <label className={labelClasses} htmlFor="pagaments-filtre-cerca">Nom complet</label>
       <input
         id="pagaments-filtre-cerca"
         type="search"
@@ -55,7 +74,26 @@ export function PagamentsFilters({
         onChange={(event) => update({ cerca: event.target.value })}
       />
       <p className="mt-1.5 text-xs text-text-secondary">
-        Busca pel nom, cognoms i número de soci de l’usuari.
+        Busca pel nom i pels cognoms de l’usuari.
+      </p>
+    </div>
+  );
+
+  const referenciaField = (
+    <div>
+      <label className={labelClasses} htmlFor="pagaments-filtre-referencia">Referència SEPA</label>
+      <input
+        id="pagaments-filtre-referencia"
+        type="search"
+        className={inputClasses}
+        value={filters.referencia}
+        maxLength={100}
+        autoComplete="off"
+        placeholder=""
+        onChange={(event) => update({ referencia: event.target.value })}
+      />
+      <p className="mt-1.5 text-xs text-text-secondary">
+        Referència del rebut (EndToEndId): el banc la retorna quan és retornat.
       </p>
     </div>
   );
@@ -206,18 +244,26 @@ export function PagamentsFilters({
   );
 
   // Amb la cerca i la categoria (pàgina de pagaments) els filtres es reparteixen
-  // en tres files de tres i dues de dates. Sense elles (diàleg d'un usuari) el
-  // tipus, el venciment i els preus comparteixen una fila de quatre.
+  // en files de tres. Sense elles (diàleg d'un usuari) el tipus, el venciment i
+  // els preus comparteixen una fila de quatre.
   const mostraCercaOCategoria = showCerca || showCategoria;
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
       {mostraCercaOCategoria ? (
         <>
+          {showCerca ? (
+            <div className="grid gap-4 md:grid-cols-3">
+              {numeroSociField}
+              {cercaField}
+              {referenciaField}
+            </div>
+          ) : null}
+
           <div className="grid gap-4 md:grid-cols-3">
-            {showCerca ? cercaField : null}
             {showCategoria ? categoriaField : null}
             {tipusField}
+            {metodeField}
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
@@ -227,7 +273,6 @@ export function PagamentsFilters({
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            {metodeField}
             {periodeField}
             {remesaField}
           </div>

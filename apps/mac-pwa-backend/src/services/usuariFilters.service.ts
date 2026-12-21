@@ -10,7 +10,7 @@ const MAX_SEARCH_TOKENS = 10;
 // Camps de data que es poden filtrar per rang.
 type DateField = 'dataInscripcio' | 'dataBaixa' | 'dataAltaProva';
 
-type SimpleFilterParam = 'categoriaId' | 'cerca' | 'entrenador' | 'senseCategoria';
+type SimpleFilterParam = 'categoriaId' | 'cerca' | 'numeroSoci' | 'entrenador' | 'senseCategoria';
 
 type DateRangeStartParam = 'dataInscripcioInici' | 'dataBaixaInici' | 'dataAltaProvaInici';
 
@@ -21,6 +21,7 @@ type DateRangeEndParam = 'dataInscripcioFi' | 'dataBaixaFi' | 'dataAltaProvaFi';
 const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma.UsuariWhereInput | null }[] = [
     { param: 'categoriaId', build: buildCategoriaFilter },
     { param: 'cerca', build: buildCercaFilter },
+    { param: 'numeroSoci', build: buildNumeroSociFilter },
     { param: 'entrenador', build: buildEntrenadorFilter },
     { param: 'senseCategoria', build: buildSenseCategoriaFilter },
 ];
@@ -68,9 +69,11 @@ function buildSenseCategoriaFilter(raw: string): Prisma.UsuariWhereInput | null 
     return raw === 'true' ? { categoriaId: null } : null;
 }
 
-// Cerca textual al nom, cognoms i número de soci.
+// Cerca textual al nom i als cognoms.
 // Totes les paraules han d'aparèixer (AND entre paraules) i cada paraula pot
 // aparèixer en qualsevol dels camps (OR entre camps).
+// El número de soci NO forma part d'aquesta cerca: té un filtre propi, amb
+// coincidència exacta (vegeu buildNumeroSociFilter).
 function buildCercaFilter(raw: string): Prisma.UsuariWhereInput | null {
     const tokens = raw
         .split(/\s+/)
@@ -86,10 +89,16 @@ function buildCercaFilter(raw: string): Prisma.UsuariWhereInput | null {
                 { nom: { contains: token, mode: 'insensitive' } },
                 { cognom1: { contains: token, mode: 'insensitive' } },
                 { cognom2: { contains: token, mode: 'insensitive' } },
-                { numeroSoci: { contains: token, mode: 'insensitive' } },
             ],
         })),
     };
+}
+
+// Número de soci exacte: tota la cadena ha de coincidir amb el número, de manera
+// que «2» només correspon al «2» i no al «12» ni al «22».
+// Els comodins de SQL s'escapen perquè un «_» es tracti com un caràcter literal.
+function buildNumeroSociFilter(raw: string): Prisma.UsuariWhereInput {
+    return { numeroSoci: { equals: escapeLike(raw), mode: 'insensitive' } };
 }
 
 // Condició de rang per a un camp de data: inici i fi són opcionals i independents.
@@ -141,6 +150,14 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
             throw new InvalidFilterError(`La cerca és massa llarga (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
         }
         filters.cerca = cerca;
+    }
+
+    const numeroSoci = getRawValue(query, 'numeroSoci');
+    if (numeroSoci) {
+        if (numeroSoci.length > MAX_SEARCH_LENGTH) {
+            throw new InvalidFilterError(`El número de soci és massa llarg (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
+        }
+        filters.numeroSoci = numeroSoci;
     }
 
     const entrenador = getRawValue(query, 'entrenador');

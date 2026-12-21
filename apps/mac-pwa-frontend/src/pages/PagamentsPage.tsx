@@ -170,8 +170,13 @@ function AdminPagaments() {
   const hasFilters = hasActivePagamentsFilters(filters);
 
   // La cerca s'envia al backend amb retard per no fer una petició per cada tecla.
+  // Els dos camps de text (nom i número de soci) tenen el seu prop retard.
   const cercaDebounced = useDebouncedValue(filters.cerca, 300);
-  const queryFilters = useMemo(() => ({ ...filters, cerca: cercaDebounced }), [filters, cercaDebounced]);
+  const numeroSociDebounced = useDebouncedValue(filters.numeroSoci, 300);
+  const queryFilters = useMemo(
+    () => ({ ...filters, cerca: cercaDebounced, numeroSoci: numeroSociDebounced }),
+    [filters, cercaDebounced, numeroSociDebounced],
+  );
 
   const pagamentsQueryKey = ['pagaments', 'infinite', user?.id, queryFilters] as const;
 

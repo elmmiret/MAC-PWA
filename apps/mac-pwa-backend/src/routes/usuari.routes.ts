@@ -138,8 +138,18 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           type: string
  *           maxLength: 100
  *         description: >
- *           Text lliure. Totes les paraules han d'aparèixer al nom, als cognoms
- *           o al correu principal (cerca no sensible a majúscules i minúscules).
+ *           Text lliure. Totes les paraules han d'aparèixer al nom o als cognoms
+ *           (cerca no sensible a majúscules i minúscules).
+ *       - in: query
+ *         name: numeroSoci
+ *         required: false
+ *         schema:
+ *           type: string
+ *           maxLength: 100
+ *         description: >
+ *           Número de soci exacte: tota la cadena ha de coincidir amb el número,
+ *           de manera que «2» no retorna ni el «12» ni el «22».
+ *           És un filtre apart del de cerca, perquè aquí no hi ha cap solapament.
  *       - in: query
  *         name: entrenador
  *         required: false

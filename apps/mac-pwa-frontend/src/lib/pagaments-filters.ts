@@ -43,8 +43,12 @@ export const METODE_PAGAMENT_OPTIONS: { value: MetodePagament; label: string }[]
 export type PagamentsFiltersState = {
   // Estat seleccionat al filtre principal.
   estat: EstatSelector;
-  // Text buscat al nom, cognoms i número de soci de l'usuari.
+  // Text buscat al nom i als cognoms de l'usuari.
   cerca: string;
+  // Número de soci exacte de l'usuari (coincidència de tota la cadena).
+  numeroSoci: string;
+  // Referència SEPA del rebut (EndToEndId).
+  referencia: string;
   // Categoria de la quota config del pagament.
   categoriaId: string;
   // Tipus de la quota del pagament.
@@ -73,6 +77,8 @@ export type PagamentsFiltersState = {
 export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
   estat: 'tots',
   cerca: '',
+  numeroSoci: '',
+  referencia: '',
   categoriaId: '',
   tipus: '',
   metodePagament: '',
@@ -92,6 +98,8 @@ export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
 const FILTER_PARAM_KEYS = [
   'estat',
   'cerca',
+  'numeroSoci',
+  'referencia',
   'categoriaId',
   'tipus',
   'metodePagament',
@@ -128,6 +136,8 @@ export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsF
   return {
     estat,
     cerca: searchParams.get('cerca') ?? '',
+    numeroSoci: searchParams.get('numeroSoci') ?? '',
+    referencia: searchParams.get('referencia') ?? '',
     categoriaId: searchParams.get('categoriaId') ?? '',
     tipus,
     metodePagament,
@@ -155,6 +165,8 @@ export function mergePagamentsFilters(
     // 'tots' és el valor per defecte i no s'escriu a la URL.
     estat: filters.estat === 'tots' ? '' : filters.estat,
     cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
+    referencia: filters.referencia,
     categoriaId: filters.categoriaId,
     tipus: filters.tipus,
     metodePagament: filters.metodePagament,
@@ -178,6 +190,8 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
 
   if (filters.estat !== 'tots') params.set('estat', filters.estat);
   if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
+  if (filters.referencia) params.set('referencia', filters.referencia);
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.tipus) params.set('tipus', filters.tipus);
   if (filters.metodePagament) params.set('metodePagament', filters.metodePagament);
@@ -203,6 +217,8 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
 export function countActivePagamentsFilters(filters: PagamentsFiltersState): number {
   return countActiveFilterValues({
     cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
+    referencia: filters.referencia,
     categoriaId: filters.categoriaId,
     tipus: filters.tipus,
     metodePagament: filters.metodePagament,
@@ -230,6 +246,8 @@ export function toPagamentsFiltersDto(filters: PagamentsFiltersState): Pagaments
   // 'tots' no és un filtre: no s'envia.
   if (filters.estat !== 'tots') dto.estat = filters.estat;
   if (filters.cerca) dto.cerca = filters.cerca;
+  if (filters.numeroSoci) dto.numeroSoci = filters.numeroSoci;
+  if (filters.referencia) dto.referencia = filters.referencia;
   if (filters.categoriaId) dto.categoriaId = filters.categoriaId;
   if (filters.tipus) dto.tipus = filters.tipus;
   if (filters.metodePagament) dto.metodePagament = filters.metodePagament;

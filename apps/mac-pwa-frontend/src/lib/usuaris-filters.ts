@@ -4,7 +4,10 @@ export { todayInAppTimeZone } from './date';
 
 export type UsuarisFiltersState = {
   categoriaId: string;
+  // Text buscat al nom i als cognoms.
   cerca: string;
+  // Número de soci exacte (coincidència de tota la cadena).
+  numeroSoci: string;
   entrenador: boolean;
   senseCategoria: boolean;
   dataInscripcioInici: string;
@@ -18,6 +21,7 @@ export type UsuarisFiltersState = {
 export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
   categoriaId: '',
   cerca: '',
+  numeroSoci: '',
   entrenador: false,
   senseCategoria: false,
   dataInscripcioInici: '',
@@ -32,6 +36,7 @@ export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
 const FILTER_PARAM_KEYS = [
   'categoriaId',
   'cerca',
+  'numeroSoci',
   'entrenador',
   'senseCategoria',
   'dataInscripcioInici',
@@ -47,6 +52,7 @@ export function parseUsuarisFilters(searchParams: URLSearchParams): UsuarisFilte
   return {
     categoriaId: searchParams.get('categoriaId') ?? '',
     cerca: searchParams.get('cerca') ?? '',
+    numeroSoci: searchParams.get('numeroSoci') ?? '',
     entrenador: searchParams.get('entrenador') === 'true',
     senseCategoria: searchParams.get('senseCategoria') === 'true',
     dataInscripcioInici: searchParams.get('dataInscripcioInici') ?? '',
@@ -64,6 +70,7 @@ export function usuarisFiltersToSearchParams(filters: UsuarisFiltersState): URLS
 
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
   if (filters.entrenador) params.set('entrenador', 'true');
   if (filters.senseCategoria) params.set('senseCategoria', 'true');
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
@@ -84,6 +91,7 @@ export function mergeUsuarisFilters(
   return mergeFilterParams(searchParams, FILTER_PARAM_KEYS, {
     categoriaId: filters.categoriaId,
     cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
     entrenador: filters.entrenador,
     senseCategoria: filters.senseCategoria,
     dataInscripcioInici: filters.dataInscripcioInici,
@@ -102,6 +110,7 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
 
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
   if (filters.entrenador) params.set('entrenador', 'true');
   if (filters.senseCategoria) params.set('senseCategoria', 'true');
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);

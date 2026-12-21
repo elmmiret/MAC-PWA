@@ -180,8 +180,11 @@ export interface MeUsuariResponseDTO {
 export interface UsuarisPaginatsFiltersDTO {
     // Categoria exacta de l'usuari (Categoria.id).
     categoriaId?: string;
-    // Text lliure: es cerca al nom, cognoms i número de soci.
+    // Text lliure: es cerca al nom i als cognoms.
     cerca?: string;
+    // Número de soci exacte: tota la cadena ha de coincidir amb el número,
+    // de manera que «2» no correspon al «12» ni al «22».
+    numeroSoci?: string;
     // Només entrenadors. Si s'omet (o és false) no es filtra per aquest camp.
     entrenador?: boolean;
     // Només usuaris sense categoria (categoriaId = null).
