@@ -200,7 +200,6 @@ export function QuotaConfigEditDialog({ quota, onClose, onUpdated }: QuotaConfig
           <h3 className="text-sm font-semibold text-text">Nom</h3>
           <form onSubmit={(event) => void handleSaveName(event)} className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <label className={labelClasses} htmlFor="quota-edit-nom">Nom de la quota</label>
               <input
                 id="quota-edit-nom"
                 type="text"

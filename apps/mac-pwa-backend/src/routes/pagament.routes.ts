@@ -76,6 +76,58 @@ router.post('/preview/:type', ...adminOnly, (req, res) => controller.previewByCa
  */
 router.post('/byCategories/:type', ...adminOnly, (req, res) => controller.createByCategories(req, res));
 
+/*
+ * Les rutes literals s'han de declarar ABANS que la ruta amb «:id» del mateix
+ * mètode. Express compara les rutes en ordre de declaració: si «/:id» anés
+ * abans, «PATCH /api/pagaments/paid» hi entraria amb id = «paid» i el
+ * backend respondria «El pagament no existeix» en lloc de marcar els rebuts.
+ * (És el mateix motiu pel qual «GET /paginated» va abans de «GET /:ususariId».)
+ */
+
+/**
+ * @swagger
+ * /api/pagaments/paid:
+ *   patch:
+ *     summary: Marca com a PAGAT els pagaments indicats (només si estan PENDENTS)
+ *     description: >
+ *       Assigna la data actual al camp dataPagament de cada pagament, de manera que
+ *       queda reflectit quan s'ha pagat. Tots els pagaments han d'estar en estat PENDENT:
+ *       si n'hi ha algun que no, no es canvia cap i es respon amb HTTP 400.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdatePagamentsEstatDTO' }
+ *     responses:
+ *       200: { description: Pagaments actualitzats }
+ *       400: { description: Algun pagament no existeix o no està en estat PENDENT }
+ */
+router.patch('/paid', ...adminOnly, (req, res) => controller.markPaid(req, res));
+
+/**
+ * @swagger
+ * /api/pagaments/canceled:
+ *   patch:
+ *     summary: Marca com a ANULLAT els pagaments indicats (només si estan PENDENTS)
+ *     description: >
+ *       Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
+ *       Tots els pagaments han d'estar en estat PENDENT: si n'hi ha algun que no,
+ *       no es canvia cap i es respon amb HTTP 400.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdatePagamentsEstatDTO' }
+ *     responses:
+ *       200: { description: Pagaments actualitzats }
+ *       400: { description: Algun pagament no existeix o no està en estat PENDENT }
+ */
+router.patch('/canceled', ...adminOnly, (req, res) => controller.markCanceled(req, res));
+
 /**
  * @swagger
  * /api/pagaments/{id}:
@@ -154,50 +206,6 @@ router.patch('/:id/marcar-retornat', ...adminOnly, (req, res) => controller.marc
  *       400: { description: El pagament no existeix, no està retornat o ja té un reintent actiu }
  */
 router.post('/:id/reintentar', ...adminOnly, (req, res) => controller.reintentar(req, res));
-
-/**
- * @swagger
- * /api/pagaments/paid:
- *   patch:
- *     summary: Marca com a PAGAT els pagaments indicats (només si estan PENDENTS)
- *     description: >
- *       Assigna la data actual al camp dataPagament de cada pagament, de manera que
- *       queda reflectit quan s'ha pagat. Tots els pagaments han d'estar en estat PENDENT:
- *       si n'hi ha algun que no, no es canvia cap i es respon amb HTTP 400.
- *     tags: [Pagaments]
- *     security: [{ bearerAuth: [] }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema: { $ref: '#/components/schemas/UpdatePagamentsEstatDTO' }
- *     responses:
- *       200: { description: Pagaments actualitzats }
- *       400: { description: Algun pagament no existeix o no està en estat PENDENT }
- */
-router.patch('/paid', ...adminOnly, (req, res) => controller.markPaid(req, res));
-
-/**
- * @swagger
- * /api/pagaments/canceled:
- *   patch:
- *     summary: Marca com a ANULLAT els pagaments indicats (només si estan PENDENTS)
- *     description: >
- *       Un pagament cancel·lat no té data de pagament: només es canvia l'estat.
- *       Tots els pagaments han d'estar en estat PENDENT: si n'hi ha algun que no,
- *       no es canvia cap i es respon amb HTTP 400.
- *     tags: [Pagaments]
- *     security: [{ bearerAuth: [] }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema: { $ref: '#/components/schemas/UpdatePagamentsEstatDTO' }
- *     responses:
- *       200: { description: Pagaments actualitzats }
- *       400: { description: Algun pagament no existeix o no està en estat PENDENT }
- */
-router.patch('/canceled', ...adminOnly, (req, res) => controller.markCanceled(req, res));
 
 /**
  * @swagger
