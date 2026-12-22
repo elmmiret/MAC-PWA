@@ -25,7 +25,7 @@ import {
     type PagamentWithRelations,
 } from '../repositories/pagament.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
-import { AdminClaimsService } from './adminClaims.service.js';
+import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
 import { RemesaSearchService } from './remesaSearch.service.js';
 import { buildPagamentWhere, hasActivePagamentFilters, parsePagamentFilters } from './pagamentFilters.service.js';
 import { QUOTA_TIPUS_LABELS } from '../config/quota-tipos.js';
@@ -57,7 +57,7 @@ export class PagamentService implements IPagamentService {
     constructor() {
         this.pagamentRepository = new PagamentRepository();
         this.usuariRepository = new UsuariRepository();
-        this.adminClaimsService = new AdminClaimsService();
+        this.adminClaimsService = adminClaimsService;
         this.remesaSearchService = new RemesaSearchService();
     }
 

@@ -191,8 +191,20 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - `GET /api/usuaris/allUsuaris/paginated` — admin only, cursor-paginated non-admin users (see below).
   - `PATCH /api/usuaris/update/:id` — admin only, updates the fields in `UpdateUsuariDTO`.
 - Admin status lives only in the Firebase `admin` custom claim (there is **no** `admin` column in the `Usuari` Prisma model).
-  - `AdminClaimsService` (`src/services/adminClaims.service.ts`) caches the admin UIDs in memory for 5 minutes so listing users does not enumerate all Firebase users on every request.
+  - `AdminClaimsService` (`src/services/adminClaims.service.ts`) caches the admin UIDs in memory for 5 minutes so listing users does not enumerate all Firebase users on every request. The cache lives at **module level** (not in the instance) and the module exports the shared instance `adminClaimsService`: all the services (`categoria`, `usuari`, `pagament`) use it, so there is **one** enumeration per 5 minutes and the invalidation reaches every list.
   - Because `Usuari.firebaseUid` is nullable, the database filter must be `OR: [{ firebaseUid: null }, { firebaseUid: { notIn: [...] } }]`: a plain `notIn` drops users that have never logged in with Google (SQL `NULL NOT IN (...)` is `NULL`).
+
+## Promoting a user to administrator
+
+- `POST /api/auth/set-admin` (`adminOnly`) sets the Firebase `admin` claim of a user and **validates the final state** (`AuthService.setAdmin()`):
+  - The user must **exist in the database** (`UsuariRepository.findByFirebaseUid()`): the claim lives in Firebase but the row is what the app uses. Otherwise HTTP 400 (`No s'ha trobat cap usuari amb aquest identificador de Firebase.`).
+  - The user must **not have payments** (`Un usuari amb pagaments no es pot convertir en administrador.`): an admin is never billed, so its receipts would be orphaned.
+  - The user must **not have a category** (`Un usuari amb categoria no es pot convertir en administrador.`): admins do not appear in the lists, so the category would be lost.
+  - The validation runs **before** touching Firebase, so a rejected promotion never calls `setCustomUserClaims`.
+  - After a successful promotion the service calls `adminClaimsService.invalidate()`: the lists filter the admins with that cache, and without the invalidation the change would not be seen until the 5 minutes expire.
+- The claim only reaches the **promoted user's** token when it is refreshed (the Firebase SDK caches the ID token for about an hour, or until the user signs in again). It is not a problem for the admin who promotes: the promoted user is somebody else.
+- The endpoint only **promotes**; there is no endpoint to revoke the claim.
+- `tests/integration/admin.test.ts` covers the three rejections and the successful promotion (with Firebase mocked), and checks that the cache is invalidated.
 
 ## Cursor pagination for users
 

@@ -1,7 +1,7 @@
 import { Prisma, TDocument, TEstat, TMetodePagament, TSexe } from '@prisma/client';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { CategoriaRepository } from '../repositories/categoria.repository.js';
-import { AdminClaimsService } from './adminClaims.service.js';
+import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
 import { buildUsuariWhere } from './usuariFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
 import { isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
@@ -30,7 +30,7 @@ export class UsuariService implements IUsuariService {
     constructor() {
         this.repository = new UsuariRepository();
         this.categoriaRepository = new CategoriaRepository();
-        this.adminClaimsService = new AdminClaimsService();
+        this.adminClaimsService = adminClaimsService;
     }
 
     // Exposa només els camps permesos per l'API i evita retornar directament
