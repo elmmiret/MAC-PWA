@@ -189,6 +189,13 @@ export interface UsuarisPaginatsFiltersDTO {
     entrenador?: boolean;
     // Només usuaris sense categoria (categoriaId = null).
     senseCategoria?: boolean;
+    // Text buscat al correu principal (coincidència parcial).
+    email?: string;
+    // Mètode de pagament per defecte de l'usuari (SEPA, efectiu, Bizum o transferència).
+    metodePagamentDefecte?: MetodePagament;
+    // Rang de dates de naixement (AAAA-MM-DD).
+    dataNaixementInici?: string;
+    dataNaixementFi?: string;
     dataInscripcioInici?: string;
     dataInscripcioFi?: string;
     dataBaixaInici?: string;

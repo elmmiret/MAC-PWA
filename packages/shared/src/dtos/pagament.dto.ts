@@ -182,6 +182,9 @@ export interface PagamentsPaginatsFiltersDTO {
     // Rang de dates de pagament (AAAA-MM-DD): només aplica als pagaments pagats.
     dataPagamentInici?: string;
     dataPagamentFi?: string;
+    // Rang de dates de venciment del rebut (AAAA-MM-DD).
+    dataLimitInici?: string;
+    dataLimitFi?: string;
     // Només els pagaments el venciment dels quals ja ha passat (dataLimit anterior
     // a l'inici del dia d'avui).
     vencuts?: boolean;

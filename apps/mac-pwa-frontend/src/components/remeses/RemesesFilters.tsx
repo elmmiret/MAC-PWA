@@ -39,6 +39,30 @@ export function RemesesFilters({ filters, today, activeCount, onFiltersChange, o
           }
         />
       </FilterGroup>
+
+      <FilterGroup title="Creació i enviament" columns={2}>
+        <DateRangeGroup
+          id="remeses-creacio"
+          legend="Data de creació"
+          start={filters.createdAtInici}
+          end={filters.createdAtFi}
+          today={today}
+          onChange={(createdAtInici, createdAtFi) =>
+            onFiltersChange({ ...filters, createdAtInici, createdAtFi })
+          }
+        />
+
+        <DateRangeGroup
+          id="remeses-enviat"
+          legend="Data d'enviament"
+          start={filters.enviatElInici}
+          end={filters.enviatElFi}
+          today={today}
+          onChange={(enviatElInici, enviatElFi) =>
+            onFiltersChange({ ...filters, enviatElInici, enviatElFi })
+          }
+        />
+      </FilterGroup>
     </CollapsibleFiltersPanel>
   );
 }

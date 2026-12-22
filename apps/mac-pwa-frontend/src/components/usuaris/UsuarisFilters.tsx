@@ -1,4 +1,5 @@
-import type { CategoriaResponseDTO } from 'shared';
+import type { CategoriaResponseDTO, MetodePagament } from 'shared';
+import { METODE_PAGAMENT_OPTIONS } from '../../lib/pagaments-filters';
 import type { UsuarisFiltersState } from '../../lib/usuaris-filters';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
 import { DateRangeGroup } from '../filters/DateRangeGroup';
@@ -16,6 +17,7 @@ interface UsuarisFiltersProps {
   activeCount: number;
   onCercaInputChange: (value: string) => void;
   onNumeroSociInputChange: (value: string) => void;
+  onEmailInputChange: (value: string) => void;
   onFiltersChange: (filters: UsuarisFiltersState) => void;
   onClear: () => void;
 }
@@ -29,6 +31,7 @@ export function UsuarisFilters({
   activeCount,
   onCercaInputChange,
   onNumeroSociInputChange,
+  onEmailInputChange,
   onFiltersChange,
   onClear,
 }: UsuarisFiltersProps) {
@@ -38,7 +41,7 @@ export function UsuarisFilters({
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
-      <FilterGroup title="Cerca" columns={2}>
+      <FilterGroup title="Cerca" columns={3}>
         <FilterField
           id="usuaris-filtre-numero-soci"
           label="Número de soci"
@@ -72,9 +75,26 @@ export function UsuarisFilters({
             onChange={(event) => onCercaInputChange(event.target.value)}
           />
         </FilterField>
+
+        <FilterField
+          id="usuaris-filtre-email"
+          label="Correu"
+          hint="Busca pel correu principal de l’usuari."
+        >
+          <input
+            id="usuaris-filtre-email"
+            type="search"
+            className={filterInputClasses}
+            value={filters.email}
+            maxLength={100}
+            autoComplete="off"
+            placeholder=""
+            onChange={(event) => onEmailInputChange(event.target.value)}
+          />
+        </FilterField>
       </FilterGroup>
 
-      <FilterGroup title="Categoria" columns={3}>
+      <FilterGroup title="Categoria" columns={4}>
         <FilterField
           id="usuaris-filtre-categoria"
           label="Categoria"
@@ -94,6 +114,22 @@ export function UsuarisFilters({
             <option value="">Totes les categories</option>
             {categories.map((categoria) => (
               <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
+            ))}
+          </select>
+        </FilterField>
+
+        <FilterField id="usuaris-filtre-metode" label="Mètode de pagament">
+          <select
+            id="usuaris-filtre-metode"
+            className={filterInputClasses}
+            value={filters.metodePagamentDefecte}
+            onChange={(event) =>
+              update({ metodePagamentDefecte: event.target.value as MetodePagament | '' })
+            }
+          >
+            <option value="">Tots els mètodes</option>
+            {METODE_PAGAMENT_OPTIONS.map((opcio) => (
+              <option key={opcio.value} value={opcio.value}>{opcio.label}</option>
             ))}
           </select>
         </FilterField>
@@ -120,7 +156,15 @@ export function UsuarisFilters({
         />
       </FilterGroup>
 
-      <FilterGroup title="Dates" columns={3}>
+      <FilterGroup title="Dates" columns={4}>
+        <DateRangeGroup
+          id="usuaris-filtre-data-naixement"
+          legend="Data de naixement"
+          start={filters.dataNaixementInici}
+          end={filters.dataNaixementFi}
+          today={today}
+          onChange={(dataNaixementInici, dataNaixementFi) => update({ dataNaixementInici, dataNaixementFi })}
+        />
         <DateRangeGroup
           id="usuaris-filtre-data-inscripcio"
           legend="Data d’inscripció"

@@ -371,6 +371,20 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *           example: "2026-12-31"
  *         description: Només pagaments pagats fins aquesta data (AAAA-MM-DD)
  *       - in: query
+ *         name: dataLimitInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-01"
+ *         description: Només pagaments que vencen a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataLimitFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només pagaments que vencen fins aquesta data (AAAA-MM-DD)
+ *       - in: query
  *         name: vencuts
  *         required: false
  *         schema:

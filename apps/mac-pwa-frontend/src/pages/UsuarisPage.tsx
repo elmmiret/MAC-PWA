@@ -81,9 +81,15 @@ export function UsuarisPage() {
   // Els dos camps de text (nom i número de soci) tenen el seu prop retard.
   const cercaDebounced = useDebouncedValue(filters.cerca, 300);
   const numeroSociDebounced = useDebouncedValue(filters.numeroSoci, 300);
+  const emailDebounced = useDebouncedValue(filters.email, 300);
   const queryFilters = useMemo(
-    () => ({ ...filters, cerca: cercaDebounced, numeroSoci: numeroSociDebounced }),
-    [filters, cercaDebounced, numeroSociDebounced],
+    () => ({
+      ...filters,
+      cerca: cercaDebounced,
+      numeroSoci: numeroSociDebounced,
+      email: emailDebounced,
+    }),
+    [filters, cercaDebounced, numeroSociDebounced, emailDebounced],
   );
 
   const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
@@ -175,6 +181,15 @@ export function UsuarisPage() {
 
   // El número de soci es fa igual que la cerca: és un camp de text i no ha de
   // generar una entrada d'historial per cada tecla.
+  // El correu també és un camp de text: es fa igual que la cerca.
+  function handleEmailChange(email: string) {
+    clearSelection();
+    setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, email }), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
   function handleNumeroSociChange(numeroSoci: string) {
     clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, numeroSoci }), {
@@ -479,6 +494,7 @@ export function UsuarisPage() {
         activeCount={activeFilterCount}
         onCercaInputChange={handleCercaChange}
         onNumeroSociInputChange={handleNumeroSociChange}
+        onEmailInputChange={handleEmailChange}
         onFiltersChange={handleFiltersChange}
         onClear={handleClearFilters}
       />

@@ -134,6 +134,12 @@ export interface RemesesPaginatsFiltersDTO {
     // Rang de dates de cobrament (AAAA-MM-DD).
     dataCobramentInici?: string;
     dataCobramentFi?: string;
+    // Rang de dates de creació de la remesa (AAAA-MM-DD).
+    createdAtInici?: string;
+    createdAtFi?: string;
+    // Rang de dates d'enviament al banc (AAAA-MM-DD).
+    enviatElInici?: string;
+    enviatElFi?: string;
 }
 
 // Paràmetres de consulta acceptats per la paginació de remeses.

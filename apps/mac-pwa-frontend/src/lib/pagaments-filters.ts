@@ -70,6 +70,9 @@ export type PagamentsFiltersState = {
   // Rang de dates de pagament.
   dataPagamentInici: string;
   dataPagamentFi: string;
+  // Rang de dates de venciment.
+  dataLimitInici: string;
+  dataLimitFi: string;
   // Només els pagaments el venciment dels quals ja ha passat.
   vencuts: boolean;
   // Usuari exacte del pagament. El diàleg de pagaments d'un usuari el fixa; a la
@@ -94,6 +97,8 @@ export const EMPTY_PAGAMENTS_FILTERS: PagamentsFiltersState = {
   dataCreacioFi: '',
   dataPagamentInici: '',
   dataPagamentFi: '',
+  dataLimitInici: '',
+  dataLimitFi: '',
   vencuts: false,
   usuariId: '',
 };
@@ -116,6 +121,8 @@ const FILTER_PARAM_KEYS = [
   'dataCreacioFi',
   'dataPagamentInici',
   'dataPagamentFi',
+  'dataLimitInici',
+  'dataLimitFi',
   'vencuts',
 ] as const;
 
@@ -155,6 +162,8 @@ export function parsePagamentsFilters(searchParams: URLSearchParams): PagamentsF
     dataCreacioFi: searchParams.get('dataCreacioFi') ?? '',
     dataPagamentInici: searchParams.get('dataPagamentInici') ?? '',
     dataPagamentFi: searchParams.get('dataPagamentFi') ?? '',
+    dataLimitInici: searchParams.get('dataLimitInici') ?? '',
+    dataLimitFi: searchParams.get('dataLimitFi') ?? '',
     vencuts: searchParams.get('vencuts') === 'true',
     // El filtre per usuari no viu a la URL: només el diàleg de pagaments d'un
     // usuari el fixa.
@@ -185,6 +194,8 @@ export function mergePagamentsFilters(
     dataCreacioFi: filters.dataCreacioFi,
     dataPagamentInici: filters.dataPagamentInici,
     dataPagamentFi: filters.dataPagamentFi,
+    dataLimitInici: filters.dataLimitInici,
+    dataLimitFi: filters.dataLimitFi,
     // El filtre només s'escriu a la URL quan està activat.
     vencuts: filters.vencuts ? 'true' : '',
   });
@@ -215,6 +226,8 @@ export function buildPagamentsApiQuery(filters: PagamentsFiltersState, limit: nu
   if (filters.dataCreacioFi) params.set('dataCreacioFi', filters.dataCreacioFi);
   if (filters.dataPagamentInici) params.set('dataPagamentInici', filters.dataPagamentInici);
   if (filters.dataPagamentFi) params.set('dataPagamentFi', filters.dataPagamentFi);
+  if (filters.dataLimitInici) params.set('dataLimitInici', filters.dataLimitInici);
+  if (filters.dataLimitFi) params.set('dataLimitFi', filters.dataLimitFi);
   if (filters.vencuts) params.set('vencuts', 'true');
   if (filters.usuariId) params.set('usuariId', filters.usuariId);
 
@@ -240,6 +253,7 @@ export function countActivePagamentsFilters(filters: PagamentsFiltersState): num
     // Cada rang de dates compta com un sol filtre.
     dataCreacio: filterRangeValue(filters.dataCreacioInici, filters.dataCreacioFi),
     dataPagament: filterRangeValue(filters.dataPagamentInici, filters.dataPagamentFi),
+    dataLimit: filterRangeValue(filters.dataLimitInici, filters.dataLimitFi),
     vencuts: filters.vencuts ? 'true' : '',
   });
 }

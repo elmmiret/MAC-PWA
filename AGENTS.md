@@ -109,7 +109,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - `POST /api/remeses` (body `CreateRemesaDTO`: `nom`, `dataCobrament` + the filters) creates the remittance **in a transaction**: the remittance row is created and the receipts move to `EN_REMESA` with their `remesaId`, or nothing is created at all.
   - The `MsgId` is `buildMsgId()` (`REM` + timestamp + 12 characters) and the `CtrlSum` is computed in integer cents (`sumCents`), so the total is exact.
   - Without the club configuration (`ConfiguracioClub`) there is no remittance: the XML could not be built.
-- `GET /api/remeses/paginated` returns `PaginatedRemesesResponseDTO` (`{ data, nextCursor, total }`) with the filters `estat`, `cerca` (name or `MsgId`) and the `dataCobrament` range. The cursor is the generic timestamp cursor of `src/utils/pagination.ts` (`encodeTimestampCursor`), the same one the payments use.
+- `GET /api/remeses/paginated` returns `PaginatedRemesesResponseDTO` (`{ data, nextCursor, total }`) with the filters `estat`, `cerca` (name or `MsgId`), the `dataCobrament` range, the `createdAt` range (when the remittance was created) and the `enviatEl` range (when it was sent to the bank). The cursor is the generic timestamp cursor of `src/utils/pagination.ts` (`encodeTimestampCursor`), the same one the payments use.
 - `GET /api/remeses/{id}` returns the **summary** of the remittance (`RemesaDetallDTO`, the same fields as `RemesaResponseDTO`). It does **not** return the receipts: the detail dialog lists them with the **paginated payments endpoint** (`GET /api/pagaments/paginated?remesaId=…`), so a remittance with many receipts does not have to load them all at once. The receipts are only loaded by `GET /api/remeses/{id}/xml`, which needs them to build the file.
   - `RemesaRepository.findByIdResumen()` is the query used by the summary; `findById()` (with the receipts) is only used by the XML.
 - `GET /api/remeses/{id}/xml` downloads the `pain.008` file. The XML is **generated from the stored data** (the remittance, its receipts, the users' bank data and the club configuration), so the file that is sent to the bank and the one that is downloaded again are always the same. The `CreDtTm` is the creation timestamp of the remittance, not the moment of the download.
@@ -151,6 +151,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 
 - `tests/integration/flux-sepa.test.ts` walks the whole administrator journey in one test: the club configuration, the generation of the receipts, the preview, the creation of the remittance, the XML, the sending, the reconciliation, a **late return** (a `PAGAT` receipt marked as returned, keeping its `remesaId`), the retry (a new receipt with `numeroIntent = 2`) and the cancellation of a remittance (the receipt goes back to `PENDENT`).
 - It is the regression test of the whole system: if any of the phases breaks, this test fails.
+- `tests/unit/filtres.test.ts` covers the filter parsers of the three paginated lists (the users' email, default payment method and birth date range, the payments' due date range and the remittances' creation and sent ranges) and their validation errors. They are pure functions: no database is needed.
 - `tests/integration/verificacio-sepa.test.ts` turns the **verification checklist of the specification** (`Documentació.txt`, section 7) into assertions: the length of the SEPA identifiers (≤ 35), the IBAN/NIF validators, the text cleaning, the `CtrlSum` in cents, the idempotency of the generation, the exact tags of the club's XML file, the prevention of a double inclusion in a remittance and the late return.
 
 ## The SEPA kernel (backend)
@@ -231,7 +232,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`, `filterRangeValue`) and `src/components/filters/` are shared by every entity with filters.
   - The shared components of `src/components/filters/`: `CollapsibleFiltersPanel` (the collapsible panel shell), `FilterGroup` (a **titled group** of filters, with a responsive grid of 1 to 4 columns), `FilterField` (label + control + hint), `FilterCheckbox` (the checkbox with its label inside, the aligned pattern), `DateRangeGroup` (the date range fieldset) and `EstatSelector` (the main status selector, generic over the options).
   - `filterStyles.ts` holds the classes of the filter controls (`filterInputClasses`, `filterLabelClasses`, `filterHintClasses`): they are **not** duplicated per file any more.
-  - The panels are **grouped**: the users (*Cerca*, *Categoria*, *Dates*), the payments (*Cerca*, *Quota i cobrament*, *Dates*), the quota configs (*Cerca*, *Temporada i preu*) and the remittances (*Cerca i cobrament*).
+  - The panels are **grouped**: the users (*Cerca*, *Categoria*, *Dates*), the payments (*Cerca*, *Quota i cobrament*, *Dates*), the quota configs (*Cerca*, *Temporada i preu*) and the remittances (*Cerca i cobrament*, *Creació i enviament*).
   - `PagamentsEstatSelector` and `RemesaEstatSelector` are thin wrappers over the shared `EstatSelector`.
   - A **date range counts as one filter** in the counter (`filterRangeValue()`), because the panel shows it with a single control.
 - Frontend: `src/lib/quota-config-filters.ts` also holds the season helpers `sanitizeYear()` (digits only, max 4) and `isValidTemporada()` (complete season, end year = start year + 1). The year inputs are `type="text"` with `inputMode="numeric"`, not `type="number"`, so the browser does not impose its own numeric constraints while the user types.
@@ -241,18 +242,20 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 - `GET /api/usuaris/allUsuaris/paginated` accepts these optional query params (all of them are combined with `AND`):
   - `categoriaId` — exact category (must be a UUID, otherwise HTTP 400).
-  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1` or `cognom2` (words are ANDed, fields are ORed). The email is **not** searched any more: `numeroSoci` is the identifier of the user.
+  - `cerca` — free text, max 100 chars. Split into words; **every** word must appear in `nom`, `cognom1` or `cognom2` (words are ANDed, fields are ORed). The email is **not** searched here: it has its own filter (`email`).
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
+  - `email` — **partial** search on `emailPrincipal` (case-insensitive, the SQL wildcards are escaped). It is a text field, so the frontend **debounces it** (300 ms) like `cerca` and `numeroSoci`.
+  - `metodePagamentDefecte` — `SEPA` | `EFECTIU` | `BIZUM` | `TRANSFERENCIA`: the payment method the user's receipts are created with by default.
   - `numeroSoci` — the **exact** member number (the same split as in the payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
-  - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
+  - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi`, `dataNaixementInici`/`dataNaixementFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
     - Users whose date field is `null` are excluded as soon as a filter on that field is active.
 - Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
 - Filter parsing and the Prisma `where` builder live in `src/services/usuariFilters.service.ts`. Adding a new filter means adding one entry to `SIMPLE_FILTERS` or `DATE_RANGE_FILTERS` (plus the DTO field and the UI control).
 - The filter `where` is combined with the admin-exclusion filter using `AND` (never a spread), because the admin filter is an `OR`.
 - The frontend keeps the filters in the URL (`/usuaris?categoriaId=...&cerca=...&senseCategoria=true`), so they can be shared and survive a reload. The text search is debounced (300 ms) before hitting the API, and the filters are part of the `useInfiniteQuery` key, so changing them resets the pagination to page 1 and keeps one cache entry per filter combination.
-  - The panel has **two separate search fields**: **Número de soci** (the exact number, first) and **Nom complet** (the name, second), in the same order as the payments filters.
+  - The panel has **three separate search fields**: **Número de soci** (the exact number, first), **Nom complet** (the name, second) and **Correu** (the email, third), in the same order as the payments filters.
 - The frontend uses `useInfiniteQuery` with an `IntersectionObserver` sentinel plus a "Carrega més usuaris" button fallback. Loaded pages are kept in the cache (`staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`, no `maxPages`) so scrolling back up never re-requests users that are already loaded.
 
 ## The checkboxes of the users filters
@@ -481,6 +484,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - `preuMinim` / `preuMaxim` — both `>= 0`; `preuMinim > preuMaxim` is rejected.
   - `dataCreacioInici` / `dataCreacioFi` — range over `createdAt` (when the payment was generated).
   - `dataPagamentInici` / `dataPagamentFi` — range over `dataPagament` (only paid payments have it).
+  - `dataLimitInici` / `dataLimitFi` — range over `dataLimit` (the due date).
   - `vencuts` — `true` | `false` (omitted = no filter): only the payments whose due date (`dataLimit`) is **before the start of today** in `Europe/Madrid`. A payment that falls due today is not overdue yet. The value is validated with `assertBoolean()`, so anything other than `true`/`false` is rejected with HTTP 400.
   - `usuariId` — UUID of the user of the payment (**exact** match, not a text search): only that user's payments. It is validated with `assertUuid()`, so an invalid id answers HTTP 400 (`L'identificador de usuari no és vàlid.`). It is used by the user's payments dialog.
   - Date bounds are inclusive and resolved in `Europe/Madrid` (`src/utils/zoned-date.ts`); the end bound cannot be in the future.

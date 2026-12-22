@@ -214,7 +214,16 @@ export function PagamentsFilters({
         </div>
       </FilterGroup>
 
-      <FilterGroup title="Dates" columns={2}>
+      <FilterGroup title="Dates" columns={3}>
+        <DateRangeGroup
+          id="pagaments-filtre-data-venciment"
+          legend="Data de venciment"
+          start={filters.dataLimitInici}
+          end={filters.dataLimitFi}
+          today={today}
+          onChange={(dataLimitInici, dataLimitFi) => update({ dataLimitInici, dataLimitFi })}
+        />
+
         <DateRangeGroup
           id="pagaments-filtre-data-creacio"
           legend="Data de creació"
