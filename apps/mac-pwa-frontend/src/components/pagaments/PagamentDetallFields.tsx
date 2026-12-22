@@ -3,9 +3,11 @@ import type { PagamentDetallDTO, PagamentReintentDTO } from 'shared';
 import { formatCurrency, formatDate, formatDateTime } from '../../lib/format';
 import {
   formatPagamentConcepte,
-  PAGAMENT_DETALL_FIELDS,
+  PAGAMENT_DETALL_GROUPS,
   PAGAMENT_DETALL_LABELS,
+  type PagamentDetallCamp,
 } from '../../lib/pagaments';
+import { DetallGroups, DetallSectionTitle } from '../ui/DetallGroups';
 import { PagamentStatusIcon } from './PagamentStatusIcon';
 
 interface PagamentDetallFieldsProps {
@@ -31,7 +33,7 @@ function LlistaReintents({ reintents }: { reintents: PagamentReintentDTO[] }) {
 }
 
 // Valor d'un camp del detall, amb el format que li correspon.
-function formatDetallValue(field: keyof PagamentDetallDTO, pagament: PagamentDetallDTO): ReactNode {
+function formatDetallValue(field: PagamentDetallCamp, pagament: PagamentDetallDTO): ReactNode {
   switch (field) {
     case 'preu':
     case 'quotaConfigPreuBase':
@@ -54,8 +56,6 @@ function formatDetallValue(field: keyof PagamentDetallDTO, pagament: PagamentDet
           {pagament.estat}
         </span>
       );
-    case 'reintents':
-      return <LlistaReintents reintents={pagament.reintents} />;
     default: {
       const value = pagament[field] as string | number | null | undefined;
       if (value === null || value === undefined || value === '') return '—';
@@ -64,20 +64,25 @@ function formatDetallValue(field: keyof PagamentDetallDTO, pagament: PagamentDet
   }
 }
 
-// Bloc de dades del pagament. Té el mateix format que el diàleg de l'usuari
-// (`UsuariDetails`): una llista de camps (etiqueta i valor) separada per línies.
+// Bloc de dades del pagament, agrupat en seccions (pagament, usuari, quota,
+// categoria i remesa) i amb els reintents al final. Té el mateix format que el
+// diàleg de l'usuari (`UsuariDetails`).
 export function PagamentDetallFields({ pagament }: PagamentDetallFieldsProps) {
   return (
-    <dl className="divide-y divide-muted">
-      {PAGAMENT_DETALL_FIELDS.map((field) => (
-        <div
-          key={field}
-          className="grid gap-1 px-5 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)] sm:gap-5 sm:px-6"
-        >
-          <dt className="text-sm font-medium text-text-secondary">{PAGAMENT_DETALL_LABELS[field]}</dt>
-          <dd className="min-w-0 break-words text-sm text-text">{formatDetallValue(field, pagament)}</dd>
+    <>
+      <DetallGroups
+        groups={PAGAMENT_DETALL_GROUPS}
+        labels={PAGAMENT_DETALL_LABELS}
+        values={pagament}
+        renderValue={(field, values) => formatDetallValue(field, values)}
+      />
+
+      <section>
+        <DetallSectionTitle title="Reintents" />
+        <div className="px-5 py-3 sm:px-6">
+          <LlistaReintents reintents={pagament.reintents} />
         </div>
-      ))}
-    </dl>
+      </section>
+    </>
   );
 }

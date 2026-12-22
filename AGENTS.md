@@ -343,6 +343,8 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
+- The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
+- Both dialogs (the user and the payment) render their fields with the **shared component** `src/components/ui/DetallGroups.tsx`: each group is a section with its title (`DetallSectionTitle`) and its fields are rows (`grid gap-1 px-5 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]`) inside a `<dl className="divide-y divide-muted">`.
 
 ## The users table
 
@@ -524,8 +526,9 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
   - The `reintents` array lists the receipts that were created as a retry of this one (the retry chain), with their state, amount, due date and SEPA reference.
   - The repository has its own include for the detail (`pagamentDetallInclude`): the list query stays lean.
 - `PagamentDetallDialog` (`src/components/pagaments/PagamentDetallDialog.tsx`) shows the detail in a native `<dialog>` with **the same structure as the user dialog** (`UsuariDialog`): header with the identity of the receipt, body with the list of fields and footer with the main action.
-  - The fields are rendered by `PagamentDetallFields` with the same layout as `UsuariDetails`: a `<dl className="divide-y divide-muted">` where each field is a row (`grid gap-1 px-5 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]`) with the label and the value.
-  - The labels live in `PAGAMENT_DETALL_LABELS` (`src/lib/pagaments.ts`) and follow the same pattern as `USUARI_FIELD_LABELS`: the keys are the fields of the DTO, so adding a field to `PagamentDetallDTO` forces labelling it.
+  - The fields are rendered by `PagamentDetallFields` **grouped in sections** (`PAGAMENT_DETALL_GROUPS` in `src/lib/pagaments.ts`): *Pagament*, *Usuari*, *Quota*, *Categoria* and *Remesa SEPA*, plus the *Reintents* at the end. Each section has its title above the fields.
+  - The **identifiers are not shown** (the id of the receipt, of the user, of the quota, of the category, of the remittance and of the original receipt): they are not useful for the administrator. The `MsgId` of the remittance and the SEPA reference (`EndToEndId`) **are** shown, because they are the references the bank uses.
+  - The labels live in `PAGAMENT_DETALL_LABELS` (`src/lib/pagaments.ts`) and follow the same pattern as `USUARI_FIELD_LABELS`: the keys are the fields that are shown, so no shown field can be left unlabelled.
   - The footer has the **"Edita el pagament"** button, which opens the existing `PagamentEditDialog` (only for `PENDENT` receipts: the backend does not allow editing the others). `PagamentEditDialog` takes a structural subset of the payment (`PagamentEditable`), so it works with both the list and the detail.
 - The row of the payments table (and of the user's payments dialog) opens the detail: the data of the row is a **button** (`PagamentDetailsButton`) with an accessible name.
 - The detail is loaded with `useQuery` and the key `['pagaments', 'detall', id]`: the prefix `['pagaments']` is invalidated by `invalidateUsuarisDependents()` and `invalidateRemesesDependents()`, so the dialog refreshes itself after a change.

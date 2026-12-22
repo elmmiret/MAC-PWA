@@ -1,6 +1,64 @@
 import type { UsuariResponseDTO } from 'shared';
 import { formatDate, formatDateTime } from './format';
 
+// Els camps de l'usuari, agrupats en seccions. Cada secció té el seu títol al
+// diàleg d'informació. L'ordre dels camps dins d'un grup és el del DTO.
+export const USUARI_DETALL_GROUPS = [
+  {
+    title: 'Identificació',
+    fields: [
+      'numeroSoci',
+      'id',
+      'firebaseUid',
+      'usuariFamiliarId',
+      'emailPrincipal',
+      'emailSecundari',
+      'imatgePerfil',
+      'telefonPrincipal',
+      'telefonSecundari',
+    ],
+  },
+  {
+    title: 'Dades personals',
+    fields: ['nom', 'cognom1', 'cognom2', 'sexe', 'dataNaixement', 'LocalitatNaixement'],
+  },
+  {
+    title: 'adreça',
+    fields: ['adreca', 'codiPostal', 'poblacio'],
+  },
+  {
+    title: 'Documentació',
+    fields: ['tipusDocument', 'numeroDocument', 'numeroLlicencia', 'numAbPatronat'],
+  },
+  {
+    title: 'Tutor legal',
+    fields: ['nomTutor', 'emailTutor', 'tipusDocumentTutor', 'numeroDocumentTutor'],
+  },
+  {
+    title: 'Club i inscripció',
+    fields: ['categoriaId', 'entrenador', 'admin', 'dataInscripcio', 'dataBaixa', 'dataAltaProva'],
+  },
+  {
+    title: 'Dades bancàries',
+    fields: [
+      'metodePagamentDefecte',
+      'iban',
+      'nomTitularCompte',
+      'dniTitularCompte',
+      'idMandat',
+      'dataSignaturaMandat',
+    ],
+  },
+  {
+    title: 'Pagaments',
+    fields: ['pagamentsPendents', 'pagamentIds'],
+  },
+  {
+    title: 'Registre',
+    fields: ['createdAt', 'updatedAt'],
+  },
+] as const satisfies readonly { title: string; fields: readonly (keyof UsuariResponseDTO)[] }[];
+
 export const USUARI_FIELD_LABELS = {
   numeroSoci: 'Número de soci',
   id: 'Identificador',

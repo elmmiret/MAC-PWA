@@ -54,45 +54,91 @@ export function formatPagamentConcepte(concepte: string, createdAt?: string): st
   return `${base}, generat el ${formatDate(createdAt)}`;
 }
 
+// Els camps del detall d'un pagament, agrupats en seccions. Cada secció té el seu
+// títol al diàleg.
+//
+// Els identificadors (l'id del rebut, el de l'usuari, el de la quota, el de la
+// categoria, el de la remesa i el del rebut original) **no es mostren**: no són
+// útils per a l'administrador i només ocupen espai.
+export const PAGAMENT_DETALL_GROUPS = [
+  {
+    title: 'Pagament',
+    fields: [
+      'preu',
+      'estat',
+      'metodePagament',
+      'periodeFacturacio',
+      'numeroIntent',
+      'tipusSequencia',
+      'dataLimit',
+      'dataPagament',
+      'retornatEl',
+      'motiuRetorn',
+      'idExtremAExtrem',
+      'concepte',
+      'createdAt',
+      'updatedAt',
+    ],
+  },
+  {
+    title: 'Usuari',
+    fields: [
+      'usuariNumeroSoci',
+      'usuariNom',
+      'usuariEmail',
+      'usuariMetodePagamentDefecte',
+      'usuariIban',
+      'usuariNomTitularCompte',
+      'usuariDniTitularCompte',
+    ],
+  },
+  {
+    title: 'Quota',
+    fields: ['quotaConfigNom', 'quotaConfigTipus', 'quotaConfigPreuBase'],
+  },
+  {
+    title: 'Categoria',
+    fields: ['categoriaTipus'],
+  },
+  {
+    title: 'Remesa SEPA',
+    fields: ['remesaNom', 'remesaIdMissatge', 'remesaEstat'],
+  },
+] as const satisfies readonly { title: string; fields: readonly (keyof PagamentDetallDTO)[] }[];
+
+// Els camps que es mostren al diàleg.
+export type PagamentDetallCamp = (typeof PAGAMENT_DETALL_GROUPS)[number]['fields'][number];
+
 // Etiquetes dels camps del detall d'un pagament. El patró és el mateix que el
-// dels usuaris (`USUARI_FIELD_LABELS`): les claus són els camps del DTO, de
-// manera que afegir un camp al DTO obliga a etiquetar-lo.
+// dels usuaris (`USUARI_FIELD_LABELS`): les claus són els camps que es mostren,
+// de manera que no es pot oblidar etiquetar-ne cap.
 export const PAGAMENT_DETALL_LABELS = {
-  id: 'Identificador',
   preu: 'Import',
   estat: 'Estat',
-  dataPagament: 'Pagat el',
-  dataLimit: 'Venciment',
-  concepte: 'Concepte',
   metodePagament: 'Mètode de pagament',
-  tipusSequencia: 'Seqüència SEPA',
   periodeFacturacio: 'Període facturat',
   numeroIntent: 'Intent',
-  idExtremAExtrem: 'Referència SEPA',
-  remesaId: 'Remesa (ID)',
-  remesaNom: 'Remesa',
-  remesaIdMissatge: 'MsgId de la remesa',
-  remesaEstat: 'Estat de la remesa',
-  pagamentReintentatId: 'Rebut original',
+  tipusSequencia: 'Seqüència SEPA',
+  dataLimit: 'Venciment',
+  dataPagament: 'Pagat el',
   retornatEl: 'Retornat el',
   motiuRetorn: 'Motiu del retorn',
-  usuariId: 'Usuari (ID)',
+  idExtremAExtrem: 'Referència SEPA',
+  concepte: 'Concepte',
+  createdAt: 'Creat',
+  updatedAt: 'Darrera actualització',
   usuariNumeroSoci: 'Número de soci',
-  usuariEmail: 'Correu de l’usuari',
-  usuariNom: 'Nom de l’usuari',
+  usuariNom: 'Nom',
+  usuariEmail: 'Correu',
+  usuariMetodePagamentDefecte: 'Mètode per defecte',
   usuariIban: 'IBAN',
   usuariNomTitularCompte: 'Titular del compte',
   usuariDniTitularCompte: 'DNI/NIE del titular',
-  usuariMetodePagamentDefecte: 'Mètode de pagament per defecte',
-  quotaConfigId: 'Quota (ID)',
   quotaConfigNom: 'Quota',
   quotaConfigTipus: 'Tipus de quota',
   quotaConfigPreuBase: 'Preu base de la quota',
-  categoriaId: 'Categoria (ID)',
   categoriaTipus: 'Categoria',
-  reintents: 'Reintents',
-  createdAt: 'Creat',
-  updatedAt: 'Darrera actualització',
-} satisfies Record<keyof PagamentDetallDTO, string>;
-
-export const PAGAMENT_DETALL_FIELDS = Object.keys(PAGAMENT_DETALL_LABELS) as (keyof PagamentDetallDTO)[];
+  remesaNom: 'Remesa',
+  remesaIdMissatge: 'MsgId de la remesa',
+  remesaEstat: 'Estat de la remesa',
+} satisfies Record<PagamentDetallCamp, string>;
