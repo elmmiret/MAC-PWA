@@ -311,7 +311,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - `POST /api/categories/create` validates `tipus` against the `TCategoria` enum (case-insensitive, trimmed): an unknown value returns HTTP 400 with `El tipus «X» no és una categoria vàlida. Els tipus vàlids són: …`. A duplicated `tipus` returns 400 with `Ja existeix una categoria amb el tipus «X».` (the service translates the Prisma `P2002` error).
 - `anyNaixement` is **never sent by the client**: `CategoriaService.computeAnyNaixement()` fills it for the 10 official categories (`CATEGORIES_OFICIALS`: `SUB_8` … `MASTER`) and leaves it empty for `G_A_S`, `INDIVIDUAL` and `NO_ATLETA`.
 - `PATCH /api/categories/edit/{id}` only accepts `diesActivitat`, `horaEntrada`, `horaSortida` and `detalls`. **`tipus` is not editable** (it is unique and part of the identity of the category), so a mistake when creating means deleting and recreating the category.
-- Runtime constants for the frontend live in `src/lib/categorias.ts` (`CATEGORIA_TIPUS`, `CATEGORIA_TIPUS_LABELS`, `CATEGORIES_OFICIALS`, `DIES_SETMANA` with the `Dl`/`Dt`/`Dc`/`Dj`/`Dv` abbreviations). The `shared` package only exports the `CategoriaTipus` and `DiesSetmana` **types**; the backend validates against the Prisma enums.
+- Runtime constants for the frontend live in `src/lib/categorias.ts` (`CATEGORIA_TIPUS`, `CATEGORIA_TIPUS_LABELS`, `CATEGORIES_OFICIALS`, `DIES_SETMANA` with the `Dl`/`Dt`/`Dm`/`Dj`/`Dv` abbreviations and `formatAnysNaixement()`). The `shared` package only exports the `CategoriaTipus` and `DiesSetmana` **types**; the backend validates against the Prisma enums.
 
 ## Assigning categories to users
 
@@ -326,10 +326,11 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 - `CategoriesPage` (`/categories`, admin only) has a **Nova Categoria** button in the header (same style as *Nova Quota*) and a pencil button per row.
 - The pencil sits in a narrow column at the far left of the table, without a visible header (`<th scope="col">` with only `sr-only` text), and in the header of the mobile cards. It uses the shared `src/components/ui/EditIconButton.tsx` (inline SVG, 44×44 px), also used by `QuotesConfigPage`.
-- `src/components/categorias/DiesActivitatSelector.tsx` is the selector of the five day "balls" (`Dl`, `Dt`, `Dc`, `Dj`, `Dv`), shared by the create and the edit dialogs:
+- `src/components/categorias/DiesActivitatSelector.tsx` is the selector of the five day "balls" (`Dl`, `Dt`, `Dm`, `Dj`, `Dv`), shared by the create and the edit dialogs:
   - Always rendered in canonical order and centered (`justify-center`).
   - Each ball is `aria-pressed`, 44×44 px, and its accessible name includes the visible abbreviation (`"Dilluns (Dl)"`, WCAG 2.5.3).
-- `src/components/categorias/DiesActivitatBadges.tsx` is the **read-only** version used in the *Dies* column of the table and in the mobile cards: the five balls are always shown, with the days of the category filled in. They are `<span>`, not buttons, so they cannot be selected; the balls are `aria-hidden` and an `sr-only` text carries the full day names (or `Sense dies definits`).
+- `src/components/categorias/DiesActivitatText.tsx` is the **read-only** version used in the *Dies* column of the table and in the mobile cards: the days are shown **as text** (the abbreviations separated by commas, e.g. «Dl, Dm»), not as balls. The visible text is `aria-hidden` and an `sr-only` text carries the full day names (or `Sense dies definits`).
+- The **years of birth** are shown as a **range** (`formatAnysNaixement()` in `src/lib/categorias.ts`): from the smallest year to the largest one (e.g. «2016–2018»), because enumerating them took the whole cell.
 - `src/components/categorias/CategoriaDialog.tsx` (create) disables in the `tipus` select the categories that already exist, and never sends `anyNaixement`. `src/components/categorias/CategoriaEditDialog.tsx` (edit) only sends `diesActivitat`, `horaEntrada`, `horaSortida` and `detalls`; the `tipus` is shown as read-only because the backend does not allow changing it.
 - Both dialogs require the two hours or none, and `horaEntrada <= horaSortida` (the backend validates it too).
 - After creating or editing, the page invalidates `['categories', user?.id]`, which is the same key `QuotesConfigPage` uses for its category dropdown, so both are refreshed.
@@ -574,7 +575,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 
 ## Athletes of a category
 
-- Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`.
+- Clicking a row of `CategoriesPage` (or the number in the *Usuaris* column, which is a real button for keyboard users) opens `src/components/categorias/CategoriaAtletesDialog.tsx`, titled `Atletes <tipus>`. Under the number of athletes, the header shows the **details of the category** (`CategoriaResponseDTO.detalls`).
 - The modal lists the athletes of that category with `useInfiniteQuery` on `/usuaris/allUsuaris/paginated` and the `categoriaId` filter (same page size, stale time and gc time as `UsuarisPage`).
 - Columns: two titleless icon buttons, `Número de soci` (the member number in bold and the full name below it) and `Pagaments pendents` (amber clock + number when `pagamentsPendents > 0`, green tick otherwise, both centered).
 - The first button navigates to `/usuaris?numeroSoci=<numeroSoci>` (the *Número de soci* filter) and the second one to `/pagaments?numeroSoci=<numeroSoci>`; both close the modal first. When the user has no `numeroSoci` (legacy), the page is opened without any filter.

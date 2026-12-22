@@ -132,6 +132,7 @@
 
     -Afegir tests unitaris
     -Al registrar un Usuari, just al fer click al boto de registrar, que en comptes de redirigir a la pagina principal o al que actualment redirigeixi, que aparegui el dialog per a editar l'Usuari primer (per a editar algun camp de l'Usuari que no s'ha pogut omplir amb el registre). Quan es tanqui o es guardi l'edició d'aquest dialog d'edició de l'Usuari just despres de registrarlo, que redirigeixi a la pagina d'Usuaris, que es a la que anteriorment estaba l'Usuari (crec que es el comportament actual)
+    -Al dialog amb la informació d'un Pagament, que la estructura sigui la mateixa pero vull que els atributs relacionats tinguin un titol per a saber de que son. Per exemple, amb l'estrcutra actual, vull tots els atributs relacionats amb el Pagament juntes i amb una fila al damunt seu amb el text 'Pagament', el mateix amb la seva Categoria, etc.
 
 
     - DONE ---> Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls

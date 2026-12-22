@@ -156,6 +156,9 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
               ? `${total} ${total === 1 ? 'atleta' : 'atletes'} de la categoria`
               : 'Carregant els atletes…'}
           </p>
+          {categoria.detalls ? (
+            <p className="mt-1 break-words text-sm text-text-secondary">{categoria.detalls}</p>
+          ) : null}
         </div>
         <button
           type="button"
