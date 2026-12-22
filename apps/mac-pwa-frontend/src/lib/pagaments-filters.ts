@@ -1,5 +1,5 @@
 import type { MetodePagament, PagamentEstat, PagamentsPaginatsFiltersDTO, QuotaTipus } from 'shared';
-import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import { countActiveFilterValues, filterRangeValue, mergeFilterParams } from './urlFilters';
 import { isValidPeriodeFacturacio } from './pagaments';
 
 // Estat dels pagaments (han de coincidir amb l'enum TEstat de Prisma).
@@ -237,10 +237,9 @@ export function countActivePagamentsFilters(filters: PagamentsFiltersState): num
     remesaNom: filters.remesaNom,
     preuMinim: filters.preuMinim,
     preuMaxim: filters.preuMaxim,
-    dataCreacioInici: filters.dataCreacioInici,
-    dataCreacioFi: filters.dataCreacioFi,
-    dataPagamentInici: filters.dataPagamentInici,
-    dataPagamentFi: filters.dataPagamentFi,
+    // Cada rang de dates compta com un sol filtre.
+    dataCreacio: filterRangeValue(filters.dataCreacioInici, filters.dataCreacioFi),
+    dataPagament: filterRangeValue(filters.dataPagamentInici, filters.dataPagamentFi),
     vencuts: filters.vencuts ? 'true' : '',
   });
 }

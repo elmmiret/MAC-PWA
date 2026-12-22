@@ -1,5 +1,5 @@
 import type { RemesaEstat } from 'shared';
-import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import { countActiveFilterValues, filterRangeValue, mergeFilterParams } from './urlFilters';
 
 // Estat d'una remesa (han de coincidir amb l'enum TEstatRemesa de Prisma).
 export const REMESA_ESTATS: readonly RemesaEstat[] = ['GENERADA', 'ENVIADA', 'CONCILIADA', 'ANULLADA'];
@@ -88,8 +88,8 @@ export function buildRemesesApiQuery(filters: RemesesFiltersState, limit: number
 export function countActiveRemesesFilters(filters: RemesesFiltersState): number {
   return countActiveFilterValues({
     cerca: filters.cerca,
-    dataCobramentInici: filters.dataCobramentInici,
-    dataCobramentFi: filters.dataCobramentFi,
+    // El rang de dates compta com un sol filtre.
+    dataCobrament: filterRangeValue(filters.dataCobramentInici, filters.dataCobramentFi),
   });
 }
 

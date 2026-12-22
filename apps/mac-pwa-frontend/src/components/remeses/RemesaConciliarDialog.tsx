@@ -4,6 +4,8 @@ import type { RemesaDetallDTO } from 'shared';
 import { ApiError, apiGet, apiPost } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { FilterField } from '../filters/FilterField';
+import { filterInputClasses } from '../filters/filterStyles';
 import { formatCurrency } from '../../lib/format';
 import { EMPTY_PAGAMENTS_FILTERS } from '../../lib/pagaments-filters';
 import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
@@ -17,7 +19,7 @@ interface RemesaConciliarDialogProps {
   onConciliada: (resposta: { pagats: number; retornats: number }) => void;
 }
 
-const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
+
 
 export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: RemesaConciliarDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -175,49 +177,40 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
         {remesa ? (
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-numero-soci">
-                  Número de soci
-                </label>
+              <FilterField id="remesa-conciliar-numero-soci" label="Número de soci">
                 <input
                   id="remesa-conciliar-numero-soci"
                   type="text"
                   autoComplete="off"
-                  className={inputClasses}
+                  className={filterInputClasses}
                   value={numeroSoci}
                   onChange={(event) => setNumeroSoci(event.target.value)}
                 />
-              </div>
+              </FilterField>
 
-              <div>
-                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-cerca">
-                  Nom complet
-                </label>
+              <FilterField id="remesa-conciliar-cerca" label="Nom complet">
                 <input
                   id="remesa-conciliar-cerca"
                   type="search"
                   autoComplete="off"
                   placeholder="Busca el rebut"
-                  className={inputClasses}
+                  className={filterInputClasses}
                   value={cerca}
                   onChange={(event) => setCerca(event.target.value)}
                 />
-              </div>
+              </FilterField>
 
-              <div>
-                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-referencia">
-                  Referència SEPA
-                </label>
+              <FilterField id="remesa-conciliar-referencia" label="Referència SEPA">
                 <input
                   id="remesa-conciliar-referencia"
                   type="search"
                   autoComplete="off"
                   placeholder="EndToEndId"
-                  className={inputClasses}
+                  className={filterInputClasses}
                   value={referencia}
                   onChange={(event) => setReferencia(event.target.value)}
                 />
-              </div>
+              </FilterField>
             </div>
 
             <p className="text-xs text-text-secondary">
@@ -270,7 +263,7 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
                           type="text"
                           maxLength={255}
                           placeholder="p. ex. AM04 - Saldo insuficient"
-                          className={inputClasses}
+                          className={filterInputClasses}
                           value={retornats[pagament.id] ?? ''}
                           onChange={(event) =>
                             setRetornats((current) => ({ ...current, [pagament.id]: event.target.value }))

@@ -228,7 +228,12 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
 - `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference). It also holds `MAX_SEARCH_LENGTH` (100) and `escapeLike()`, shared by the text searches of users and quota configs.
 - `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
-- Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`) and `src/components/filters/CollapsibleFiltersPanel.tsx` (collapsible panel shell) are shared by every entity with filters.
+- Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`, `filterRangeValue`) and `src/components/filters/` are shared by every entity with filters.
+  - The shared components of `src/components/filters/`: `CollapsibleFiltersPanel` (the collapsible panel shell), `FilterGroup` (a **titled group** of filters, with a responsive grid of 1 to 4 columns), `FilterField` (label + control + hint), `FilterCheckbox` (the checkbox with its label inside, the aligned pattern), `DateRangeGroup` (the date range fieldset) and `EstatSelector` (the main status selector, generic over the options).
+  - `filterStyles.ts` holds the classes of the filter controls (`filterInputClasses`, `filterLabelClasses`, `filterHintClasses`): they are **not** duplicated per file any more.
+  - The panels are **grouped**: the users (*Cerca*, *Categoria*, *Dates*), the payments (*Cerca*, *Quota i cobrament*, *Dates*), the quota configs (*Cerca*, *Temporada i preu*) and the remittances (*Cerca i cobrament*).
+  - `PagamentsEstatSelector` and `RemesaEstatSelector` are thin wrappers over the shared `EstatSelector`.
+  - A **date range counts as one filter** in the counter (`filterRangeValue()`), because the panel shows it with a single control.
 - Frontend: `src/lib/quota-config-filters.ts` also holds the season helpers `sanitizeYear()` (digits only, max 4) and `isValidTemporada()` (complete season, end year = start year + 1). The year inputs are `type="text"` with `inputMode="numeric"`, not `type="number"`, so the browser does not impose its own numeric constraints while the user types.
 - The `shared` package compiles as CommonJS, so it may only export **types**; runtime constants (e.g. the quota types) live in the frontend and the backend validates against the Prisma enums.
 
@@ -516,7 +521,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - `src/lib/pagaments-filters.ts` holds the filter state, the URL round-trip (`parsePagamentsFilters` / `mergePagamentsFilters`), the API query (`buildPagamentsApiQuery`) and the active-filter counter. **Every** filter is written to the URL (`FILTER_PARAM_KEYS`) except `usuariId`, which only the user's payments dialog sets. The `periodeFacturacio` is only **sent to the API** when it has the `AAAA-MM` format, so that a half-typed period does not cause a HTTP 400. The runtime constants (`ESTAT_SELECTOR_OPTIONS`) live in the frontend because the `shared` package only exports types.
 - The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
 - The list is loaded with the shared hook `src/components/pagaments/usePagamentsList.ts` (a `useInfiniteQuery` on `/pagaments/paginated` plus the `IntersectionObserver` sentinel and the "Carrega més pagaments" button of `src/components/pagaments/PagamentsPagination.tsx`); `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`. The **same hook** is used by the user's payments dialog and by the two dialogs of a remittance, so there is only one implementation of the pagination.
-- `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users and payments filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
+- `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users, payments and remittances filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
 
 ## The detail of a payment
 

@@ -1,4 +1,4 @@
-import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import { countActiveFilterValues, filterRangeValue, mergeFilterParams } from './urlFilters';
 
 export { todayInAppTimeZone } from './date';
 
@@ -125,7 +125,17 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
 
 // Número de filtres actius (per mostrar-ho al botó del panell).
 export function countActiveUsuarisFilters(filters: UsuarisFiltersState): number {
-  return countActiveFilterValues(filters);
+  return countActiveFilterValues({
+    categoriaId: filters.categoriaId,
+    cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
+    entrenador: filters.entrenador,
+    senseCategoria: filters.senseCategoria,
+    // Cada rang de dates compta com un sol filtre.
+    dataInscripcio: filterRangeValue(filters.dataInscripcioInici, filters.dataInscripcioFi),
+    dataBaixa: filterRangeValue(filters.dataBaixaInici, filters.dataBaixaFi),
+    dataAltaProva: filterRangeValue(filters.dataAltaProvaInici, filters.dataAltaProvaFi),
+  });
 }
 
 export function hasActiveUsuarisFilters(filters: UsuarisFiltersState): boolean {

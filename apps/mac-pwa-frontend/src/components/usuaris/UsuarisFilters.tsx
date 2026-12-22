@@ -2,6 +2,10 @@ import type { CategoriaResponseDTO } from 'shared';
 import type { UsuarisFiltersState } from '../../lib/usuaris-filters';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
 import { DateRangeGroup } from '../filters/DateRangeGroup';
+import { FilterCheckbox } from '../filters/FilterCheckbox';
+import { FilterField } from '../filters/FilterField';
+import { FilterGroup } from '../filters/FilterGroup';
+import { filterInputClasses } from '../filters/filterStyles';
 
 interface UsuarisFiltersProps {
   filters: UsuarisFiltersState;
@@ -15,9 +19,6 @@ interface UsuarisFiltersProps {
   onFiltersChange: (filters: UsuarisFiltersState) => void;
   onClear: () => void;
 }
-
-const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
-const labelClasses = 'block text-sm font-medium text-text';
 
 export function UsuarisFilters({
   filters,
@@ -37,46 +38,55 @@ export function UsuarisFilters({
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
-      <div className="grid gap-4 md:grid-cols-3">
-        <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-numero-soci">Número de soci</label>
+      <FilterGroup title="Cerca" columns={2}>
+        <FilterField
+          id="usuaris-filtre-numero-soci"
+          label="Número de soci"
+          hint="El número ha de coincidir sencer: «2» no correspon al «12»."
+        >
           <input
             id="usuaris-filtre-numero-soci"
             type="text"
-            className={inputClasses}
+            className={filterInputClasses}
             value={numeroSociInput}
             maxLength={100}
             autoComplete="off"
             placeholder=""
             onChange={(event) => onNumeroSociInputChange(event.target.value)}
           />
-          <p className="mt-1.5 text-xs text-text-secondary">
-            El número ha de coincidir sencer: «2» no correspon al «12».
-          </p>
-        </div>
+        </FilterField>
 
-        <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet</label>
+        <FilterField
+          id="usuaris-filtre-cerca"
+          label="Nom complet"
+          hint="Busca pel nom i pels cognoms."
+        >
           <input
             id="usuaris-filtre-cerca"
             type="search"
-            className={inputClasses}
+            className={filterInputClasses}
             value={cercaInput}
             maxLength={100}
             autoComplete="off"
             placeholder=""
             onChange={(event) => onCercaInputChange(event.target.value)}
           />
-          <p className="mt-1.5 text-xs text-text-secondary">
-            Busca pel nom i pels cognoms.
-          </p>
-        </div>
+        </FilterField>
+      </FilterGroup>
 
-        <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-categoria">Categoria</label>
+      <FilterGroup title="Categoria" columns={3}>
+        <FilterField
+          id="usuaris-filtre-categoria"
+          label="Categoria"
+          hint={
+            filters.senseCategoria
+              ? 'El filtre «Sense categoria» i el de categoria no es poden combinar.'
+              : undefined
+          }
+        >
           <select
             id="usuaris-filtre-categoria"
-            className={`${inputClasses} disabled:cursor-not-allowed disabled:opacity-60`}
+            className={`${filterInputClasses} disabled:cursor-not-allowed disabled:opacity-60`}
             value={filters.categoriaId}
             disabled={filters.senseCategoria}
             onChange={(event) => update({ categoriaId: event.target.value })}
@@ -86,50 +96,31 @@ export function UsuarisFilters({
               <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
             ))}
           </select>
-          {filters.senseCategoria ? (
-            <p className="mt-1.5 text-xs text-text-secondary">
-              El filtre «Sense categoria» i el de categoria no es poden combinar.
-            </p>
-          ) : null}
-        </div>
-      </div>
+        </FilterField>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <label
-          htmlFor="usuaris-filtre-entrenador"
-          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors hover:border-brand-400"
-        >
-          <input
-            id="usuaris-filtre-entrenador"
-            type="checkbox"
-            className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-            checked={filters.entrenador}
-            onChange={(event) => update({ entrenador: event.target.checked })}
-          />
-          <span className="text-sm font-medium text-text">Només entrenadors</span>
-        </label>
+        <FilterCheckbox
+          id="usuaris-filtre-entrenador"
+          label="Només entrenadors"
+          checked={filters.entrenador}
+          onChange={(entrenador) => update({ entrenador })}
+        />
 
-        <label
-          htmlFor="usuaris-filtre-sense-categoria"
-          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-200 bg-surface px-3 transition-colors hover:border-brand-400"
-        >
-          <input
-            id="usuaris-filtre-sense-categoria"
-            type="checkbox"
-            className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-            checked={filters.senseCategoria}
-            onChange={(event) => update({
-              senseCategoria: event.target.checked,
+        <FilterCheckbox
+          id="usuaris-filtre-sense-categoria"
+          label="Sense categoria"
+          checked={filters.senseCategoria}
+          onChange={(senseCategoria) =>
+            update({
+              senseCategoria,
               // Los dos filtros son contradictorios: al marcar "Sense categoria"
               // se limpia la categoría seleccionada.
-              categoriaId: event.target.checked ? '' : filters.categoriaId,
-            })}
-          />
-          <span className="text-sm font-medium text-text">Sense categoria</span>
-        </label>
-      </div>
+              categoriaId: senseCategoria ? '' : filters.categoriaId,
+            })
+          }
+        />
+      </FilterGroup>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <FilterGroup title="Dates" columns={3}>
         <DateRangeGroup
           id="usuaris-filtre-data-inscripcio"
           legend="Data d’inscripció"
@@ -154,7 +145,7 @@ export function UsuarisFilters({
           today={today}
           onChange={(dataAltaProvaInici, dataAltaProvaFi) => update({ dataAltaProvaInici, dataAltaProvaFi })}
         />
-      </div>
+      </FilterGroup>
     </CollapsibleFiltersPanel>
   );
 }
