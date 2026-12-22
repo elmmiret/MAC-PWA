@@ -4,6 +4,7 @@ import { getUsuariDisplayName } from '../../lib/usuari';
 import { UsuariAvatar } from './UsuariAvatar';
 import { UsuariDetails } from './UsuariDetails';
 import { UsuariEditForm } from './UsuariEditForm';
+import { PromoteAdminButton } from './PromoteAdminButton';
 
 interface UsuariDialogProps {
   usuari: UsuariResponseDTO;
@@ -11,9 +12,11 @@ interface UsuariDialogProps {
   initialMode: 'view' | 'edit';
   onClose: () => void;
   onUpdated: (usuari: UsuariResponseDTO) => void;
+  // Se pide la promoción a administrador (la página muestra la confirmación).
+  onRequestPromote: (usuari: UsuariResponseDTO) => void;
 }
 
-export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpdated }: UsuariDialogProps) {
+export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpdated, onRequestPromote }: UsuariDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initialMode);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -57,14 +60,17 @@ export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpd
             <p className="break-words text-sm text-text-secondary">{categoryName ?? 'Sense categoria'}</p>
           </div>
         </div>
-        <button
-          type="button"
-          aria-label="Tanca la finestra"
-          onClick={onClose}
-          className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100"
-        >
-          ×
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <PromoteAdminButton usuari={usuari} onClick={() => onRequestPromote(usuari)} />
+          <button
+            type="button"
+            aria-label="Tanca la finestra"
+            onClick={onClose}
+            className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100"
+          >
+            ×
+          </button>
+        </div>
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain">

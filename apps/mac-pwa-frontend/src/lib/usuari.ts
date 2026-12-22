@@ -69,3 +69,19 @@ export function formatUsuariField(field: keyof UsuariResponseDTO, value: UsuariR
   if (DATE_FIELDS.has(field)) return formatDateTime(value as string);
   return String(value);
 }
+
+// Motius pels quals un usuari no es pot promoure a administrador. Són les mateixes
+// regles que aplica el backend (AuthService.setAdmin): un administrador no cobra
+// rebuts, no apareix a les llistes i ha de tenir un compte de Firebase.
+export function getPromoteAdminBlockedReason(usuari: UsuariResponseDTO): string | null {
+  if (!usuari.firebaseUid) {
+    return 'L’usuari no ha iniciat sessió mai amb Google: no té compte de Firebase.';
+  }
+  if (usuari.pagamentIds.length > 0) {
+    return 'L’usuari té pagaments i no es pot promoure a administrador.';
+  }
+  if (usuari.categoriaId) {
+    return 'L’usuari té categoria i no es pot promoure a administrador.';
+  }
+  return null;
+}

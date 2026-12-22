@@ -206,6 +206,14 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - The endpoint only **promotes**; there is no endpoint to revoke the claim.
 - `tests/integration/admin.test.ts` covers the three rejections and the successful promotion (with Firebase mocked), and checks that the cache is invalidated.
 
+## The button that promotes a user to administrator
+
+- The button lives in the **users table** (a narrow column between the payments and the delete ones) and in the **header of the user dialog** (`UsuariDialog`).
+- The rules are **duplicated in the frontend** (`getPromoteAdminBlockedReason()` in `src/lib/usuari.ts`) so the button can be disabled with an explanation, without a round trip. The backend applies the same rules (`AuthService.setAdmin()`), so the frontend never blocks a valid promotion.
+- The promotion calls `POST /api/auth/set-admin` with the `firebaseUid` of the user (`SetAdminDTO`). The **response is only a message**: the promoted user is no longer in the list, so the frontend invalidates the lists instead of patching the row.
+- The **confirmation lives in the page** (`UsuarisPage`), never inside the user dialog: the page owns the mutation (`useMutation`), the `ConfirmDialog` and the error message (`role="alert"` inside the dialog). The user dialog only asks the page to promote (`onRequestPromote`).
+- After the promotion the page calls `invalidateUsuarisDependents()`: the promoted user disappears from the users list (the admins are filtered by their Firebase claim) and the *Usuaris* counter of the categories changes.
+
 ## Cursor pagination for users
 
 - `GET /api/usuaris/allUsuaris/paginated` returns `PaginatedUsuarisResponseDTO` (`{ data, nextCursor, total }`).
@@ -349,6 +357,10 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - The name, the avatar and the category are a single button (the whole row opens the user details dialog); the pencil opens the same dialog in edit mode.
 - The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?numeroSoci=<numeroSoci>`.
+- The **promote to administrator** button is a shield with a check (`ShieldCheckIcon` in `src/components/icons.tsx`, the button in `src/components/ui/PromoteAdminIconButton.tsx` and the domain wrapper in `src/components/usuaris/PromoteAdminButton.tsx`). It sits in a narrow column **between the payments and the delete** ones, and it is also in the **header of the user dialog** (`UsuariDialog`), next to the close button.
+  - It is **disabled** (with the reason in the `title`) when the user cannot be promoted: `getPromoteAdminBlockedReason()` in `src/lib/usuari.ts` replicates the backend rules (no Firebase account, has payments, has a category).
+  - The **confirmation dialog is in the page** (`UsuarisPage`), not nested inside the user dialog: the page owns the mutation, the `ConfirmDialog` and the error message. Two sibling modal dialogs are the safe pattern (a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer).
+  - On success the page closes the user dialog, shows the message and calls `invalidateUsuarisDependents()`: a promoted user **disappears from the lists** (the admins are not shown) and the category counters change.
 - The **delete** button is the shared `src/components/ui/DeleteIconButton.tsx` (red inline SVG) in a narrow column at the **very end** of the table, with a `<th scope="col">` that only has `sr-only` text. The mobile card shows it next to the trainer switch.
   - `ConfirmDialog` asks for confirmation and warns that the operation cannot be undone: the user's payments are deleted (`Pagament.usuariId` is `ON DELETE CASCADE`), the users who had them as a family member lose the link (`ON DELETE SET NULL`) and their Google account is deleted if they had logged in.
   - `DELETE /api/usuaris/{id}` (admin only) also deletes the Firebase user, so the row disappears optimistically and the list is invalidated afterwards.
