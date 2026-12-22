@@ -402,6 +402,34 @@ router.get('/paginated', ...adminOnly, (req, res) => controller.getAllPaginated(
 
 /**
  * @swagger
+ * /api/pagaments/detall/{id}:
+ *   get:
+ *     summary: Obté el detall complet d'un pagament
+ *     description: >
+ *       Tota la informació del rebut: l'import i l'estat, les dates, el concepte,
+ *       la referència SEPA, la remesa on ha entrat, les dades de l'usuari (amb les
+ *       dades bancàries) i els reintents del cobrament.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Detall del pagament
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PagamentDetallDTO'
+ *       400: { description: El pagament no existeix }
+ *       403: { description: Es requereixen permisos d'administrador }
+ */
+router.get('/detall/:id', ...adminOnly, (req, res) => controller.getDetall(req, res));
+
+/**
+ * @swagger
  * /api/pagaments/{ususariId}:
  *   get:
  *     summary: Obté els pagaments d'un usuari amb la informació completa

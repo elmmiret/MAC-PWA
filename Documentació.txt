@@ -106,7 +106,7 @@
 
     PRIMORDIAL:
 
-    -Afegir un quadrat seleccionador al crear un Usuari (al dialog per a crear un Usuari, damunt de l'IBAN), que si l'Usuari a crear es major d'edat (a partir de la data de naixement que s'introdueix), que es pugui seleccionar per a omplir les dades del tutor legal, en comptes de fer si o sí a l'Usuari el titular del compte (aixi no cal editar el perfil si no es vol que el titular del compte sigui el propi Usuari creat, quan es major d'edat).
+    - DONE ---> Afegir un quadrat seleccionador al crear un Usuari (al dialog per a crear un Usuari, damunt de l'IBAN), que si l'Usuari a crear es major d'edat (a partir de la data de naixement que s'introdueix), que es pugui seleccionar per a omplir les dades del tutor legal, en comptes de fer si o sí a l'Usuari el titular del compte (aixi no cal editar el perfil si no es vol que el titular del compte sigui el propi Usuari creat, quan es major d'edat).
     -Afegir boto per a eliminar QuotesConfig sense pagaments relacionats (l'endpoint i la logica ja existeix, nomes implementar el boto per a borrar les quotesConfig seleccionades)
     - DONE ---> Problema!!!! Al voler marcar un Pagament com a PAGAT o ANULAT a mà, apareix error 'El pagament no existeix' (si que deixa editar, pero fer el que he dit no) tampoc funciona la funcio per a fer el mateix pero seleccionant els Pagaments amb els quadrats selectors de l'esquerra de la taula  (botons 'Marca com a pagats' i 'Marca com a cancel·lats')
     -Filtre per numero de soci a Pagaments NO FUNCIONA !!! cambiar-ho a tots els llocs on s'apliqui aquest filtre (quan es busca per NUMERO DE SOCI ha de coincidir tot l'string amb el numero, no nomes una part, si busco '2' que no aparegui el 22 o el 32, nomes el dos. Ademés, el filtre solapa la busqueda del nom amb el del numero de soci, aixi que vull que a tots els llocs on s'implementi aquest filtre de 'Nom complet / Número de soci', que es separi i que cada un dels dos camps tingui el seu lloc per a ser introduit, no tot al mateix lloc pq hi ha solapaments que no vull (vull que primer vagi el de numero de soci i a la seva dreta el del nom complet)
@@ -117,8 +117,6 @@
 
     - DONE ---> Un Pagament anul·lat no es pot reintentar ara mateix (si la logica ho permet, que es pugui fer) NO FER RES ja que al tornar a crear pagaments per al mateix període del qual shan cancelat els Pagaments, permet fer nous Pagaments com els anul·lats, sense duplicar els pendents o pagats, així que ja està bé (permet tornar a generar els Pagaments anul·lats d'un Període)
     -Deprecated de la terminal
-    -Afegir tests unitaris
-
     - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren) de les taules:
         - Usuaris:
         - Pagaments:
@@ -131,6 +129,10 @@
         - Pagaments:
         - Remeses:
         - QuotesConfig:
+
+    -Afegir tests unitaris
+    -Al registrar un Usuari, just al fer click al boto de registrar, que en comptes de redirigir a la pagina principal o al que actualment redirigeixi, que aparegui el dialog per a editar l'Usuari primer (per a editar algun camp de l'Usuari que no s'ha pogut omplir amb el registre). Quan es tanqui o es guardi l'edició d'aquest dialog d'edició de l'Usuari just despres de registrarlo, que redirigeixi a la pagina d'Usuaris, que es a la que anteriorment estaba l'Usuari (crec que es el comportament actual)
+
 
     - DONE ---> Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
     - Endpoint per a poder editar un Usuari NO ha de deixar editar: id, firebaseUid, correuPrincipal, entrenador (hi ha un endpoint concret per aixo), nom, cognom1 y cognom2.

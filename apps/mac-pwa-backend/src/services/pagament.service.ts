@@ -7,6 +7,7 @@ import type {
     GeneracioPagamentsResponseDTO,
     MarcarRetornatDTO,
     MePagamentResponseDTO,
+    PagamentDetallDTO,
     PagamentListResponseDTO,
     PagamentResponseDTO,
     PagamentsPaginatsFiltersDTO,
@@ -428,6 +429,59 @@ export class PagamentService implements IPagamentService {
 
     // Edita un rebut pendent: l'import i el mètode de pagament (per exemple, un
     // descompte o un canvi a efectiu).
+    // Detall complet d'un rebut: tota la informació que necessita l'administrador
+    // per decidir què fer amb el pagament.
+    async getDetall(id: string): Promise<PagamentDetallDTO> {
+        const pagament = await this.pagamentRepository.findByIdWithDetall(id);
+        if (!pagament) {
+            throw new Error('El pagament no existeix.');
+        }
+
+        const reintents = await this.pagamentRepository.findReintents(pagament.id);
+
+        const usuariNom = [pagament.usuari.nom, pagament.usuari.cognom1, pagament.usuari.cognom2]
+            .filter((part): part is string => Boolean(part && part.trim()))
+            .join(' ');
+
+        return {
+            id: pagament.id,
+            preu: pagament.preu,
+            estat: pagament.estat,
+            dataPagament: pagament.dataPagament?.toISOString() ?? null,
+            dataLimit: pagament.dataLimit.toISOString(),
+            concepte: pagament.concepte,
+            metodePagament: pagament.metodePagament,
+            tipusSequencia: pagament.tipusSequencia,
+            periodeFacturacio: pagament.periodeFacturacio,
+            numeroIntent: pagament.numeroIntent,
+            idExtremAExtrem: pagament.idExtremAExtrem,
+            remesaId: pagament.remesaId,
+            remesaNom: pagament.remesa?.nom ?? null,
+            remesaIdMissatge: pagament.remesa?.idMissatge ?? null,
+            remesaEstat: pagament.remesa?.estat ?? null,
+            pagamentReintentatId: pagament.pagamentReintentatId,
+            retornatEl: pagament.retornatEl?.toISOString() ?? null,
+            motiuRetorn: pagament.motiuRetorn,
+            usuariId: pagament.usuari.id,
+            usuariNumeroSoci: pagament.usuari.numeroSoci,
+            usuariEmail: pagament.usuari.emailPrincipal,
+            usuariNom: usuariNom || null,
+            usuariIban: pagament.usuari.iban,
+            usuariNomTitularCompte: pagament.usuari.nomTitularCompte,
+            usuariDniTitularCompte: pagament.usuari.dniTitularCompte,
+            usuariMetodePagamentDefecte: pagament.usuari.metodePagamentDefecte,
+            quotaConfigId: pagament.quotaConfig.id,
+            quotaConfigNom: pagament.quotaConfig.nom,
+            quotaConfigTipus: pagament.quotaConfig.tipus,
+            quotaConfigPreuBase: pagament.quotaConfig.preuBase,
+            categoriaId: pagament.quotaConfig.categoria.id,
+            categoriaTipus: pagament.quotaConfig.categoria.tipus,
+            reintents,
+            createdAt: pagament.createdAt.toISOString(),
+            updatedAt: pagament.updatedAt.toISOString(),
+        };
+    }
+
     async update(id: string, dto: UpdatePagamentDTO): Promise<PagamentListResponseDTO> {
         const pagament = await this.pagamentRepository.findByIdWithRelations(id);
         if (!pagament) {

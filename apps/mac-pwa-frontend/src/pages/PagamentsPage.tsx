@@ -33,7 +33,8 @@ import { PagamentRetryButton } from '../components/pagaments/PagamentRetryButton
 import { PagamentEditDialog } from '../components/pagaments/PagamentEditDialog';
 import { PagamentRetornatDialog } from '../components/pagaments/PagamentRetornatDialog';
 import { PagamentCreateDialog } from '../components/pagaments/PagamentCreateDialog';
-import { PagamentDetails } from '../components/pagaments/PagamentDetails';
+import { PagamentDetailsButton } from '../components/pagaments/PagamentDetailsButton';
+import { PagamentDetallDialog } from '../components/pagaments/PagamentDetallDialog';
 import { formatPagamentConcepte } from '../lib/pagaments';
 import { PagamentStatusIcon } from '../components/pagaments/PagamentStatusIcon';
 import { TableHeader } from '../components/ui/TableHeader';
@@ -154,6 +155,7 @@ function AdminPagaments() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [retornatId, setRetornatId] = useState<string | null>(null);
+  const [detallId, setDetallId] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
@@ -606,7 +608,7 @@ function AdminPagaments() {
                       />
                     </td>
                     <th scope="row" className="px-5 py-5 text-left font-normal">
-                      <PagamentDetails pagament={pagament} />
+                      <PagamentDetailsButton pagament={pagament} onOpen={() => setDetallId(pagament.id)} />
                     </th>
                     <td className="px-5 py-5 text-center align-middle">
                       <PagamentStatusIcon estat={pagament.estat} />
@@ -647,7 +649,7 @@ function AdminPagaments() {
                     aria-label={`Selecciona el pagament de ${pagament.usuariNumeroSoci ?? pagament.usuariEmail}`}
                   />
                   <div className="min-w-0 flex-1">
-                    <PagamentDetails pagament={pagament} />
+                    <PagamentDetailsButton pagament={pagament} onOpen={() => setDetallId(pagament.id)} />
                   </div>
                   <PagamentStatusIcon estat={pagament.estat} />
                 </div>
@@ -710,6 +712,10 @@ function AdminPagaments() {
             void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
           }}
         />
+      ) : null}
+
+      {detallId ? (
+        <PagamentDetallDialog pagamentId={detallId} onClose={() => setDetallId(null)} />
       ) : null}
 
       {editId ? (

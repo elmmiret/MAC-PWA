@@ -515,6 +515,16 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The list is loaded with the shared hook `src/components/pagaments/usePagamentsList.ts` (a `useInfiniteQuery` on `/pagaments/paginated` plus the `IntersectionObserver` sentinel and the "Carrega més pagaments" button of `src/components/pagaments/PagamentsPagination.tsx`); `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`. The **same hook** is used by the user's payments dialog and by the two dialogs of a remittance, so there is only one implementation of the pagination.
 - `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users and payments filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
 
+## The detail of a payment
+
+- `GET /api/pagaments/detall/{id}` (admin only) returns `PagamentDetallDTO`: **all** the information of a receipt, so the admin can decide what to do with it (mark it paid, cancel it, retry it or leave it pending).
+  - The route is declared **before** `GET /api/pagaments/:ususariId` (the order of the routes matters: a two-segment path before a one-segment one).
+  - The DTO has the data of the receipt (amount, state, method, period, attempt, SEPA sequence, dates, SEPA reference, return reason), the data of the **user** (number, name, email, default method and the **bank data**: IBAN, holder and DNI/NIE), the quota (name, type, base price, category) and the **remittance** (name, `MsgId` and state).
+  - The `reintents` array lists the receipts that were created as a retry of this one (the retry chain), with their state, amount, due date and SEPA reference.
+  - The repository has its own include for the detail (`pagamentDetallInclude`): the list query stays lean.
+- `PagamentDetallDialog` (`src/components/pagaments/PagamentDetallDialog.tsx`) shows the detail in a native `<dialog>`. The row of the payments table (and of the user's payments dialog) opens it: the data of the row is a **button** (`PagamentDetailsButton`) with an accessible name.
+- The detail is loaded with `useQuery` and the key `['pagaments', 'detall', id]`: the prefix `['pagaments']` is invalidated by `invalidateUsuarisDependents()` and `invalidateRemesesDependents()`, so the dialog refreshes itself after a change.
+
 ## Payment rows and row actions
 
 - The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:

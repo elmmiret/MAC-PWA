@@ -17,7 +17,8 @@ import { PagamentsFilters } from '../pagaments/PagamentsFilters';
 import { PagamentsEstatSelector } from '../pagaments/PagamentsEstatSelector';
 import { PagamentsPagination } from '../pagaments/PagamentsPagination';
 import { usePagamentsList } from '../pagaments/usePagamentsList';
-import { PagamentDetails } from '../pagaments/PagamentDetails';
+import { PagamentDetailsButton } from '../pagaments/PagamentDetailsButton';
+import { PagamentDetallDialog } from '../pagaments/PagamentDetallDialog';
 import { PagamentRowActions } from '../pagaments/PagamentRowActions';
 import { PagamentEditDialog } from '../pagaments/PagamentEditDialog';
 import { PagamentRetornatDialog } from '../pagaments/PagamentRetornatDialog';
@@ -41,6 +42,7 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
   const [success, setSuccess] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [retornatId, setRetornatId] = useState<string | null>(null);
+  const [detallId, setDetallId] = useState<string | null>(null);
 
   // Els filtres són locals del diàleg (no viuen a la URL): l'usuari ja és fixat
   // pel filtre usuariId, que no es mostra.
@@ -217,7 +219,11 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
                   {pagaments.map((pagament) => (
                     <tr key={pagament.id} className="align-top hover:bg-brand-50/60">
                       <th scope="row" className="px-4 py-4 text-left font-normal">
-                        <PagamentDetails pagament={pagament} showUsuari={false} />
+                        <PagamentDetailsButton
+                          pagament={pagament}
+                          showUsuari={false}
+                          onOpen={() => setDetallId(pagament.id)}
+                        />
                       </th>
                       <td className="px-4 py-4 text-center align-middle">
                         <PagamentStatusIcon estat={pagament.estat} />
@@ -248,6 +254,10 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
           </>
         ) : null}
       </div>
+
+      {detallId ? (
+        <PagamentDetallDialog pagamentId={detallId} onClose={() => setDetallId(null)} />
+      ) : null}
 
       {editId ? (
         <PagamentEditDialog
