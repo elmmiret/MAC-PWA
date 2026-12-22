@@ -60,7 +60,7 @@ const EDIT_FIELDS: readonly FieldDefinition[] = [
   { name: 'metodePagamentDefecte', label: 'Mètode de pagament', type: 'metode', section: 'bancaria', hint: 'Com es paguen els rebuts d’aquest usuari per defecte.' },
   { name: 'iban', label: 'IBAN', type: 'text', wide: true, section: 'bancaria', hint: 'IBAN del compte del titular, sense espais.' },
   { name: 'nomTitularCompte', label: 'Titular del compte', type: 'text', section: 'bancaria', hint: 'Nom complet del titular. En els menors, el del tutor legal.' },
-  { name: 'nifTitularCompte', label: 'NIF del titular', type: 'text', section: 'bancaria', hint: 'DNI, NIE o NIF del titular del compte.' },
+  { name: 'dniTitularCompte', label: 'DNI/NIE del titular', type: 'text', section: 'bancaria', hint: 'DNI o NIE del titular del compte.' },
   { name: 'idMandat', label: 'Número de mandat', type: 'text', section: 'bancaria', hint: 'Referència de l’orden de domiciliació. Es genera automàticament i es pot editar.' },
   { name: 'dataSignaturaMandat', label: 'Data de signatura del mandat', type: 'date', section: 'bancaria', hint: 'Data en què es va signar el full d’inscripció.' },
 ];
@@ -117,11 +117,11 @@ function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
     adreca: nullableText(values.adreca),
     codiPostal: nullableText(values.codiPostal),
     poblacio: nullableText(values.poblacio),
-    tipusDocument: values.tipusDocument === '' ? null : values.tipusDocument as 'DNI' | 'NIF',
+    tipusDocument: values.tipusDocument === '' ? null : values.tipusDocument as 'DNI' | 'NIE',
     numeroDocument: nullableText(values.numeroDocument),
     nomTutor: nullableText(values.nomTutor),
     emailTutor: nullableText(values.emailTutor),
-    tipusDocumentTutor: values.tipusDocumentTutor === '' ? null : values.tipusDocumentTutor as 'DNI' | 'NIF',
+    tipusDocumentTutor: values.tipusDocumentTutor === '' ? null : values.tipusDocumentTutor as 'DNI' | 'NIE',
     numeroDocumentTutor: nullableText(values.numeroDocumentTutor),
     numAbPatronat: values.numAbPatronat === '' ? null : Number(values.numAbPatronat),
     dataInscripcio: nullableDateTime(values.dataInscripcio),
@@ -131,7 +131,7 @@ function buildUpdateDto(values: FormValues): UpdateUsuariDTO {
     // Dades bancàries de la domiciliació SEPA.
     metodePagamentDefecte: values.metodePagamentDefecte as MetodePagament,
     nomTitularCompte: nullableText(values.nomTitularCompte),
-    nifTitularCompte: nullableText(values.nifTitularCompte),
+    dniTitularCompte: nullableText(values.dniTitularCompte),
     idMandat: nullableText(values.idMandat),
     dataSignaturaMandat: values.dataSignaturaMandat || null,
   } satisfies UpdateUsuariDTO;
@@ -165,20 +165,20 @@ function validateForm(values: FormValues, usuari: UsuariResponseDTO): string | n
   const campsDelPaquet = [
     values.iban.trim(),
     values.nomTitularCompte.trim(),
-    values.nifTitularCompte.trim(),
+    values.dniTitularCompte.trim(),
     values.idMandat.trim(),
   ];
   const campsEmplenats = campsDelPaquet.filter((valor) => valor !== '').length;
   if (campsEmplenats !== 0 && campsEmplenats !== campsDelPaquet.length) {
-    return 'Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s’han d’emplenar totes o cap.';
+    return 'Les dades bancàries (IBAN, titular del compte, DNI/NIE del titular i número de mandat) s’han d’emplenar totes o cap.';
   }
 
   if (canviaASepa) {
     if (!values.nomTitularCompte.trim()) {
       return 'Un usuari amb domiciliació SEPA necessita el nom del titular del compte.';
     }
-    if (!values.nifTitularCompte.trim()) {
-      return 'Un usuari amb domiciliació SEPA necessita el NIF del titular del compte.';
+    if (!values.dniTitularCompte.trim()) {
+      return 'Un usuari amb domiciliació SEPA necessita el DNI/NIE del titular del compte.';
     }
     if (!values.idMandat.trim()) {
       return 'Un usuari amb domiciliació SEPA necessita el número de mandat.';
@@ -188,16 +188,16 @@ function validateForm(values: FormValues, usuari: UsuariResponseDTO): string | n
     }
   }
 
-  // L'IBAN i el NIF només es validen si el valor ha canviat o si l'usuari passa
+  // L'IBAN i el DNI/NIE només es validen si el valor ha canviat o si l'usuari passa
   // a-SEPA: les dades antigues no han de bloquejar altres edicions.
   const ibanCanviat = normalizeIban(values.iban) !== normalizeIban(usuari.iban ?? '');
   if (values.iban.trim() && (ibanCanviat || canviaASepa) && !validarIban(values.iban)) {
     return 'L’IBAN no és vàlid.';
   }
 
-  const nifCanviat = values.nifTitularCompte.trim() !== (usuari.nifTitularCompte ?? '').trim();
-  if (values.nifTitularCompte.trim() && (nifCanviat || canviaASepa) && !validarNif(values.nifTitularCompte)) {
-    return 'El NIF del titular del compte no és vàlid.';
+  const dniCanviat = values.dniTitularCompte.trim() !== (usuari.dniTitularCompte ?? '').trim();
+  if (values.dniTitularCompte.trim() && (dniCanviat || canviaASepa) && !validarNif(values.dniTitularCompte)) {
+    return 'El DNI/NIE del titular del compte no és vàlid.';
   }
 
   return null;
@@ -286,7 +286,7 @@ function UsuariEditField({ field, usuari, value, onChange, feedback }: UsuariEdi
         <select {...sharedProps} defaultValue={defaultValue}>
           <option value="">Sense especificar</option>
           <option value="DNI">DNI</option>
-          <option value="NIF">NIF</option>
+          <option value="NIE">NIE</option>
         </select>
       ) : null}
       {field.type === 'metode' ? (
@@ -308,12 +308,12 @@ function UsuariEditField({ field, usuari, value, onChange, feedback }: UsuariEdi
           inputMode={field.name === 'codiPostal' ? 'numeric' : undefined}
           maxLength={
             field.name === 'iban' ? 34
-              : field.name === 'nifTitularCompte' ? 20
+              : field.name === 'dniTitularCompte' ? 20
                 : field.name === 'idMandat' ? 35
                   : field.name === 'nomTitularCompte' ? 70
                     : undefined
           }
-          spellCheck={['emailSecundari', 'numeroDocument', 'numeroDocumentTutor', 'iban', 'nifTitularCompte', 'idMandat'].includes(field.name) ? false : undefined}
+          spellCheck={['emailSecundari', 'numeroDocument', 'numeroDocumentTutor', 'iban', 'dniTitularCompte', 'idMandat'].includes(field.name) ? false : undefined}
         />
       ) : null}
       {feedbackNode}
@@ -335,7 +335,7 @@ export function UsuariEditForm({ usuari, onSaved, onCancel }: UsuariEditFormProp
     (usuari.metodePagamentDefecte as MetodePagament | undefined) ?? 'SEPA',
   );
   const [iban, setIban] = useState(usuari.iban ?? '');
-  const [nif, setNif] = useState(usuari.nifTitularCompte ?? '');
+  const [dni, setDni] = useState(usuari.dniTitularCompte ?? '');
 
   const mutation = useMutation({
     mutationFn: (dto: UpdateUsuariDTO) => apiPatch<UpdateUsuariResponse>(`/usuaris/update/${usuari.id}`, dto),
@@ -350,11 +350,11 @@ export function UsuariEditForm({ usuari, onSaved, onCancel }: UsuariEditFormProp
     if (!error) mutation.mutate(buildUpdateDto(values));
   }
 
-  // Validació en temps real de l'IBAN i del NIF. Si el valor és invàlid però no
+  // Validació en temps real de l'IBAN i del DNI/NIE. Si el valor és invàlid però no
   // s'ha tocat, s'avisa però no s'bloqueja el formulari (igual que al backend).
   const canviaASepa = metode === 'SEPA' && usuari.metodePagamentDefecte !== 'SEPA';
   const ibanCanviat = normalizeIban(iban) !== normalizeIban(usuari.iban ?? '');
-  const nifCanviat = nif.trim() !== (usuari.nifTitularCompte ?? '').trim();
+  const dniCanviat = dni.trim() !== (usuari.dniTitularCompte ?? '').trim();
 
   function bankFeedback(value: string, isValid: boolean, changed: boolean, label: string) {
     if (!value.trim()) return null;
@@ -367,17 +367,17 @@ export function UsuariEditForm({ usuari, onSaved, onCancel }: UsuariEditFormProp
   }
 
   const ibanFeedback = bankFeedback(iban, validarIban(iban), ibanCanviat, 'L’IBAN');
-  const nifFeedback = bankFeedback(nif, validarNif(nif), nifCanviat, 'El NIF');
+  const dniFeedback = bankFeedback(dni, validarNif(dni), dniCanviat, 'El DNI/NIE');
 
   const controlledValues: Partial<Record<EditableField, string>> = {
     metodePagamentDefecte: metode,
     iban,
-    nifTitularCompte: nif,
+    dniTitularCompte: dni,
   };
 
   const feedbacks: Partial<Record<EditableField, { tone: 'ok' | 'error' | 'warning'; text: string } | null>> = {
     iban: ibanFeedback,
-    nifTitularCompte: nifFeedback,
+    dniTitularCompte: dniFeedback,
   };
 
   const generalFields = EDIT_FIELDS.filter((field) => (field.section ?? 'general') === 'general');
@@ -397,7 +397,7 @@ export function UsuariEditForm({ usuari, onSaved, onCancel }: UsuariEditFormProp
             onChange={(value) => {
               if (field.name === 'metodePagamentDefecte') setMetode(value as MetodePagament);
               if (field.name === 'iban') setIban(value);
-              if (field.name === 'nifTitularCompte') setNif(value);
+              if (field.name === 'dniTitularCompte') setDni(value);
             }}
             feedback={feedbacks[field.name]}
           />
@@ -423,7 +423,7 @@ export function UsuariEditForm({ usuari, onSaved, onCancel }: UsuariEditFormProp
                 onChange={(value) => {
                   if (field.name === 'metodePagamentDefecte') setMetode(value as MetodePagament);
                   if (field.name === 'iban') setIban(value);
-                  if (field.name === 'nifTitularCompte') setNif(value);
+                  if (field.name === 'dniTitularCompte') setDni(value);
                 }}
                 feedback={feedbacks[field.name]}
               />

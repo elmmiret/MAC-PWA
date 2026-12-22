@@ -32,7 +32,7 @@ const QUOTA = 'qc-flux-test';
 const USUARI = 'usr-flux-1';
 const PERIODE = '2026-12';
 const IBAN = 'ES9121000418450200051332';
-const NIF = '12345678Z';
+const DNI = '12345678Z';
 const NOM_REMESA = 'Remesa del flux SEPA';
 
 const pagamentService = new PagamentService();
@@ -75,7 +75,7 @@ async function prepara() {
             dataNaixement: new Date('1990-05-04'),
             iban: IBAN,
             nomTitularCompte: 'Titular del Flux',
-            nifTitularCompte: NIF,
+            dniTitularCompte: DNI,
             idMandat: '587-9',
             dataSignaturaMandat: new Date('2026-01-15'),
             firebaseUid: `firebase-${USUARI}`,

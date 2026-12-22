@@ -13,7 +13,7 @@ const adminOnly: RequestHandler[] = [verifyFirebaseToken, isAdmin];
  *     summary: Previsualitza els rebuts d'una remesa SEPA
  *     description: >
  *       No crea res: indica quins rebuts poden entrar a la remesa, quins queden
- *       fora i el motiu exacte de cada exclusió (IBAN invàlid, falta el NIF del
+ *       fora i el motiu exacte de cada exclusió (IBAN invàlid, falta el DNI/NIE del
  *       titular, falta el mandat, data de signatura futura, etc.).
  *       Si no s'envien ids concrets, es consideren tots els rebuts pendents i
  *       amb mètode SEPA; si se n'envien, es retornen tal qual perquè l'administrador

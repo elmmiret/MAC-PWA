@@ -27,7 +27,7 @@ export const remesaPagamentSelect = {
             cognom2: true,
             iban: true,
             nomTitularCompte: true,
-            nifTitularCompte: true,
+            dniTitularCompte: true,
             idMandat: true,
             dataSignaturaMandat: true,
         },

@@ -85,8 +85,8 @@ export interface RemesaPagamentDTO {
     usuariEmail: string;
     // Nom complet del titular del compte.
     nomTitularCompte: string;
-    // DNI/NIE/NIF del titular del compte.
-    nifTitularCompte: string;
+    // DNI/NIE del titular del compte.
+    dniTitularCompte: string;
     // IBAN del compte del deutor.
     iban: string;
     // Referència única de l'ordre de domiciliació (MndtId).

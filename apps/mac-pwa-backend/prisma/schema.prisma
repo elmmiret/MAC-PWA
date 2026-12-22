@@ -12,7 +12,7 @@ datasource db {
 
 enum TDocument {
   DNI
-  NIF
+  NIE
 }
 
 // Estat d'un pagament.
@@ -146,8 +146,8 @@ model Usuari {
   metodePagamentDefecte TMetodePagament @default(SEPA)
   // Nom complet del titular del compte (en els menors, el del tutor legal).
   nomTitularCompte      String?          @db.VarChar(70)
-  // DNI/NIE/NIF del titular del compte (Id/PrvtId del deutor).
-  nifTitularCompte      String?          @db.VarChar(20)
+  // DNI/NIE del titular del compte (Id/PrvtId del deutor).
+  dniTitularCompte      String?          @db.VarChar(20)
   // Referència única de l'ordre de domiciliació (MndtId). La genera una seqüència
   // del PostgreSQL i l'administrador la pot editar (p. ex. «587-2»).
   idMandat              String?          @unique @db.VarChar(35) @default(dbgenerated("nextval('\"Usuari_idMandat_seq\"'::regclass)"))

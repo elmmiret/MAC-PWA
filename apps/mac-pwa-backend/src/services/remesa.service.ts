@@ -356,7 +356,7 @@ export class RemesaService {
                 {
                     iban: candidat.usuari.iban,
                     nomTitularCompte: candidat.usuari.nomTitularCompte,
-                    nifTitularCompte: candidat.usuari.nifTitularCompte,
+                    dniTitularCompte: candidat.usuari.dniTitularCompte,
                     idMandat: candidat.usuari.idMandat,
                     dataSignaturaMandat: candidat.usuari.dataSignaturaMandat,
                 },
@@ -374,7 +374,7 @@ export class RemesaService {
         const dades = normalitzaDadesBancaries({
             iban: pagament.usuari.iban,
             nomTitularCompte: pagament.usuari.nomTitularCompte,
-            nifTitularCompte: pagament.usuari.nifTitularCompte,
+            dniTitularCompte: pagament.usuari.dniTitularCompte,
             idMandat: pagament.usuari.idMandat,
             dataSignaturaMandat: pagament.usuari.dataSignaturaMandat,
         });
@@ -396,7 +396,7 @@ export class RemesaService {
             usuariNom: nom || null,
             usuariEmail: pagament.usuari.emailPrincipal,
             nomTitularCompte: dades.nomTitularCompte,
-            nifTitularCompte: dades.nifTitularCompte,
+            dniTitularCompte: dades.dniTitularCompte,
             iban: dades.iban,
             idMandat: dades.idMandat,
             dataSignaturaMandat: pagament.usuari.dataSignaturaMandat
@@ -416,7 +416,7 @@ export class RemesaService {
             idExtremAExtrem: dades.idExtremAExtrem,
             tipusSequencia: dades.tipusSequencia,
             nomTitularCompte: dades.nomTitularCompte,
-            nifTitularCompte: dades.nifTitularCompte,
+            dniTitularCompte: dades.dniTitularCompte,
             iban: dades.iban,
             idMandat: dades.idMandat,
             dataSignaturaMandat: dades.dataSignaturaMandat,

@@ -29,7 +29,7 @@ function pagament(overrides: Partial<RemesaPagament> = {}): RemesaPagament {
         idExtremAExtrem: 'PAG3F2504E04F8911D39A0C0305E82C3301',
         tipusSequencia: 'RCUR',
         nomTitularCompte: 'Marta Puig Rovira',
-        nifTitularCompte: '12345678Z',
+        dniTitularCompte: '12345678Z',
         iban: 'ES9121000418450200051332',
         idMandat: '587',
         dataSignaturaMandat: '2026-01-15',

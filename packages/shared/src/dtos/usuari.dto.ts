@@ -5,7 +5,7 @@ import type { MetodePagament } from './pagament.dto.js';
 export interface DadesTutorDTO {
     nomTutor: string;
     emailTutor: string;
-    tipusDocumentTutor: 'DNI' | 'NIF';
+    tipusDocumentTutor: 'DNI' | 'NIE';
     numeroDocumentTutor: string;
 }
 
@@ -25,8 +25,8 @@ export interface RegistrarUsuariDTO {
     metodePagamentDefecte?: MetodePagament;
     // Nom complet del titular del compte (per defecte, el nom de l'usuari).
     nomTitularCompte?: string;
-    // DNI/NIE/NIF del titular del compte.
-    nifTitularCompte?: string;
+    // DNI/NIE del titular del compte.
+    dniTitularCompte?: string;
     // Data de signatura del mandat de domiciliació (per defecte, avui).
     dataSignaturaMandat?: string;
 }
@@ -61,11 +61,11 @@ export interface UpdateUsuariDTO {
     adreca?: string | null;
     codiPostal?: string | null;
     poblacio?: string | null;
-    tipusDocument?: 'DNI' | 'NIF' | null;
+    tipusDocument?: 'DNI' | 'NIE' | null;
     numeroDocument?: string | null;
     nomTutor?: string | null;
     emailTutor?: string | null;
-    tipusDocumentTutor?: 'DNI' | 'NIF' | null;
+    tipusDocumentTutor?: 'DNI' | 'NIE' | null;
     numeroDocumentTutor?: string | null;
     numAbPatronat?: number | null;
     dataInscripcio?: string | null;
@@ -76,8 +76,8 @@ export interface UpdateUsuariDTO {
     metodePagamentDefecte?: MetodePagament;
     // Nom complet del titular del compte.
     nomTitularCompte?: string | null;
-    // DNI/NIE/NIF del titular del compte.
-    nifTitularCompte?: string | null;
+    // DNI/NIE del titular del compte.
+    dniTitularCompte?: string | null;
     // Referència única de l'ordre de domiciliació (MndtId).
     idMandat?: string | null;
     // Data de signatura del mandat de domiciliació (AAAA-MM-DD).
@@ -124,8 +124,8 @@ export interface UsuariResponseDTO {
     metodePagamentDefecte: string;
     // Nom complet del titular del compte.
     nomTitularCompte: string | null;
-    // DNI/NIE/NIF del titular del compte.
-    nifTitularCompte: string | null;
+    // DNI/NIE del titular del compte.
+    dniTitularCompte: string | null;
     // Referència única de l'ordre de domiciliació (MndtId).
     idMandat: string | null;
     // Data de signatura del mandat de domiciliació.

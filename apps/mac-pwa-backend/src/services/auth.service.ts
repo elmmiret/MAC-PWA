@@ -54,7 +54,7 @@ export class AuthService implements IAuthService {
             // Dades bancàries per a la domiciliació SEPA.
             metodePagamentDefecte: usuari.metodePagamentDefecte,
             nomTitularCompte: usuari.nomTitularCompte,
-            nifTitularCompte: usuari.nifTitularCompte,
+            dniTitularCompte: usuari.dniTitularCompte,
             idMandat: usuari.idMandat,
             dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,

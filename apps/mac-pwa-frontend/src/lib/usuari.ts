@@ -36,7 +36,7 @@ export const USUARI_FIELD_LABELS = {
   iban: 'IBAN',
   metodePagamentDefecte: 'Mètode de pagament per defecte',
   nomTitularCompte: 'Titular del compte',
-  nifTitularCompte: 'NIF del titular del compte',
+  dniTitularCompte: 'DNI/NIE del titular del compte',
   idMandat: 'Número de mandat',
   dataSignaturaMandat: 'Data de signatura del mandat',
   categoriaId: 'Categoria (ID)',

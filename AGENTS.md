@@ -64,7 +64,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`TMetodePagament`** (`SEPA | EFECTIU | BIZUM | TRANSFERENCIA`) is the payment method of a receipt (`Pagament.metodePagament`) and the default method of a user (`Usuari.metodePagamentDefecte`, default `SEPA`).
 - **`TTipusSequencia`** (`RCUR | OOFF | FRST | FNAL`) is the `SeqTp` of a receipt inside a remittance (`Pagament.tipusSequencia`) and the default of a quota (`QuotaConfig.tipusSequenciaDefecte`, default `RCUR`).
 - **`TEstatRemesa`** (`GENERADA | ENVIADA | CONCILIADA | ANULLADA`) is the state of a `Remesa`.
-- **`Usuari`** gained the SEPA bank data: `metodePagamentDefecte`, `nomTitularCompte` (70), `nifTitularCompte` (20), `idMandat` (35, unique) and `dataSignaturaMandat` (`@db.Date`). `iban` is now `VarChar(34)`.
+- **`Usuari`** gained the SEPA bank data: `metodePagamentDefecte`, `nomTitularCompte` (70), `dniTitularCompte` (20), `idMandat` (35, unique) and `dataSignaturaMandat` (`@db.Date`). `iban` is now `VarChar(34)`.
   - `idMandat` is filled by the PostgreSQL sequence `Usuari_idMandat_seq` (default `dbgenerated(nextval(...))`): a short counter that the administrator can edit (e.g. `587-2`). **The sequence must exist in the database** (it is created by the migration, which the user runs).
   - The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date.
 - **`QuotaConfig`** gained `tipusSequenciaDefecte`.
@@ -75,6 +75,13 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
+
+## The document type of the members (DNI / NIE)
+
+- `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
+- The **holder's document of the account** is `Usuari.dniTitularCompte` (it was `nifTitularCompte`; the column was renamed in the same migration). It is the `Id`/`PrvtId` of the debtor in the SEPA file.
+- The **NIF validator** (`src/utils/sepa/nif.ts`, duplicated in `src/lib/sepa.ts` on the frontend) keeps its name and accepts a DNI, a NIE **or a company NIF (CIF)**: it validates the format of the document, not the type of the member.
+- `SEPA_DEBTOR_ID_SCHEME` stays as `'NIF'`: it is the `<Issr>` tag of the SEPA standard (the scheme of the identification code of the debtor), not the document type of the member.
 
 ## The SEPA payments backend
 
@@ -97,7 +104,7 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 
 - `POST /api/remeses/preview` (body `RemesaFiltresDTO`) does **not** create anything: it splits the receipts into the ones that can enter the remittance and the ones that cannot, **with the exact reason** of each exclusion.
   - Without ids, the candidates are the `PENDENT` receipts with the `SEPA` method; with ids, the receipts are returned as they are (whatever their state) so the admin sees why each one cannot enter.
-  - The reasons are centralized in `MOTIUS_EXCLUSIO` (`src/utils/sepa/elegibilitat.ts`): missing/invalid IBAN, missing holder, missing/invalid NIF, missing mandate, missing or future signature date, non-positive amount, missing `EndToEndId`, already in a remittance, not pending, not SEPA.
+  - The reasons are centralized in `MOTIUS_EXCLUSIO` (`src/utils/sepa/elegibilitat.ts`): missing/invalid IBAN, missing holder, missing/invalid DNI/NIE, missing mandate, missing or future signature date, non-positive amount, missing `EndToEndId`, already in a remittance, not pending, not SEPA.
   - The eligibility check reuses the IBAN and NIF validators (`src/utils/sepa/iban.ts`, `src/utils/sepa/nif.ts`).
 - `POST /api/remeses` (body `CreateRemesaDTO`: `nom`, `dataCobrament` + the filters) creates the remittance **in a transaction**: the remittance row is created and the receipts move to `EN_REMESA` with their `remesaId`, or nothing is created at all.
   - The `MsgId` is `buildMsgId()` (`REM` + timestamp + 12 characters) and the `CtrlSum` is computed in integer cents (`sumCents`), so the total is exact.
@@ -161,18 +168,18 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 ## Editing the SEPA bank data of a user
 
-- The bank data is edited from the **"Dades bancàries" section** of `UsuariEditForm` (`src/components/usuaris/UsuariEditForm.tsx`), which is a second group of fields below the general ones. The fields are `metodePagamentDefecte` (a select with `METODE_PAGAMENT`), `iban`, `nomTitularCompte`, `nifTitularCompte`, `idMandat` and `dataSignaturaMandat`.
-- The **IBAN and the NIF are validated while typing** (MOD 97-10 and the control letter of the DNI/NIE/NIF). The validators live in `src/utils/sepa/iban.ts` and `src/utils/sepa/nif.ts` on the backend and are **duplicated** in `src/lib/sepa.ts` on the frontend (the `shared` package only exports types, like the quota labels).
+- The bank data is edited from the **"Dades bancàries" section** of `UsuariEditForm` (`src/components/usuaris/UsuariEditForm.tsx`), which is a second group of fields below the general ones. The fields are `metodePagamentDefecte` (a select with `METODE_PAGAMENT`), `iban`, `nomTitularCompte`, `dniTitularCompte`, `idMandat` and `dataSignaturaMandat`.
+- The **IBAN and the DNI/NIE are validated while typing** (MOD 97-10 and the control letter of the DNI/NIE). The validators live in `src/utils/sepa/iban.ts` and `src/utils/sepa/nif.ts` on the backend and are **duplicated** in `src/lib/sepa.ts` on the frontend (the `shared` package only exports types, like the quota labels).
 - The feedback has three tones: green (valid), red (the value was changed and it is invalid) and amber (the stored value is invalid but it has not been touched).
 - `UsuariService.validateDadesBancaries()` applies the same rules on the server:
-  - The lengths of the IBAN (34), the NIF (20), the holder's name (70) and the mandate id (35) are always checked.
+  - The lengths of the IBAN (34), the DNI/NIE (20, `MAX_DNI_LENGTH`), the holder's name (70) and the mandate id (35) are always checked.
   - The signature date of the mandate can never be in the future.
-  - The **bank data package travels together**: the IBAN, the holder's name, the holder's NIF and the mandate id are either all filled in or all empty (`Les dades bancàries (IBAN, titular del compte, NIF del titular i número de mandat) s'han d'emplenar totes o cap.`). The signature date is **not** part of the package, because it can change over time.
-  - The **complete account data is only required when the user switches to SEPA** (`canviaASepa`). A user that already is SEPA but still misses data (e.g. the NIF) can be edited without being blocked: the remittance preview is what excludes those receipts, with the reason.
-  - The **format** of the IBAN and the NIF is checked when the value changes or when the user switches to SEPA, so old data never blocks other edits.
+  - The **bank data package travels together**: the IBAN, the holder's name, the holder's DNI/NIE and the mandate id are either all filled in or all empty (`Les dades bancàries (IBAN, titular del compte, DNI/NIE del titular i número de mandat) s'han d'emplenar totes o cap.`). The signature date is **not** part of the package, because it can change over time.
+  - The **complete account data is only required when the user switches to SEPA** (`canviaASepa`). A user that already is SEPA but still misses data (e.g. the DNI/NIE) can be edited without being blocked: the remittance preview is what excludes those receipts, with the reason.
+  - The **format** of the IBAN and the DNI/NIE is checked when the value changes or when the user switches to SEPA, so old data never blocks other edits.
   - The **admin accounts are exempt** from the package rule: they only manage the club (they are never billed and they do not appear in the users list), so their bank data is irrelevant.
 - The IBAN is stored **normalized** (uppercase, no spaces): `normalizeIban()` is applied both when the user is updated and when it is registered.
-- The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date. The **NIF of the holder is mandatory for adults** (`Cal indicar el NIF del titular del compte (el DNI/NIE de l'usuari).`); for minors it is the tutor's document. The registration form asks for it (`UsuariRegisterDialog`) and hides it for minors (the tutor dialog collects it).
+- The registration (`POST /api/usuaris/register`) fills the bank data by default: the holder is the user (or the legal tutor if they are a minor) and the signature date is the registration date. The **DNI/NIE of the holder is mandatory for adults** (`Cal indicar el DNI/NIE del titular del compte (el de l'usuari).`); for minors it is the tutor's document. The registration form asks for it (`UsuariRegisterDialog`) and hides it for minors (the tutor dialog collects it).
 - Backend TypeScript enables `verbatimModuleSyntax`. Prisma model types (e.g., `Pagament`, `Usuari`) must be imported with `import type`; enums (e.g., `TEstat`, `TQuota`) are values and import normally.
 - Admin-only endpoints follow the `[verifyFirebaseToken, isAdmin]` middleware pattern.
 - Authenticated endpoints follow the `[verifyFirebaseToken]` middleware pattern.
@@ -373,7 +380,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - The form asks for the registration data plus the **IBAN**: `numeroSoci`, `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` and `iban`.
   - The **numeroSoci** is checked against the existing users when the field loses focus (`GET /api/usuaris/allUsuaris/paginated?cerca=…` plus an exact comparison) and an inline warning appears if it already exists; the backend rejects it anyway.
 - **Above the IBAN** there is a checkbox, *«El titular del compte és el tutor legal»*, that is **ticked by default** for an adult and **hidden** for a minor (a minor always uses the tutor's account). Ticking it for an adult opens the **tutor dialog** (`UsuariTutorDialog` with `motiu='titular'`), where the tutor's name, email, document type, document number and IBAN are asked; unticking it registers the adult with their own account and the tutor is only stored as the legal guardian.
-  - The backend accepts the tutor of an adult (`POST /api/usuaris/register`): the tutor's data is saved on the user and the IBAN of the tutor becomes the one of the account. The holder's NIF is the **adult's** one and the tutor's document is only the legal guardian's.
+  - The backend accepts the tutor of an adult (`POST /api/usuaris/register`): the tutor's data is saved on the user and the IBAN of the tutor becomes the one of the account. The holder's DNI/NIE is the **adult's** one and the tutor's document is only the legal guardian's.
 - If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` with `motiu='menor'` (name, **email**, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
 - The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
 
