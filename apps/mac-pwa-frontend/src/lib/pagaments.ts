@@ -1,4 +1,4 @@
-import type { QuotaTipus } from 'shared';
+import type { PagamentDetallDTO, QuotaTipus } from 'shared';
 import { formatDate } from './format';
 import { QUOTA_TIPUS_LABELS } from './quota-config-filters';
 
@@ -53,3 +53,46 @@ export function formatPagamentConcepte(concepte: string, createdAt?: string): st
 
   return `${base}, generat el ${formatDate(createdAt)}`;
 }
+
+// Etiquetes dels camps del detall d'un pagament. El patró és el mateix que el
+// dels usuaris (`USUARI_FIELD_LABELS`): les claus són els camps del DTO, de
+// manera que afegir un camp al DTO obliga a etiquetar-lo.
+export const PAGAMENT_DETALL_LABELS = {
+  id: 'Identificador',
+  preu: 'Import',
+  estat: 'Estat',
+  dataPagament: 'Pagat el',
+  dataLimit: 'Venciment',
+  concepte: 'Concepte',
+  metodePagament: 'Mètode de pagament',
+  tipusSequencia: 'Seqüència SEPA',
+  periodeFacturacio: 'Període facturat',
+  numeroIntent: 'Intent',
+  idExtremAExtrem: 'Referència SEPA',
+  remesaId: 'Remesa (ID)',
+  remesaNom: 'Remesa',
+  remesaIdMissatge: 'MsgId de la remesa',
+  remesaEstat: 'Estat de la remesa',
+  pagamentReintentatId: 'Rebut original',
+  retornatEl: 'Retornat el',
+  motiuRetorn: 'Motiu del retorn',
+  usuariId: 'Usuari (ID)',
+  usuariNumeroSoci: 'Número de soci',
+  usuariEmail: 'Correu de l’usuari',
+  usuariNom: 'Nom de l’usuari',
+  usuariIban: 'IBAN',
+  usuariNomTitularCompte: 'Titular del compte',
+  usuariDniTitularCompte: 'DNI/NIE del titular',
+  usuariMetodePagamentDefecte: 'Mètode de pagament per defecte',
+  quotaConfigId: 'Quota (ID)',
+  quotaConfigNom: 'Quota',
+  quotaConfigTipus: 'Tipus de quota',
+  quotaConfigPreuBase: 'Preu base de la quota',
+  categoriaId: 'Categoria (ID)',
+  categoriaTipus: 'Categoria',
+  reintents: 'Reintents',
+  createdAt: 'Creat',
+  updatedAt: 'Darrera actualització',
+} satisfies Record<keyof PagamentDetallDTO, string>;
+
+export const PAGAMENT_DETALL_FIELDS = Object.keys(PAGAMENT_DETALL_LABELS) as (keyof PagamentDetallDTO)[];

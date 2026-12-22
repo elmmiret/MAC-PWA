@@ -715,7 +715,15 @@ function AdminPagaments() {
       ) : null}
 
       {detallId ? (
-        <PagamentDetallDialog pagamentId={detallId} onClose={() => setDetallId(null)} />
+        <PagamentDetallDialog
+          pagamentId={detallId}
+          onClose={() => setDetallId(null)}
+          onSaved={(pagament) => {
+            const usuariLabel = pagament.usuariNumeroSoci ?? pagament.usuariEmail;
+            setSuccess(`S’han desat els canvis del pagament de ${usuariLabel}.`);
+            void queryClient.invalidateQueries({ queryKey: pagamentsBaseQueryKey });
+          }}
+        />
       ) : null}
 
       {editId ? (

@@ -522,7 +522,11 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
   - The DTO has the data of the receipt (amount, state, method, period, attempt, SEPA sequence, dates, SEPA reference, return reason), the data of the **user** (number, name, email, default method and the **bank data**: IBAN, holder and DNI/NIE), the quota (name, type, base price, category) and the **remittance** (name, `MsgId` and state).
   - The `reintents` array lists the receipts that were created as a retry of this one (the retry chain), with their state, amount, due date and SEPA reference.
   - The repository has its own include for the detail (`pagamentDetallInclude`): the list query stays lean.
-- `PagamentDetallDialog` (`src/components/pagaments/PagamentDetallDialog.tsx`) shows the detail in a native `<dialog>`. The row of the payments table (and of the user's payments dialog) opens it: the data of the row is a **button** (`PagamentDetailsButton`) with an accessible name.
+- `PagamentDetallDialog` (`src/components/pagaments/PagamentDetallDialog.tsx`) shows the detail in a native `<dialog>` with **the same structure as the user dialog** (`UsuariDialog`): header with the identity of the receipt, body with the list of fields and footer with the main action.
+  - The fields are rendered by `PagamentDetallFields` with the same layout as `UsuariDetails`: a `<dl className="divide-y divide-muted">` where each field is a row (`grid gap-1 px-5 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]`) with the label and the value.
+  - The labels live in `PAGAMENT_DETALL_LABELS` (`src/lib/pagaments.ts`) and follow the same pattern as `USUARI_FIELD_LABELS`: the keys are the fields of the DTO, so adding a field to `PagamentDetallDTO` forces labelling it.
+  - The footer has the **"Edita el pagament"** button, which opens the existing `PagamentEditDialog` (only for `PENDENT` receipts: the backend does not allow editing the others). `PagamentEditDialog` takes a structural subset of the payment (`PagamentEditable`), so it works with both the list and the detail.
+- The row of the payments table (and of the user's payments dialog) opens the detail: the data of the row is a **button** (`PagamentDetailsButton`) with an accessible name.
 - The detail is loaded with `useQuery` and the key `['pagaments', 'detall', id]`: the prefix `['pagaments']` is invalidated by `invalidateUsuarisDependents()` and `invalidateRemesesDependents()`, so the dialog refreshes itself after a change.
 
 ## Payment rows and row actions

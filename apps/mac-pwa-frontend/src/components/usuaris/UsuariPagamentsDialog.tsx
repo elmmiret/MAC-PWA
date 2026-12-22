@@ -256,7 +256,14 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
       </div>
 
       {detallId ? (
-        <PagamentDetallDialog pagamentId={detallId} onClose={() => setDetallId(null)} />
+        <PagamentDetallDialog
+          pagamentId={detallId}
+          onClose={() => setDetallId(null)}
+          onSaved={() => {
+            setSuccess('S’han desat els canvis del pagament.');
+            void queryClient.invalidateQueries({ queryKey: ['pagaments'] });
+          }}
+        />
       ) : null}
 
       {editId ? (
