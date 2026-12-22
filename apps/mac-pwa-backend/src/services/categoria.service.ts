@@ -13,7 +13,7 @@ import {
     type CategoriaWithRelations,
 } from '../repositories/categoria.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
-import { AdminClaimsService } from './adminClaims.service.js';
+import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
 import { NotFoundError } from '../utils/errors.js';
 
 export class CategoriaService implements ICategoriaService {
@@ -24,7 +24,7 @@ export class CategoriaService implements ICategoriaService {
     constructor() {
         this.repository = new CategoriaRepository();
         this.usuariRepository = new UsuariRepository();
-        this.adminClaimsService = new AdminClaimsService();
+        this.adminClaimsService = adminClaimsService;
     }
 
     // Converteix un valor Date a una cadena de temps en format HH:mm:ss,

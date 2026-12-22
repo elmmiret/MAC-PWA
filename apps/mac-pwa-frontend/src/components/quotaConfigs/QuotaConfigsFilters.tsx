@@ -2,6 +2,9 @@ import type { CategoriaResponseDTO } from 'shared';
 import type { QuotaConfigFiltersState } from '../../lib/quota-config-filters';
 import { QUOTA_TIPUS, QUOTA_TIPUS_LABELS, isValidTemporada, sanitizeYear } from '../../lib/quota-config-filters';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
+import { FilterField } from '../filters/FilterField';
+import { FilterGroup } from '../filters/FilterGroup';
+import { filterHintClasses, filterInputClasses, filterLabelClasses } from '../filters/filterStyles';
 
 interface QuotaConfigsFiltersProps {
   filters: QuotaConfigFiltersState;
@@ -10,9 +13,6 @@ interface QuotaConfigsFiltersProps {
   onFiltersChange: (filters: QuotaConfigFiltersState) => void;
   onClear: () => void;
 }
-
-const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
-const labelClasses = 'block text-sm font-medium text-text';
 
 export function QuotaConfigsFilters({
   filters,
@@ -32,12 +32,11 @@ export function QuotaConfigsFilters({
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
-      <div className="grid gap-4 md:grid-cols-3">
-        <div>
-          <label className={labelClasses} htmlFor="quotes-filtre-categoria">Categoria</label>
+      <FilterGroup title="Cerca" columns={3}>
+        <FilterField id="quotes-filtre-categoria" label="Categoria">
           <select
             id="quotes-filtre-categoria"
-            className={inputClasses}
+            className={filterInputClasses}
             value={filters.categoriaId}
             onChange={(event) => update({ categoriaId: event.target.value })}
           >
@@ -46,13 +45,12 @@ export function QuotaConfigsFilters({
               <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
             ))}
           </select>
-        </div>
+        </FilterField>
 
-        <div>
-          <label className={labelClasses} htmlFor="quotes-filtre-tipus">Tipus</label>
+        <FilterField id="quotes-filtre-tipus" label="Tipus">
           <select
             id="quotes-filtre-tipus"
-            className={inputClasses}
+            className={filterInputClasses}
             value={filters.tipus}
             onChange={(event) => update({ tipus: event.target.value })}
           >
@@ -61,32 +59,32 @@ export function QuotaConfigsFilters({
               <option key={tipus} value={tipus}>{QUOTA_TIPUS_LABELS[tipus]}</option>
             ))}
           </select>
-        </div>
+        </FilterField>
 
-        <div>
-          <label className={labelClasses} htmlFor="quotes-filtre-nom">Nom</label>
+        <FilterField
+          id="quotes-filtre-nom"
+          label="Nom"
+          hint="Mostra les quotes el nom de les quals conté el text."
+        >
           <input
             id="quotes-filtre-nom"
             type="search"
-            className={inputClasses}
+            className={filterInputClasses}
             value={filters.nom}
             maxLength={100}
             autoComplete="off"
             placeholder="Configuració Quota…"
             onChange={(event) => update({ nom: event.target.value })}
           />
-          <p className="mt-1.5 text-xs text-text-secondary">
-            Mostra les quotes el nom de les quals conté el text.
-          </p>
-        </div>
-      </div>
+        </FilterField>
+      </FilterGroup>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <FilterGroup title="Temporada i preu" columns={2}>
         <fieldset className="rounded-xl border border-brand-100 bg-surface/60 p-3">
           <legend className="px-1 text-sm font-semibold text-text">Temporada</legend>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClasses} htmlFor="quotes-filtre-temporada-inici">Any inicial</label>
+              <label className={filterLabelClasses} htmlFor="quotes-filtre-temporada-inici">Any inicial</label>
               <input
                 id="quotes-filtre-temporada-inici"
                 type="text"
@@ -94,13 +92,13 @@ export function QuotaConfigsFilters({
                 pattern="[0-9]*"
                 maxLength={4}
                 autoComplete="off"
-                className={inputClasses}
+                className={filterInputClasses}
                 value={filters.temporadaAnyInici}
                 onChange={(event) => update({ temporadaAnyInici: sanitizeYear(event.target.value) })}
               />
             </div>
             <div>
-              <label className={labelClasses} htmlFor="quotes-filtre-temporada-fi">Any final</label>
+              <label className={filterLabelClasses} htmlFor="quotes-filtre-temporada-fi">Any final</label>
               <input
                 id="quotes-filtre-temporada-fi"
                 type="text"
@@ -108,37 +106,37 @@ export function QuotaConfigsFilters({
                 pattern="[0-9]*"
                 maxLength={4}
                 autoComplete="off"
-                className={inputClasses}
+                className={filterInputClasses}
                 value={filters.temporadaAnyFi}
                 aria-invalid={temporadaInvalida}
                 onChange={(event) => update({ temporadaAnyFi: sanitizeYear(event.target.value) })}
               />
             </div>
           </div>
-          <p className={`mt-1.5 text-xs ${temporadaInvalida ? 'text-red-700' : 'text-text-secondary'}`}>
+          <p className={`mt-1.5 text-xs ${temporadaInvalida ? 'text-red-700' : filterHintClasses}`}>
             {temporadaInvalida
               ? 'L’any final ha de ser l’inicial + 1.'
               : 'L’any final ha de ser l’inicial + 1 (per exemple, 2024 i 2025). El filtre s’aplica quan els dos anys són vàlids.'}
           </p>
         </fieldset>
 
-        <div>
-          <label className={labelClasses} htmlFor="quotes-filtre-preu">Import mínim</label>
+        <FilterField
+          id="quotes-filtre-preu"
+          label="Import mínim"
+          hint="Mostra les quotes amb aquest preu o un de superior."
+        >
           <input
             id="quotes-filtre-preu"
             type="number"
             inputMode="decimal"
             min={0}
             step={0.01}
-            className={inputClasses}
+            className={filterInputClasses}
             value={filters.preuMinim}
             onChange={(event) => update({ preuMinim: event.target.value })}
           />
-          <p className="mt-1.5 text-xs text-text-secondary">
-            Mostra les quotes amb aquest preu o un de superior.
-          </p>
-        </div>
-      </div>
+        </FilterField>
+      </FilterGroup>
     </CollapsibleFiltersPanel>
   );
 }

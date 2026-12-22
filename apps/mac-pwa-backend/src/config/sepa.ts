@@ -8,8 +8,8 @@ export const MAX_SEPA_ID_LENGTH = 35;
 // Longitud màxima de l'IBAN (34 caràcters).
 export const MAX_IBAN_LENGTH = 34;
 
-// Longitud màxima del NIF/NIE del titular del compte.
-export const MAX_NIF_LENGTH = 20;
+// Longitud màxima del DNI/NIE del titular del compte.
+export const MAX_DNI_LENGTH = 20;
 
 // Longitud màxima del BIC/SWIFT del banc.
 export const MAX_BIC_LENGTH = 11;

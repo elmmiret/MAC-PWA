@@ -1,4 +1,5 @@
 import { Prisma, TEstat, TMetodePagament, TQuota, TTipusSequencia } from '@prisma/client';
+import type { PagamentReintentDTO } from 'shared';
 import { prisma } from '../config/prisma.js';
 import {
     decodeTimestampCursor,
@@ -34,6 +35,40 @@ const pagamentListInclude = {
 
 export type PagamentWithListRelations = Prisma.PagamentGetPayload<{
     include: typeof pagamentListInclude;
+}>;
+
+// Dades relacionades del detall d'un rebut: les del llistat amb les dades
+// bancàries de l'usuari i les de la remesa (MsgId i estat), que serven per
+// decidir com s'ha de cobrar el rebut.
+const pagamentDetallInclude = {
+    usuari: {
+        select: {
+            id: true,
+            numeroSoci: true,
+            emailPrincipal: true,
+            nom: true,
+            cognom1: true,
+            cognom2: true,
+            iban: true,
+            nomTitularCompte: true,
+            dniTitularCompte: true,
+            metodePagamentDefecte: true,
+        },
+    },
+    quotaConfig: {
+        select: {
+            id: true,
+            nom: true,
+            tipus: true,
+            preuBase: true,
+            categoria: { select: { id: true, tipus: true } },
+        },
+    },
+    remesa: { select: { id: true, nom: true, idMissatge: true, estat: true } },
+} satisfies Prisma.PagamentInclude;
+
+export type PagamentWithDetallRelations = Prisma.PagamentGetPayload<{
+    include: typeof pagamentDetallInclude;
 }>;
 
 // Cursor de paginació: la marca de temps i l'id de l'última fila de la pàgina anterior.
@@ -119,6 +154,43 @@ export class PagamentRepository {
             where: { id },
             include: pagamentListInclude,
         });
+    }
+
+    // Retorna un rebut amb totes les dades del seu detall.
+    async findByIdWithDetall(id: string): Promise<PagamentWithDetallRelations | null> {
+        return prisma.pagament.findUnique({
+            where: { id },
+            include: pagamentDetallInclude,
+        });
+    }
+
+    // Retorna els reintents d'un rebut (els pagaments que el tenen com a original).
+    async findReintents(pagamentId: string): Promise<PagamentReintentDTO[]> {
+        const reintents = await prisma.pagament.findMany({
+            where: { pagamentReintentatId: pagamentId },
+            select: {
+                id: true,
+                estat: true,
+                preu: true,
+                dataLimit: true,
+                dataPagament: true,
+                idExtremAExtrem: true,
+                numeroIntent: true,
+                createdAt: true,
+            },
+            orderBy: { numeroIntent: 'asc' },
+        });
+
+        return reintents.map((reintent) => ({
+            id: reintent.id,
+            estat: reintent.estat,
+            preu: reintent.preu,
+            numeroIntent: reintent.numeroIntent,
+            dataLimit: reintent.dataLimit.toISOString(),
+            dataPagament: reintent.dataPagament?.toISOString() ?? null,
+            idExtremAExtrem: reintent.idExtremAExtrem,
+            createdAt: reintent.createdAt.toISOString(),
+        }));
     }
 
     // Retorna els usuaris que ja tenen un pagament del mateix període per a la

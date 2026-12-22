@@ -97,7 +97,7 @@ export class RemesaService {
             pagamentIds: valids.map((pagament) => pagament.id),
         });
 
-        const remesa = await this.remesaRepository.findById(id);
+        const remesa = await this.remesaRepository.findByIdResumen(id);
         if (!remesa) {
             throw new Error('No s’ha pogut crear la remesa.');
         }
@@ -106,16 +106,20 @@ export class RemesaService {
     }
 
     // Detall d'una remesa amb els seus rebuts.
+    /**
+     * Detall d'una remesa.
+     *
+     * Els rebuts NO s'inclouen: es demanen a la llista paginada de pagaments
+     * filtrada per remesa, de manera que una remesa amb molts rebuts no obliga
+     * a carregar-los tots d'un cop.
+     */
     async getById(id: string): Promise<RemesaDetallDTO> {
-        const remesa = await this.remesaRepository.findById(id);
+        const remesa = await this.remesaRepository.findByIdResumen(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
         }
 
-        return {
-            ...this.mapToDTO(remesa),
-            pagaments: remesa.pagaments.map((pagament) => this.mapToPagamentDTO(pagament)),
-        };
+        return this.mapToDTO(remesa);
     }
 
     /**
@@ -125,6 +129,8 @@ export class RemesaService {
      * s'envia al banc i el que es torna a descarregar són sempre el mateix.
      */
     async getXml(id: string): Promise<{ xml: string; idMissatge: string }> {
+        // El XML es genera a partir dels rebuts i de les dades bancàries dels
+        // socis, així que aquí sí que cal la consulta completa.
         const remesa = await this.remesaRepository.findById(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
@@ -159,7 +165,7 @@ export class RemesaService {
 
     // Marca la remesa com a enviada al banc.
     async marcarEnviada(id: string): Promise<RemesaResponseDTO> {
-        const remesa = await this.remesaRepository.findById(id);
+        const remesa = await this.remesaRepository.findByIdResumen(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
         }
@@ -181,7 +187,7 @@ export class RemesaService {
      * de manera que es poden tornar a facturar en una altra remesa.
      */
     async anular(id: string): Promise<RemesaResponseDTO> {
-        const remesa = await this.remesaRepository.findById(id);
+        const remesa = await this.remesaRepository.findByIdResumen(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
         }
@@ -208,7 +214,7 @@ export class RemesaService {
         id: string,
         dto: ConciliarRemesaDTO,
     ): Promise<{ remesa: RemesaResponseDTO; pagats: number; retornats: number }> {
-        const remesa = await this.remesaRepository.findById(id);
+        const remesa = await this.remesaRepository.findByIdResumen(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
         }
@@ -350,7 +356,7 @@ export class RemesaService {
                 {
                     iban: candidat.usuari.iban,
                     nomTitularCompte: candidat.usuari.nomTitularCompte,
-                    nifTitularCompte: candidat.usuari.nifTitularCompte,
+                    dniTitularCompte: candidat.usuari.dniTitularCompte,
                     idMandat: candidat.usuari.idMandat,
                     dataSignaturaMandat: candidat.usuari.dataSignaturaMandat,
                 },
@@ -368,7 +374,7 @@ export class RemesaService {
         const dades = normalitzaDadesBancaries({
             iban: pagament.usuari.iban,
             nomTitularCompte: pagament.usuari.nomTitularCompte,
-            nifTitularCompte: pagament.usuari.nifTitularCompte,
+            dniTitularCompte: pagament.usuari.dniTitularCompte,
             idMandat: pagament.usuari.idMandat,
             dataSignaturaMandat: pagament.usuari.dataSignaturaMandat,
         });
@@ -390,7 +396,7 @@ export class RemesaService {
             usuariNom: nom || null,
             usuariEmail: pagament.usuari.emailPrincipal,
             nomTitularCompte: dades.nomTitularCompte,
-            nifTitularCompte: dades.nifTitularCompte,
+            dniTitularCompte: dades.dniTitularCompte,
             iban: dades.iban,
             idMandat: dades.idMandat,
             dataSignaturaMandat: pagament.usuari.dataSignaturaMandat
@@ -410,7 +416,7 @@ export class RemesaService {
             idExtremAExtrem: dades.idExtremAExtrem,
             tipusSequencia: dades.tipusSequencia,
             nomTitularCompte: dades.nomTitularCompte,
-            nifTitularCompte: dades.nifTitularCompte,
+            dniTitularCompte: dades.dniTitularCompte,
             iban: dades.iban,
             idMandat: dades.idMandat,
             dataSignaturaMandat: dades.dataSignaturaMandat,
@@ -435,7 +441,7 @@ export class RemesaService {
     }
 
     private async requireRemesa(id: string) {
-        const remesa = await this.remesaRepository.findById(id);
+        const remesa = await this.remesaRepository.findByIdResumen(id);
         if (!remesa) {
             throw new NotFoundError('Remesa no trobada.');
         }

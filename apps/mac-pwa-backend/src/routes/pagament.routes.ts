@@ -371,6 +371,20 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *           example: "2026-12-31"
  *         description: Només pagaments pagats fins aquesta data (AAAA-MM-DD)
  *       - in: query
+ *         name: dataLimitInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-01"
+ *         description: Només pagaments que vencen a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataLimitFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només pagaments que vencen fins aquesta data (AAAA-MM-DD)
+ *       - in: query
  *         name: vencuts
  *         required: false
  *         schema:
@@ -399,6 +413,34 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
  *         description: Es requereixen permisos d'administrador
  */
 router.get('/paginated', ...adminOnly, (req, res) => controller.getAllPaginated(req, res));
+
+/**
+ * @swagger
+ * /api/pagaments/detall/{id}:
+ *   get:
+ *     summary: Obté el detall complet d'un pagament
+ *     description: >
+ *       Tota la informació del rebut: l'import i l'estat, les dates, el concepte,
+ *       la referència SEPA, la remesa on ha entrat, les dades de l'usuari (amb les
+ *       dades bancàries) i els reintents del cobrament.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Detall del pagament
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PagamentDetallDTO'
+ *       400: { description: El pagament no existeix }
+ *       403: { description: Es requereixen permisos d'administrador }
+ */
+router.get('/detall/:id', ...adminOnly, (req, res) => controller.getDetall(req, res));
 
 /**
  * @swagger

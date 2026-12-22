@@ -22,7 +22,7 @@ export function UsuariTutorDialog({ motiu, onClose, onConfirm, submitting }: Usu
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [nomTutor, setNomTutor] = useState('');
   const [emailTutor, setEmailTutor] = useState('');
-  const [tipusDocumentTutor, setTipusDocumentTutor] = useState<'DNI' | 'NIF'>('DNI');
+  const [tipusDocumentTutor, setTipusDocumentTutor] = useState<'DNI' | 'NIE'>('DNI');
   const [numeroDocumentTutor, setNumeroDocumentTutor] = useState('');
   const [iban, setIban] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -140,11 +140,11 @@ export function UsuariTutorDialog({ motiu, onClose, onConfirm, submitting }: Usu
             <select
               id="usuari-tutor-tipus-document"
               value={tipusDocumentTutor}
-              onChange={(event) => setTipusDocumentTutor(event.target.value as 'DNI' | 'NIF')}
+              onChange={(event) => setTipusDocumentTutor(event.target.value as 'DNI' | 'NIE')}
               className={inputClasses}
             >
               <option value="DNI">DNI</option>
-              <option value="NIF">NIF</option>
+              <option value="NIE">NIE</option>
             </select>
           </div>
 

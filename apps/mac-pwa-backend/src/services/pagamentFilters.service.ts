@@ -22,9 +22,9 @@ type SimpleFilterParam =
     | 'preuMaxim'
     | 'usuariId';
 
-type DateRangeStartParam = 'dataCreacioInici' | 'dataPagamentInici';
+type DateRangeStartParam = 'dataCreacioInici' | 'dataPagamentInici' | 'dataLimitInici';
 
-type DateRangeEndParam = 'dataCreacioFi' | 'dataPagamentFi';
+type DateRangeEndParam = 'dataCreacioFi' | 'dataPagamentFi' | 'dataLimitFi';
 
 // Filtres simples: un paràmetre de consulta -> una condició de Prisma.
 // Per afegir un filtre nou basta amb afegir una entrada aquí.
@@ -45,7 +45,7 @@ const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma
 
 // Filtres de rang de dates: dos paràmetres (inici i fi) -> una condició de Prisma.
 const DATE_RANGE_FILTERS: {
-    field: 'createdAt' | 'dataPagament';
+    field: 'createdAt' | 'dataPagament' | 'dataLimit';
     startParam: DateRangeStartParam;
     endParam: DateRangeEndParam;
     label: string;
@@ -61,6 +61,12 @@ const DATE_RANGE_FILTERS: {
         startParam: 'dataPagamentInici',
         endParam: 'dataPagamentFi',
         label: 'la data de pagament',
+    },
+    {
+        field: 'dataLimit',
+        startParam: 'dataLimitInici',
+        endParam: 'dataLimitFi',
+        label: 'la data de venciment',
     },
 ];
 
@@ -147,7 +153,7 @@ function buildUsuariIdFilter(raw: string): Prisma.PagamentWhereInput {
 
 // Condició de rang per a un camp de data: inici i fi són opcionals i independents.
 function buildDateRangeCondition(
-    field: 'createdAt' | 'dataPagament',
+    field: 'createdAt' | 'dataPagament' | 'dataLimit',
     start?: string | undefined,
     end?: string | undefined,
 ): Prisma.PagamentWhereInput {

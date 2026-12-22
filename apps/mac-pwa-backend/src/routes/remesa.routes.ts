@@ -13,7 +13,7 @@ const adminOnly: RequestHandler[] = [verifyFirebaseToken, isAdmin];
  *     summary: Previsualitza els rebuts d'una remesa SEPA
  *     description: >
  *       No crea res: indica quins rebuts poden entrar a la remesa, quins queden
- *       fora i el motiu exacte de cada exclusió (IBAN invàlid, falta el NIF del
+ *       fora i el motiu exacte de cada exclusió (IBAN invàlid, falta el DNI/NIE del
  *       titular, falta el mandat, data de signatura futura, etc.).
  *       Si no s'envien ids concrets, es consideren tots els rebuts pendents i
  *       amb mètode SEPA; si se n'envien, es retornen tal qual perquè l'administrador
@@ -118,6 +118,34 @@ router.post('/', ...adminOnly, (req, res) => controller.create(req, res));
  *           type: string
  *           example: "2026-12-31"
  *         description: Només remeses amb data de cobrament fins aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: createdAtInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-01-01"
+ *         description: Només remeses creades a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: createdAtFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només remeses creades fins aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: enviatElInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-01-01"
+ *         description: Només remeses enviades al banc a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: enviatElFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només remeses enviades al banc fins aquesta data (AAAA-MM-DD)
  *     responses:
  *       200:
  *         description: Pàgina de remeses en format PaginatedRemesesResponseDTO

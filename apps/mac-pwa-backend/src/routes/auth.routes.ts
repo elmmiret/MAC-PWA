@@ -55,6 +55,9 @@ router.post('/logout', ...authenticated, (req, res) => authController.logout(req
  * /api/auth/set-admin:
  *   post:
  *     summary: Assigna el rol d'administrador a un usuari de Firebase
+ *     description: >
+ *       L'usuari ha d'existir a la base de dades, no pot tenir pagaments (un
+ *       administrador no cobra rebuts) ni categoria (no apareix a les llistes).
  *     tags: [Auth]
  *     security:
  *       - bearerAuth: []
@@ -68,7 +71,7 @@ router.post('/logout', ...authenticated, (req, res) => authController.logout(req
  *       200:
  *         description: Usuari promogut a administrador
  *       400:
- *         description: firebaseUid invàlid o error de Firebase
+ *         description: L'usuari no existeix, té pagaments o categoria, o l'error de Firebase
  *       403:
  *         description: Es requereixen permisos d'administrador
  */

@@ -3,10 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { RemesaDetallDTO } from 'shared';
 import { ApiError, apiGet } from '../../lib/api';
+import { useAuth } from '../../hooks/useAuth';
 import { formatCurrency } from '../../lib/format';
+import { EMPTY_PAGAMENTS_FILTERS } from '../../lib/pagaments-filters';
 import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { RemesaStatusIcon } from './RemesaStatusIcon';
 import { PagamentStatusIcon } from '../pagaments/PagamentStatusIcon';
+import { PagamentsPagination } from '../pagaments/PagamentsPagination';
+import { usePagamentsList } from '../pagaments/usePagamentsList';
 import { REMESA_ESTAT_LABELS } from '../../lib/remeses-filters';
 
 interface RemesaDetallDialogProps {
@@ -17,6 +21,7 @@ interface RemesaDetallDialogProps {
 export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -29,12 +34,34 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
     if (event.target === event.currentTarget) onClose();
   }
 
+  // La capçalera de la remesa (estat, dates i totals).
   const remesaQuery = useQuery({
     queryKey: ['remeses', 'detall', remesaId],
     queryFn: () => apiGet<RemesaDetallDTO>(`/remeses/${remesaId}`),
   });
 
   const remesa = remesaQuery.data;
+
+  // Els rebuts: la mateixa llista paginada de pagaments de la pàgina, filtrada
+  // per remesa. Una remesa amb molts rebuts es llegeix pàgina a pàgina.
+  const {
+    pagaments,
+    total,
+    sentinelRef,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    isLoading,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = usePagamentsList({
+    scope: user?.id,
+    filters: { ...EMPTY_PAGAMENTS_FILTERS, remesaId },
+    enabled: Boolean(user),
+  });
 
   return (
     <dialog
@@ -54,7 +81,7 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
           </h2>
           {remesa ? (
             <p className="mt-0.5 truncate text-xs text-text-secondary">
-              {remesa.idMissatge} · {remesa.nombrePagaments} rebuts · {formatCurrency(remesa.importTotal)}
+              {remesa.idMissatge} · {total} rebuts · {formatCurrency(remesa.importTotal)}
             </p>
           ) : null}
         </div>
@@ -97,7 +124,7 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
               </div>
               <div>
                 <dt className="text-xs font-medium text-text-secondary">Rebuts</dt>
-                <dd className="mt-1 tabular-nums text-text">{remesa.nombrePagaments}</dd>
+                <dd className="mt-1 tabular-nums text-text">{total}</dd>
               </div>
               <div>
                 <dt className="text-xs font-medium text-text-secondary">Import total</dt>
@@ -105,45 +132,73 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
               </div>
             </dl>
 
-            <div className="overflow-x-auto rounded-2xl border border-brand-100">
-              <table className="w-full min-w-[36rem] text-left text-sm">
-                <caption className="sr-only">Rebuts de la remesa</caption>
-                <thead className="bg-brand-500 text-base font-semibold text-white">
-                  <tr>
-                    <th scope="col" className="px-4 py-3">Sócia</th>
-                    <th scope="col" className="px-4 py-3">Concepte</th>
-                    <th scope="col" className="px-4 py-3 text-right">Import</th>
-                    <th scope="col" className="px-4 py-3 text-center">Estat</th>
-                    <th scope="col" className="px-4 py-3">Referència SEPA</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-muted">
-                  {remesa.pagaments.map((pagament) => (
-                    <tr key={pagament.id} className="hover:bg-brand-50/60">
-                      <th scope="row" className="px-4 py-3 text-left font-normal">
-                        <span className="font-semibold text-text">
-                          {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
-                        </span>
-                        {pagament.usuariNom ? (
-                          <span className="mt-0.5 block text-xs text-text-secondary">{pagament.usuariNom}</span>
-                        ) : null}
-                      </th>
-                      <td className="px-4 py-3 text-text-secondary">{pagament.concepte}</td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-text">
-                        {formatCurrency(pagament.preu)}
-                      </td>
-                      <td className="px-4 py-3 text-center align-middle">
-                        <PagamentStatusIcon estat={pagament.estat} className="h-5 w-5" />
-                        {pagament.motiuRetorn ? (
-                          <span className="mt-1 block text-xs text-text-secondary">{pagament.motiuRetorn}</span>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-text-secondary">{pagament.idExtremAExtrem}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {isLoading ? <LoadingSkeleton rows={3} label="Carregant els rebuts…" /> : null}
+
+            {isError ? (
+              <QueryError
+                message={error instanceof ApiError
+                  ? error.message
+                  : 'No s’han pogut carregar els rebuts de la remesa.'}
+                onRetry={() => void refetch()}
+                isRetrying={isRefetching}
+              />
+            ) : null}
+
+            {pagaments.length > 0 ? (
+              <>
+                <div className="overflow-x-auto rounded-2xl border border-brand-100">
+                  <table className="w-full min-w-[36rem] text-left text-sm">
+                    <caption className="sr-only">Rebuts de la remesa</caption>
+                    <thead className="bg-brand-500 text-base font-semibold text-white">
+                      <tr>
+                        <th scope="col" className="px-4 py-3">Sócia</th>
+                        <th scope="col" className="px-4 py-3">Concepte</th>
+                        <th scope="col" className="px-4 py-3 text-right">Import</th>
+                        <th scope="col" className="px-4 py-3 text-center">Estat</th>
+                        <th scope="col" className="px-4 py-3">Referència SEPA</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-muted">
+                      {pagaments.map((pagament) => (
+                        <tr key={pagament.id} className="hover:bg-brand-50/60">
+                          <th scope="row" className="px-4 py-3 text-left font-normal">
+                            <span className="font-semibold text-text">
+                              {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
+                            </span>
+                            {pagament.usuariNom ? (
+                              <span className="mt-0.5 block text-xs text-text-secondary">{pagament.usuariNom}</span>
+                            ) : null}
+                          </th>
+                          <td className="px-4 py-3 text-text-secondary">{pagament.concepte}</td>
+                          <td className="px-4 py-3 text-right font-semibold tabular-nums text-text">
+                            {formatCurrency(pagament.preu)}
+                          </td>
+                          <td className="px-4 py-3 text-center align-middle">
+                            <PagamentStatusIcon estat={pagament.estat} className="h-5 w-5" />
+                            {pagament.motiuRetorn ? (
+                              <span className="mt-1 block text-xs text-text-secondary">{pagament.motiuRetorn}</span>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-xs text-text-secondary">{pagament.idExtremAExtrem}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <PagamentsPagination
+                  sentinelRef={sentinelRef}
+                  hasNextPage={hasNextPage}
+                  isFetchingNextPage={isFetchingNextPage}
+                  isFetchNextPageError={isFetchNextPageError}
+                  onLoadMore={() => void fetchNextPage()}
+                />
+              </>
+            ) : null}
+
+            {total === 0 && !isLoading ? (
+              <p className="text-center text-sm text-text-secondary">Aquesta remesa no té cap rebut.</p>
+            ) : null}
           </div>
         ) : null}
       </div>

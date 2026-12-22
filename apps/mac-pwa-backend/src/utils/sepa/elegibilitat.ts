@@ -9,8 +9,8 @@ export const MOTIUS_EXCLUSIO = {
     senseIban: 'Falta l’IBAN del titular del compte.',
     ibanInvalida: 'L’IBAN del titular del compte no és vàlid.',
     senseTitular: 'Falta el nom del titular del compte.',
-    senseNif: 'Falta el NIF del titular del compte.',
-    nifInvalid: 'El NIF del titular del compte no és vàlid.',
+    senseDni: 'Falta el DNI/NIE del titular del compte.',
+    dniInvalid: 'El DNI/NIE del titular del compte no és vàlid.',
     senseMandat: 'Falta el número de mandat.',
     senseDataSignatura: 'Falta la data de signatura del mandat.',
     dataSignaturaFutura: 'La data de signatura del mandat és futura.',
@@ -25,7 +25,7 @@ export const MOTIUS_EXCLUSIO = {
 export interface DadesBancaries {
     iban: string | null;
     nomTitularCompte: string | null;
-    nifTitularCompte: string | null;
+    dniTitularCompte: string | null;
     idMandat: string | null;
     dataSignaturaMandat: Date | null;
 }
@@ -33,7 +33,7 @@ export interface DadesBancaries {
 /**
  * Motius pels quals un rebut no pot entrar en una remesa SEPA.
  *
- * El fitxer XML ho exigeix tot: sense IBAN, sense titular, sense NIF del
+ * El fitxer XML ho exigeix tot: sense IBAN, sense titular, sense DNI/NIE del
  * titular, sense mandat i sense data de signatura, el banc rebutja el fitxer
  * sencer. Per això la previsualització els separa i en diu el motiu exacte.
  *
@@ -75,11 +75,11 @@ export function motiusExclusio(
         motius.push(MOTIUS_EXCLUSIO.senseTitular);
     }
 
-    const nif = dades.nifTitularCompte?.trim() ?? '';
-    if (!nif) {
-        motius.push(MOTIUS_EXCLUSIO.senseNif);
-    } else if (!validarNif(nif)) {
-        motius.push(MOTIUS_EXCLUSIO.nifInvalid);
+    const dni = dades.dniTitularCompte?.trim() ?? '';
+    if (!dni) {
+        motius.push(MOTIUS_EXCLUSIO.senseDni);
+    } else if (!validarNif(dni)) {
+        motius.push(MOTIUS_EXCLUSIO.dniInvalid);
     }
 
     if (!dades.idMandat?.trim()) {
@@ -104,7 +104,7 @@ function formatDateOnly(date: Date): string {
 export interface DadesBancariesNormalitzades {
     iban: string;
     nomTitularCompte: string;
-    nifTitularCompte: string;
+    dniTitularCompte: string;
     idMandat: string;
     dataSignaturaMandat: Date | null;
 }
@@ -117,7 +117,7 @@ export function normalitzaDadesBancaries(dades: DadesBancaries): DadesBancariesN
     return {
         iban: normalizeIban(dades.iban ?? ''),
         nomTitularCompte: dades.nomTitularCompte?.trim() ?? '',
-        nifTitularCompte: dades.nifTitularCompte?.trim().toUpperCase() ?? '',
+        dniTitularCompte: dades.dniTitularCompte?.trim().toUpperCase() ?? '',
         idMandat: dades.idMandat?.trim() ?? '',
         dataSignaturaMandat: dades.dataSignaturaMandat,
     };

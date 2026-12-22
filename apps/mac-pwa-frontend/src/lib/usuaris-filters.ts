@@ -1,4 +1,5 @@
-import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import type { MetodePagament } from 'shared';
+import { countActiveFilterValues, filterRangeValue, mergeFilterParams } from './urlFilters';
 
 export { todayInAppTimeZone } from './date';
 
@@ -10,6 +11,12 @@ export type UsuarisFiltersState = {
   numeroSoci: string;
   entrenador: boolean;
   senseCategoria: boolean;
+  // Text buscat al correu principal.
+  email: string;
+  // Mètode de pagament per defecte de l'usuari.
+  metodePagamentDefecte: MetodePagament | '';
+  dataNaixementInici: string;
+  dataNaixementFi: string;
   dataInscripcioInici: string;
   dataInscripcioFi: string;
   dataBaixaInici: string;
@@ -24,6 +31,10 @@ export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
   numeroSoci: '',
   entrenador: false,
   senseCategoria: false,
+  email: '',
+  metodePagamentDefecte: '',
+  dataNaixementInici: '',
+  dataNaixementFi: '',
   dataInscripcioInici: '',
   dataInscripcioFi: '',
   dataBaixaInici: '',
@@ -39,6 +50,10 @@ const FILTER_PARAM_KEYS = [
   'numeroSoci',
   'entrenador',
   'senseCategoria',
+  'email',
+  'metodePagamentDefecte',
+  'dataNaixementInici',
+  'dataNaixementFi',
   'dataInscripcioInici',
   'dataInscripcioFi',
   'dataBaixaInici',
@@ -55,6 +70,10 @@ export function parseUsuarisFilters(searchParams: URLSearchParams): UsuarisFilte
     numeroSoci: searchParams.get('numeroSoci') ?? '',
     entrenador: searchParams.get('entrenador') === 'true',
     senseCategoria: searchParams.get('senseCategoria') === 'true',
+    email: searchParams.get('email') ?? '',
+    metodePagamentDefecte: (searchParams.get('metodePagamentDefecte') ?? '') as MetodePagament | '',
+    dataNaixementInici: searchParams.get('dataNaixementInici') ?? '',
+    dataNaixementFi: searchParams.get('dataNaixementFi') ?? '',
     dataInscripcioInici: searchParams.get('dataInscripcioInici') ?? '',
     dataInscripcioFi: searchParams.get('dataInscripcioFi') ?? '',
     dataBaixaInici: searchParams.get('dataBaixaInici') ?? '',
@@ -73,6 +92,10 @@ export function usuarisFiltersToSearchParams(filters: UsuarisFiltersState): URLS
   if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
   if (filters.entrenador) params.set('entrenador', 'true');
   if (filters.senseCategoria) params.set('senseCategoria', 'true');
+  if (filters.email) params.set('email', filters.email);
+  if (filters.metodePagamentDefecte) params.set('metodePagamentDefecte', filters.metodePagamentDefecte);
+  if (filters.dataNaixementInici) params.set('dataNaixementInici', filters.dataNaixementInici);
+  if (filters.dataNaixementFi) params.set('dataNaixementFi', filters.dataNaixementFi);
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
   if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
   if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
@@ -94,6 +117,10 @@ export function mergeUsuarisFilters(
     numeroSoci: filters.numeroSoci,
     entrenador: filters.entrenador,
     senseCategoria: filters.senseCategoria,
+    email: filters.email,
+    metodePagamentDefecte: filters.metodePagamentDefecte,
+    dataNaixementInici: filters.dataNaixementInici,
+    dataNaixementFi: filters.dataNaixementFi,
     dataInscripcioInici: filters.dataInscripcioInici,
     dataInscripcioFi: filters.dataInscripcioFi,
     dataBaixaInici: filters.dataBaixaInici,
@@ -113,6 +140,10 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
   if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
   if (filters.entrenador) params.set('entrenador', 'true');
   if (filters.senseCategoria) params.set('senseCategoria', 'true');
+  if (filters.email) params.set('email', filters.email);
+  if (filters.metodePagamentDefecte) params.set('metodePagamentDefecte', filters.metodePagamentDefecte);
+  if (filters.dataNaixementInici) params.set('dataNaixementInici', filters.dataNaixementInici);
+  if (filters.dataNaixementFi) params.set('dataNaixementFi', filters.dataNaixementFi);
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
   if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
   if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
@@ -125,7 +156,20 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
 
 // Número de filtres actius (per mostrar-ho al botó del panell).
 export function countActiveUsuarisFilters(filters: UsuarisFiltersState): number {
-  return countActiveFilterValues(filters);
+  return countActiveFilterValues({
+    categoriaId: filters.categoriaId,
+    cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
+    entrenador: filters.entrenador,
+    senseCategoria: filters.senseCategoria,
+    email: filters.email,
+    metodePagamentDefecte: filters.metodePagamentDefecte,
+    // Cada rang de dates compta com un sol filtre.
+    dataNaixement: filterRangeValue(filters.dataNaixementInici, filters.dataNaixementFi),
+    dataInscripcio: filterRangeValue(filters.dataInscripcioInici, filters.dataInscripcioFi),
+    dataBaixa: filterRangeValue(filters.dataBaixaInici, filters.dataBaixaFi),
+    dataAltaProva: filterRangeValue(filters.dataAltaProvaInici, filters.dataAltaProvaFi),
+  });
 }
 
 export function hasActiveUsuarisFilters(filters: UsuarisFiltersState): boolean {

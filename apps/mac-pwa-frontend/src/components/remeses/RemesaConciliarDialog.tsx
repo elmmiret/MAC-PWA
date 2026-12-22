@@ -2,8 +2,15 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { RemesaDetallDTO } from 'shared';
 import { ApiError, apiGet, apiPost } from '../../lib/api';
+import { useAuth } from '../../hooks/useAuth';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { FilterField } from '../filters/FilterField';
+import { filterInputClasses } from '../filters/filterStyles';
 import { formatCurrency } from '../../lib/format';
+import { EMPTY_PAGAMENTS_FILTERS } from '../../lib/pagaments-filters';
 import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
+import { PagamentsPagination } from '../pagaments/PagamentsPagination';
+import { usePagamentsList } from '../pagaments/usePagamentsList';
 
 interface RemesaConciliarDialogProps {
   remesaId: string;
@@ -12,15 +19,16 @@ interface RemesaConciliarDialogProps {
   onConciliada: (resposta: { pagats: number; retornats: number }) => void;
 }
 
-const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
+
 
 export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: RemesaConciliarDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const { user } = useAuth();
   // Ids dels rebuts que el banc ha retornat i el motiu de cadascun.
   const [retornats, setRetornats] = useState<Record<string, string>>({});
   // Número de soci exacte: tota la cadena ha de coincidir amb el número.
   const [numeroSoci, setNumeroSoci] = useState('');
-  // Text buscat al nom i al correu de l'usuari del rebut.
+  // Text buscat al nom i als cognoms de l'usuari del rebut.
   const [cerca, setCerca] = useState('');
   // Referència SEPA del rebut (EndToEndId): el banc la retorna quan és retornat.
   const [referencia, setReferencia] = useState('');
@@ -38,6 +46,7 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
     if (event.target === event.currentTarget && !isSaving) onClose();
   }
 
+  // La capçalera de la remesa.
   const remesaQuery = useQuery({
     queryKey: ['remeses', 'detall', remesaId],
     queryFn: () => apiGet<RemesaDetallDTO>(`/remeses/${remesaId}`),
@@ -45,40 +54,43 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
 
   const remesa = remesaQuery.data;
 
-  // Filtre de la llista de rebuts. Els tres camps són independents i es
-  // combinen amb AND:
-  //  - Número de soci: coincideix sencer (el «2» no és el «12»).
-  //  - Nom complet: coincideix parcialment al nom o al correu.
-  //  - Referència SEPA: coincideix parcialment a l'EndToEndId. El banc
-  //    retorna la referència del rebut, i és el que permet trobar ràpidament
-  //    els rebuts retornats quan la remesa en té molts.
-  const rebutsFiltrats = useMemo(() => {
-    const tots = remesa?.pagaments ?? [];
-    const numeroSociNormalitzat = numeroSoci.trim().toLowerCase();
-    const cercaNormalitzada = cerca.trim().toLowerCase();
-    const referenciaNormalitzada = referencia.trim().toLowerCase();
+  // La cerca s'envia al backend amb retard per no fer una petició per cada tecla.
+  const cercaDebounced = useDebouncedValue(cerca, 300);
+  const numeroSociDebounced = useDebouncedValue(numeroSoci, 300);
+  const referenciaDebounced = useDebouncedValue(referencia, 300);
 
-    return tots.filter((pagament) => {
-      if (numeroSociNormalitzat) {
-        const valor = pagament.usuariNumeroSoci?.toLowerCase();
-        if (valor !== numeroSociNormalitzat) return false;
-      }
+  // Els rebuts de la remesa: la mateixa llista paginada de pagaments de la
+  // pàgina, filtrada per remesa. La cerca és de servidor, de manera que filtra
+  // totes les pàgines de la remesa i no només les carregades.
+  const filters = useMemo(
+    () => ({
+      ...EMPTY_PAGAMENTS_FILTERS,
+      remesaId,
+      numeroSoci: numeroSociDebounced,
+      cerca: cercaDebounced,
+      referencia: referenciaDebounced,
+    }),
+    [remesaId, numeroSociDebounced, cercaDebounced, referenciaDebounced],
+  );
 
-      if (cercaNormalitzada) {
-        const coincideix = [pagament.usuariNom, pagament.usuariEmail]
-          .filter((valor): valor is string => Boolean(valor))
-          .some((valor) => valor.toLowerCase().includes(cercaNormalitzada));
-        if (!coincideix) return false;
-      }
-
-      if (referenciaNormalitzada) {
-        const valor = pagament.idExtremAExtrem?.toLowerCase();
-        if (!valor || !valor.includes(referenciaNormalitzada)) return false;
-      }
-
-      return true;
-    });
-  }, [remesa, numeroSoci, cerca, referencia]);
+  const {
+    pagaments,
+    total,
+    sentinelRef,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    isLoading,
+    isError,
+    error: pagamentsError,
+    isRefetching,
+    refetch,
+  } = usePagamentsList({
+    scope: user?.id,
+    filters,
+    enabled: Boolean(user),
+  });
 
   function toggleRetornat(pagamentId: string) {
     setRetornats((current) => {
@@ -150,7 +162,7 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
           </p>
         ) : null}
 
-        {remesaQuery.isLoading ? <LoadingSkeleton rows={3} label="Carregant els rebuts…" /> : null}
+        {remesaQuery.isLoading ? <LoadingSkeleton rows={3} label="Carregant la remesa…" /> : null}
 
         {remesaQuery.isError ? (
           <QueryError
@@ -165,103 +177,118 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
         {remesa ? (
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-numero-soci">
-                  Número de soci
-                </label>
+              <FilterField id="remesa-conciliar-numero-soci" label="Número de soci">
                 <input
                   id="remesa-conciliar-numero-soci"
                   type="text"
                   autoComplete="off"
-                  className={inputClasses}
+                  className={filterInputClasses}
                   value={numeroSoci}
                   onChange={(event) => setNumeroSoci(event.target.value)}
                 />
-              </div>
+              </FilterField>
 
-              <div>
-                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-cerca">
-                  Nom complet
-                </label>
+              <FilterField id="remesa-conciliar-cerca" label="Nom complet">
                 <input
                   id="remesa-conciliar-cerca"
                   type="search"
                   autoComplete="off"
                   placeholder="Busca el rebut"
-                  className={inputClasses}
+                  className={filterInputClasses}
                   value={cerca}
                   onChange={(event) => setCerca(event.target.value)}
                 />
-              </div>
+              </FilterField>
 
-              <div>
-                <label className="block text-sm font-medium text-text" htmlFor="remesa-conciliar-referencia">
-                  Referència SEPA
-                </label>
+              <FilterField id="remesa-conciliar-referencia" label="Referència SEPA">
                 <input
                   id="remesa-conciliar-referencia"
                   type="search"
                   autoComplete="off"
                   placeholder="EndToEndId"
-                  className={inputClasses}
+                  className={filterInputClasses}
                   value={referencia}
                   onChange={(event) => setReferencia(event.target.value)}
                 />
-              </div>
+              </FilterField>
             </div>
 
             <p className="text-xs text-text-secondary">
-              {rebutsFiltrats.length === remesa.pagaments.length
-                ? `${remesa.pagaments.length} rebuts a la remesa.`
-                : `Mostrant ${rebutsFiltrats.length} de ${remesa.pagaments.length} rebuts.`}
+              {total === 1 ? '1 rebut a la remesa.' : `${total} rebuts a la remesa.`}
             </p>
 
+            {isLoading ? <LoadingSkeleton rows={3} label="Carregant els rebuts…" /> : null}
+
+            {isError ? (
+              <QueryError
+                message={pagamentsError instanceof ApiError
+                  ? pagamentsError.message
+                  : 'No s’han pogut carregar els rebuts de la remesa.'}
+                onRetry={() => void refetch()}
+                isRetrying={isRefetching}
+              />
+            ) : null}
+
             <ul className="space-y-3">
-            {rebutsFiltrats.map((pagament) => {
-              const isRetornat = retornats[pagament.id] !== undefined;
+              {pagaments.map((pagament) => {
+                const isRetornat = retornats[pagament.id] !== undefined;
 
-              return (
-                <li key={pagament.id} className="rounded-xl border border-brand-100 p-3">
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                    <input
-                      type="checkbox"
-                      className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
-                      checked={isRetornat}
-                      onChange={() => toggleRetornat(pagament.id)}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-text">
-                        {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
-                        {pagament.usuariNom ? ` · ${pagament.usuariNom}` : ''}
-                      </span>
-                      <span className="block text-xs text-text-secondary">
-                        {pagament.concepte} · {formatCurrency(pagament.preu)}
-                      </span>
-                    </span>
-                  </label>
-
-                  {isRetornat ? (
-                    <div className="mt-2">
-                      <label className="block text-xs font-medium text-text-secondary" htmlFor={`motiu-${pagament.id}`}>
-                        Motiu del retorn
-                      </label>
+                return (
+                  <li key={pagament.id} className="rounded-xl border border-brand-100 p-3">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3">
                       <input
-                        id={`motiu-${pagament.id}`}
-                        type="text"
-                        maxLength={255}
-                        placeholder="p. ex. AM04 - Saldo insuficient"
-                        className={inputClasses}
-                        value={retornats[pagament.id] ?? ''}
-                        onChange={(event) =>
-                          setRetornats((current) => ({ ...current, [pagament.id]: event.target.value }))
-                        }
+                        type="checkbox"
+                        className="h-5 w-5 shrink-0 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+                        checked={isRetornat}
+                        onChange={() => toggleRetornat(pagament.id)}
                       />
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-text">
+                          {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
+                          {pagament.usuariNom ? ` · ${pagament.usuariNom}` : ''}
+                        </span>
+                        <span className="block text-xs text-text-secondary">
+                          {pagament.concepte} · {formatCurrency(pagament.preu)}
+                        </span>
+                      </span>
+                    </label>
+
+                    {isRetornat ? (
+                      <div className="mt-2">
+                        <label className="block text-xs font-medium text-text-secondary" htmlFor={`motiu-${pagament.id}`}>
+                          Motiu del retorn
+                        </label>
+                        <input
+                          id={`motiu-${pagament.id}`}
+                          type="text"
+                          maxLength={255}
+                          placeholder="p. ex. AM04 - Saldo insuficient"
+                          className={filterInputClasses}
+                          value={retornats[pagament.id] ?? ''}
+                          onChange={(event) =>
+                            setRetornats((current) => ({ ...current, [pagament.id]: event.target.value }))
+                          }
+                        />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
+
+            {total === 0 && !isLoading ? (
+              <p className="text-center text-sm text-text-secondary">
+                No hi ha cap rebut que coincideixi amb la cerca.
+              </p>
+            ) : null}
+
+            <PagamentsPagination
+              sentinelRef={sentinelRef}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              isFetchNextPageError={isFetchNextPageError}
+              onLoadMore={() => void fetchNextPage()}
+            />
           </div>
         ) : null}
       </div>
@@ -285,7 +312,7 @@ export function RemesaConciliarDialog({ remesaId, onClose, onConciliada }: Remes
           <button
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={isSaving || remesaQuery.isLoading}
+            disabled={isSaving || isLoading}
             className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? 'Conciliant…' : 'Concilia'}

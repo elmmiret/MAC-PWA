@@ -85,8 +85,8 @@ export interface RemesaPagamentDTO {
     usuariEmail: string;
     // Nom complet del titular del compte.
     nomTitularCompte: string;
-    // DNI/NIE/NIF del titular del compte.
-    nifTitularCompte: string;
+    // DNI/NIE del titular del compte.
+    dniTitularCompte: string;
     // IBAN del compte del deutor.
     iban: string;
     // Referència única de l'ordre de domiciliació (MndtId).
@@ -108,9 +108,9 @@ export interface RemesaPagamentExclosDTO {
 }
 
 // Detall d'una remesa: la remesa i els rebuts que hi ha entrat.
+// Detall d'una remesa. Els rebuts no s'inclouen: es demanen a la llista
+// paginada de pagaments filtrada per remesa.
 export interface RemesaDetallDTO extends RemesaResponseDTO {
-    // Rebuts de la remesa, amb les dades que surten al fitxer XML.
-    pagaments: RemesaPagamentDTO[];
 }
 
 // Previsualització d'una remesa: quins rebuts hi entren, quins queden fora i per què.
@@ -134,6 +134,12 @@ export interface RemesesPaginatsFiltersDTO {
     // Rang de dates de cobrament (AAAA-MM-DD).
     dataCobramentInici?: string;
     dataCobramentFi?: string;
+    // Rang de dates de creació de la remesa (AAAA-MM-DD).
+    createdAtInici?: string;
+    createdAtFi?: string;
+    // Rang de dates d'enviament al banc (AAAA-MM-DD).
+    enviatElInici?: string;
+    enviatElFi?: string;
 }
 
 // Paràmetres de consulta acceptats per la paginació de remeses.

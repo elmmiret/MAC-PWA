@@ -32,7 +32,7 @@ const QUOTA = 'qc-verif-test';
 const USUARI = 'usr-verif-1';
 const PERIODE = '2026-12';
 const IBAN = 'ES9121000418450200051332';
-const NIF = '12345678Z';
+const DNI = '12345678Z';
 const NOM_REMESA = 'Remesa de verificació';
 
 const pagamentService = new PagamentService();
@@ -75,7 +75,7 @@ async function prepara() {
             dataNaixement: new Date('1990-05-04'),
             iban: IBAN,
             nomTitularCompte: 'Titular de Verificació',
-            nifTitularCompte: NIF,
+            dniTitularCompte: DNI,
             idMandat: '587-1',
             dataSignaturaMandat: new Date('2026-01-15'),
             firebaseUid: `firebase-${USUARI}`,
@@ -152,10 +152,10 @@ describe('Conformitat amb l’especificació SEPA', { skip: urlTest ? false : re
         assert.equal(endToEndId.length, 35);
     });
 
-    it('valida l’IBAN, el NIF i neteja el text SEPA', () => {
+    it('valida l’IBAN, el DNI/NIE i neteja el text SEPA', () => {
         assert.equal(validarIban(IBAN), true);
         assert.equal(validarIban('ES9121000418450200051333'), false);
-        assert.equal(validarNif(NIF), true);
+        assert.equal(validarNif(DNI), true);
         assert.equal(validarNif('12345678A'), false);
 
         // Els accents i la ela geminada es netegen; el text es retalla.

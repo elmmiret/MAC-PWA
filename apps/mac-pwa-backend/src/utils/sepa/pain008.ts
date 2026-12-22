@@ -41,8 +41,8 @@ export interface RemesaPagament {
     tipusSequencia: string;
     // Nom complet del titular del compte.
     nomTitularCompte: string;
-    // DNI/NIE/NIF del titular del compte.
-    nifTitularCompte: string;
+    // DNI/NIE del titular del compte.
+    dniTitularCompte: string;
     // IBAN del compte del deutor.
     iban: string;
     // Referència única de l'ordre de domiciliació (MndtId).
@@ -216,7 +216,7 @@ function buildDrctDbtTxInf(pagament: RemesaPagament): XmlNode {
             elementWith('Id', [
                 elementWith('PrvtId', [
                     elementWith('Othr', [
-                        element('Id', pagament.nifTitularCompte),
+                        element('Id', pagament.dniTitularCompte),
                         element('Issr', SEPA_DEBTOR_ID_SCHEME),
                     ]),
                 ]),

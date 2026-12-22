@@ -1,6 +1,64 @@
 import type { UsuariResponseDTO } from 'shared';
 import { formatDate, formatDateTime } from './format';
 
+// Els camps de l'usuari, agrupats en seccions. Cada secció té el seu títol al
+// diàleg d'informació. L'ordre dels camps dins d'un grup és el del DTO.
+export const USUARI_DETALL_GROUPS = [
+  {
+    title: 'Identificació',
+    fields: [
+      'numeroSoci',
+      'id',
+      'firebaseUid',
+      'usuariFamiliarId',
+      'emailPrincipal',
+      'emailSecundari',
+      'imatgePerfil',
+      'telefonPrincipal',
+      'telefonSecundari',
+    ],
+  },
+  {
+    title: 'Dades personals',
+    fields: ['nom', 'cognom1', 'cognom2', 'sexe', 'dataNaixement', 'LocalitatNaixement'],
+  },
+  {
+    title: 'adreça',
+    fields: ['adreca', 'codiPostal', 'poblacio'],
+  },
+  {
+    title: 'Documentació',
+    fields: ['tipusDocument', 'numeroDocument', 'numeroLlicencia', 'numAbPatronat'],
+  },
+  {
+    title: 'Tutor legal',
+    fields: ['nomTutor', 'emailTutor', 'tipusDocumentTutor', 'numeroDocumentTutor'],
+  },
+  {
+    title: 'Club i inscripció',
+    fields: ['categoriaId', 'entrenador', 'admin', 'dataInscripcio', 'dataBaixa', 'dataAltaProva'],
+  },
+  {
+    title: 'Dades bancàries',
+    fields: [
+      'metodePagamentDefecte',
+      'iban',
+      'nomTitularCompte',
+      'dniTitularCompte',
+      'idMandat',
+      'dataSignaturaMandat',
+    ],
+  },
+  {
+    title: 'Pagaments',
+    fields: ['pagamentsPendents', 'pagamentIds'],
+  },
+  {
+    title: 'Registre',
+    fields: ['createdAt', 'updatedAt'],
+  },
+] as const satisfies readonly { title: string; fields: readonly (keyof UsuariResponseDTO)[] }[];
+
 export const USUARI_FIELD_LABELS = {
   numeroSoci: 'Número de soci',
   id: 'Identificador',
@@ -36,7 +94,7 @@ export const USUARI_FIELD_LABELS = {
   iban: 'IBAN',
   metodePagamentDefecte: 'Mètode de pagament per defecte',
   nomTitularCompte: 'Titular del compte',
-  nifTitularCompte: 'NIF del titular del compte',
+  dniTitularCompte: 'DNI/NIE del titular del compte',
   idMandat: 'Número de mandat',
   dataSignaturaMandat: 'Data de signatura del mandat',
   categoriaId: 'Categoria (ID)',
@@ -68,4 +126,20 @@ export function formatUsuariField(field: keyof UsuariResponseDTO, value: UsuariR
   if (field === 'dataNaixement') return formatDate(value as string);
   if (DATE_FIELDS.has(field)) return formatDateTime(value as string);
   return String(value);
+}
+
+// Motius pels quals un usuari no es pot promoure a administrador. Són les mateixes
+// regles que aplica el backend (AuthService.setAdmin): un administrador no cobra
+// rebuts, no apareix a les llistes i ha de tenir un compte de Firebase.
+export function getPromoteAdminBlockedReason(usuari: UsuariResponseDTO): string | null {
+  if (!usuari.firebaseUid) {
+    return 'L’usuari no ha iniciat sessió mai amb Google: no té compte de Firebase.';
+  }
+  if (usuari.pagamentIds.length > 0) {
+    return 'L’usuari té pagaments i no es pot promoure a administrador.';
+  }
+  if (usuari.categoriaId) {
+    return 'L’usuari té categoria i no es pot promoure a administrador.';
+  }
+  return null;
 }

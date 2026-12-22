@@ -14,6 +14,55 @@ const SIMPLE_FILTERS: { param: 'estat'; build: (raw: string) => Prisma.RemesaWhe
     { param: 'estat', build: buildEstatFilter },
 ];
 
+type DateRangeStartParam = 'dataCobramentInici' | 'createdAtInici' | 'enviatElInici';
+
+type DateRangeEndParam = 'dataCobramentFi' | 'createdAtFi' | 'enviatElFi';
+
+// Filtres de rang de dates: dos paràmetres (inici i fi) -> una condició de Prisma.
+// Per afegir un rang nou basta amb afegir una entrada aquí.
+const DATE_RANGE_FILTERS: {
+    field: 'dataCobrament' | 'createdAt' | 'enviatEl';
+    startParam: DateRangeStartParam;
+    endParam: DateRangeEndParam;
+    label: string;
+}[] = [
+    {
+        field: 'dataCobrament',
+        startParam: 'dataCobramentInici',
+        endParam: 'dataCobramentFi',
+        label: 'la data de cobrament',
+    },
+    {
+        field: 'createdAt',
+        startParam: 'createdAtInici',
+        endParam: 'createdAtFi',
+        label: 'la data de creació',
+    },
+    {
+        field: 'enviatEl',
+        startParam: 'enviatElInici',
+        endParam: 'enviatElFi',
+        label: "la data d'enviament",
+    },
+];
+
+// Condició de rang per a un camp de data: inici i fi són opcionals i independents.
+function buildDateRangeCondition(
+    field: 'dataCobrament' | 'createdAt' | 'enviatEl',
+    start?: string | undefined,
+    end?: string | undefined,
+): Prisma.RemesaWhereInput {
+    const startDate = start ? getDayRange(start).start : undefined;
+    const endDate = end ? getDayRange(end).end : undefined;
+
+    const range = {
+        ...(startDate ? { gte: startDate } : {}),
+        ...(endDate ? { lte: endDate } : {}),
+    };
+
+    return { [field]: range };
+}
+
 function buildEstatFilter(raw: string): Prisma.RemesaWhereInput {
     return { estat: raw as TEstatRemesa };
 }
@@ -48,21 +97,25 @@ export function parseRemesaFilters(query: Record<string, unknown>): RemesesPagin
         filters.estat = estat as RemesaEstat;
     }
 
-    const inici = getRawValue(query, 'dataCobramentInici');
-    const fi = getRawValue(query, 'dataCobramentFi');
+    const today = todayInAppTimeZone();
 
-    if (inici || fi) {
-        if (inici) assertDateOnly(inici, 'L’inici de la data de cobrament');
-        if (fi) assertDateOnly(fi, 'El fi de la data de cobrament');
-        if (inici && fi && inici > fi) {
-            throw new InvalidFilterError('L’inici de la data de cobrament no pot ser posterior al fi.');
+    for (const range of DATE_RANGE_FILTERS) {
+        const start = getRawValue(query, range.startParam);
+        const end = getRawValue(query, range.endParam);
+
+        if (!start && !end) continue;
+
+        if (start) assertDateOnly(start, `L'inici de ${range.label}`);
+        if (end) assertDateOnly(end, `El fi de ${range.label}`);
+        if (start && end && start > end) {
+            throw new InvalidFilterError(`L'inici de ${range.label} no pot ser posterior al fi.`);
         }
-        if (fi && fi > todayInAppTimeZone()) {
-            throw new InvalidFilterError('El fi de la data de cobrament no pot ser posterior a la data actual.');
+        if (end && end > today) {
+            throw new InvalidFilterError(`El fi de ${range.label} no pot ser posterior a la data actual.`);
         }
 
-        if (inici) filters.dataCobramentInici = inici;
-        if (fi) filters.dataCobramentFi = fi;
+        if (start) filters[range.startParam] = start;
+        if (end) filters[range.endParam] = end;
     }
 
     return filters;
@@ -86,16 +139,12 @@ export function buildRemesaWhere(filters: RemesesPaginatsFiltersDTO): Prisma.Rem
         if (condition) conditions.push(condition);
     }
 
-    const start = filters.dataCobramentInici ? getDayRange(filters.dataCobramentInici).start : undefined;
-    const end = filters.dataCobramentFi ? getDayRange(filters.dataCobramentFi).end : undefined;
+    for (const range of DATE_RANGE_FILTERS) {
+        const start = filters[range.startParam];
+        const end = filters[range.endParam];
+        if (!start && !end) continue;
 
-    if (start || end) {
-        conditions.push({
-            dataCobrament: {
-                ...(start ? { gte: start } : {}),
-                ...(end ? { lte: end } : {}),
-            },
-        });
+        conditions.push(buildDateRangeCondition(range.field, start, end));
     }
 
     if (conditions.length === 0) return {};

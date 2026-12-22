@@ -209,6 +209,33 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           type: string
  *           format: date
  *         description: Data màxima d'alta a la prova (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: dataNaixementInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima de naixement (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataNaixementFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima de naixement (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: email
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: Text buscat al correu principal de l'usuari
+ *       - in: query
+ *         name: metodePagamentDefecte
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [SEPA, EFECTIU, BIZUM, TRANSFERENCIA]
+ *         description: Només els usuaris amb aquest mètode de pagament per defecte
  *     responses:
  *       200:
  *         description: Pàgina d'usuaris en format PaginatedUsuarisResponseDTO

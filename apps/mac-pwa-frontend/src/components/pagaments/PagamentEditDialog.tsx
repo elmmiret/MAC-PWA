@@ -4,8 +4,19 @@ import { ApiError, apiPatch } from '../../lib/api';
 import { METODE_PAGAMENT_OPTIONS } from '../../lib/pagaments-filters';
 import { formatCurrency } from '../../lib/format';
 
+// Els camps del pagament que necessita el formulari d'edició. Serveixen tant el
+// pagament del llistat com el del detall (són el mateix pagament).
+interface PagamentEditable {
+  id: string;
+  preu: number;
+  metodePagament: string;
+  usuariNumeroSoci: string | null;
+  usuariEmail: string;
+  quotaConfigNom: string;
+}
+
 interface PagamentEditDialogProps {
-  pagament: PagamentListResponseDTO;
+  pagament: PagamentEditable;
   onClose: () => void;
   // Avisa la pàgina del pagament actualitzat.
   onSaved: (pagament: PagamentListResponseDTO) => void;

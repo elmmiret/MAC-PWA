@@ -76,6 +76,17 @@ export class PagamentController {
     }
 
     // Edita l'import i el mètode de pagament d'un rebut pendent.
+    // Detall complet d'un rebut.
+    async getDetall(req: Request, res: Response): Promise<void> {
+        try {
+            const id = getRouteParam(req.params.id);
+            const result = await this.service.getDetall(id);
+            res.status(200).json(result);
+        } catch (error: any) {
+            res.status(400).json({ message: error.message });
+        }
+    }
+
     async update(req: Request, res: Response): Promise<void> {
         try {
             const id = getRouteParam(req.params.id);

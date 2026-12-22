@@ -1,5 +1,5 @@
 import type { RemesaEstat } from 'shared';
-import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import { countActiveFilterValues, filterRangeValue, mergeFilterParams } from './urlFilters';
 
 // Estat d'una remesa (han de coincidir amb l'enum TEstatRemesa de Prisma).
 export const REMESA_ESTATS: readonly RemesaEstat[] = ['GENERADA', 'ENVIADA', 'CONCILIADA', 'ANULLADA'];
@@ -30,6 +30,12 @@ export type RemesesFiltersState = {
   // Rang de dates de cobrament.
   dataCobramentInici: string;
   dataCobramentFi: string;
+  // Rang de dates de creació de la remesa.
+  createdAtInici: string;
+  createdAtFi: string;
+  // Rang de dates d'enviament al banc.
+  enviatElInici: string;
+  enviatElFi: string;
 };
 
 export const EMPTY_REMESES_FILTERS: RemesesFiltersState = {
@@ -37,10 +43,23 @@ export const EMPTY_REMESES_FILTERS: RemesesFiltersState = {
   cerca: '',
   dataCobramentInici: '',
   dataCobramentFi: '',
+  createdAtInici: '',
+  createdAtFi: '',
+  enviatElInici: '',
+  enviatElFi: '',
 };
 
 // Paràmetres que es guarden a la URL.
-const FILTER_PARAM_KEYS = ['estat', 'cerca', 'dataCobramentInici', 'dataCobramentFi'] as const;
+const FILTER_PARAM_KEYS = [
+  'estat',
+  'cerca',
+  'dataCobramentInici',
+  'dataCobramentFi',
+  'createdAtInici',
+  'createdAtFi',
+  'enviatElInici',
+  'enviatElFi',
+] as const;
 
 // Converteix els paràmetres de la URL en l'estat dels filtres.
 export function parseRemesesFilters(searchParams: URLSearchParams): RemesesFiltersState {
@@ -54,6 +73,10 @@ export function parseRemesesFilters(searchParams: URLSearchParams): RemesesFilte
     cerca: searchParams.get('cerca') ?? '',
     dataCobramentInici: searchParams.get('dataCobramentInici') ?? '',
     dataCobramentFi: searchParams.get('dataCobramentFi') ?? '',
+    createdAtInici: searchParams.get('createdAtInici') ?? '',
+    createdAtFi: searchParams.get('createdAtFi') ?? '',
+    enviatElInici: searchParams.get('enviatElInici') ?? '',
+    enviatElFi: searchParams.get('enviatElFi') ?? '',
   };
 }
 
@@ -68,6 +91,10 @@ export function mergeRemesesFilters(
     cerca: filters.cerca,
     dataCobramentInici: filters.dataCobramentInici,
     dataCobramentFi: filters.dataCobramentFi,
+    createdAtInici: filters.createdAtInici,
+    createdAtFi: filters.createdAtFi,
+    enviatElInici: filters.enviatElInici,
+    enviatElFi: filters.enviatElFi,
   });
 }
 
@@ -80,6 +107,10 @@ export function buildRemesesApiQuery(filters: RemesesFiltersState, limit: number
   if (filters.cerca) params.set('cerca', filters.cerca);
   if (filters.dataCobramentInici) params.set('dataCobramentInici', filters.dataCobramentInici);
   if (filters.dataCobramentFi) params.set('dataCobramentFi', filters.dataCobramentFi);
+  if (filters.createdAtInici) params.set('createdAtInici', filters.createdAtInici);
+  if (filters.createdAtFi) params.set('createdAtFi', filters.createdAtFi);
+  if (filters.enviatElInici) params.set('enviatElInici', filters.enviatElInici);
+  if (filters.enviatElFi) params.set('enviatElFi', filters.enviatElFi);
 
   return `?${params.toString()}`;
 }
@@ -88,8 +119,10 @@ export function buildRemesesApiQuery(filters: RemesesFiltersState, limit: number
 export function countActiveRemesesFilters(filters: RemesesFiltersState): number {
   return countActiveFilterValues({
     cerca: filters.cerca,
-    dataCobramentInici: filters.dataCobramentInici,
-    dataCobramentFi: filters.dataCobramentFi,
+    // Cada rang de dates compta com un sol filtre.
+    dataCobrament: filterRangeValue(filters.dataCobramentInici, filters.dataCobramentFi),
+    createdAt: filterRangeValue(filters.createdAtInici, filters.createdAtFi),
+    enviatEl: filterRangeValue(filters.enviatElInici, filters.enviatElFi),
   });
 }
 

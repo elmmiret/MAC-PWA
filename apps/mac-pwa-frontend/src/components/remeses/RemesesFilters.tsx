@@ -1,5 +1,8 @@
 import { DateRangeGroup } from '../filters/DateRangeGroup';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
+import { FilterField } from '../filters/FilterField';
+import { FilterGroup } from '../filters/FilterGroup';
+import { filterInputClasses } from '../filters/filterStyles';
 import type { RemesesFiltersState } from '../../lib/remeses-filters';
 
 interface RemesesFiltersProps {
@@ -10,34 +13,56 @@ interface RemesesFiltersProps {
   onClear: () => void;
 }
 
-const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
-const labelClasses = 'block text-sm font-medium text-text';
-
 // Panel de filtres de les remeses: cerca textual i rang de dates de cobrament.
 export function RemesesFilters({ filters, today, activeCount, onFiltersChange, onClear }: RemesesFiltersProps) {
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
-      <div>
-        <label className={labelClasses} htmlFor="remeses-cerca">Nom o identificador del missatge</label>
-        <input
-          id="remeses-cerca"
-          type="search"
-          className={inputClasses}
-          value={filters.cerca}
-          onChange={(event) => onFiltersChange({ ...filters, cerca: event.target.value })}
-        />
-      </div>
+      <FilterGroup title="Cerca i cobrament" columns={2}>
+        <FilterField id="remeses-cerca" label="Nom o identificador del missatge">
+          <input
+            id="remeses-cerca"
+            type="search"
+            className={filterInputClasses}
+            value={filters.cerca}
+            onChange={(event) => onFiltersChange({ ...filters, cerca: event.target.value })}
+          />
+        </FilterField>
 
-      <DateRangeGroup
-        id="remeses-cobrament"
-        legend="Data de cobrament"
-        start={filters.dataCobramentInici}
-        end={filters.dataCobramentFi}
-        today={today}
-        onChange={(dataCobramentInici, dataCobramentFi) =>
-          onFiltersChange({ ...filters, dataCobramentInici, dataCobramentFi })
-        }
-      />
+        <DateRangeGroup
+          id="remeses-cobrament"
+          legend="Data de cobrament"
+          start={filters.dataCobramentInici}
+          end={filters.dataCobramentFi}
+          today={today}
+          onChange={(dataCobramentInici, dataCobramentFi) =>
+            onFiltersChange({ ...filters, dataCobramentInici, dataCobramentFi })
+          }
+        />
+      </FilterGroup>
+
+      <FilterGroup title="Creació i enviament" columns={2}>
+        <DateRangeGroup
+          id="remeses-creacio"
+          legend="Data de creació"
+          start={filters.createdAtInici}
+          end={filters.createdAtFi}
+          today={today}
+          onChange={(createdAtInici, createdAtFi) =>
+            onFiltersChange({ ...filters, createdAtInici, createdAtFi })
+          }
+        />
+
+        <DateRangeGroup
+          id="remeses-enviat"
+          legend="Data d'enviament"
+          start={filters.enviatElInici}
+          end={filters.enviatElFi}
+          today={today}
+          onChange={(enviatElInici, enviatElFi) =>
+            onFiltersChange({ ...filters, enviatElInici, enviatElFi })
+          }
+        />
+      </FilterGroup>
     </CollapsibleFiltersPanel>
   );
 }

@@ -25,7 +25,7 @@ const EMPTY_VALUES = {
   cognom2: '',
   dataNaixement: '',
   iban: '',
-  nifTitularCompte: '',
+  dniTitularCompte: '',
 };
 
 /**
@@ -98,13 +98,13 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
       return 'El nom, el primer cognom i el segon cognom són obligatoris.';
     }
     if (!values.dataNaixement) return 'La data de naixement és obligatòria.';
-    // Quan el compte és del tutor legal, l'IBAN i el NIF els demana el diàleg
+    // Quan el compte és del tutor legal, l'IBAN i el DNI/NIE els demana el diàleg
     // del tutor: aquí no calen.
     if (!calTutor && !values.iban.trim()) return "L'IBAN és obligatori.";
-    // En els majors d'edat, el NIF del titular del compte és obligatori: sense
+    // En els majors d'edat, el DNI/NIE del titular del compte és obligatori: sense
     // ell, les dades bancàries quedarien a mitges.
-    if (!calTutor && !values.nifTitularCompte.trim()) {
-      return 'El NIF del titular del compte és obligatori.';
+    if (!calTutor && !values.dniTitularCompte.trim()) {
+      return 'El DNI/NIE del titular del compte és obligatori.';
     }
     return null;
   }
@@ -137,7 +137,7 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
       cognom2: values.cognom2.trim(),
       dataNaixement: values.dataNaixement,
       iban: values.iban.trim(),
-      nifTitularCompte: values.nifTitularCompte.trim(),
+      dniTitularCompte: values.dniTitularCompte.trim(),
     });
   }
 
@@ -309,13 +309,13 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
               <p className="mt-1.5 text-xs text-text-secondary">
                 {esMenor
                   ? 'L’usuari és menor d’edat: el titular del compte és sempre el tutor legal.'
-                  : 'Si es marca, l’IBAN i el NIF seran els del tutor legal en lloc dels de l’usuari.'}
+                  : 'Si es marca, l’IBAN i el DNI/NIE seran els del tutor legal en lloc dels de l’usuari.'}
               </p>
             </div>
 
             {calTutor ? (
               <p className="text-sm text-text-secondary sm:col-span-2">
-                L’IBAN i el NIF seran els del tutor legal.
+                L’IBAN i el DNI/NIE seran els del tutor legal.
               </p>
             ) : (
               <>
@@ -335,16 +335,16 @@ export function UsuariRegisterDialog({ onClose, onRegistered }: UsuariRegisterDi
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label htmlFor="usuari-register-nif-titular" className="mb-1.5 block text-sm font-medium text-text">
-                    NIF del titular del compte *
+                  <label htmlFor="usuari-register-dni-titular" className="mb-1.5 block text-sm font-medium text-text">
+                    DNI/NIE del titular del compte *
                   </label>
                   <input
-                    id="usuari-register-nif-titular"
+                    id="usuari-register-dni-titular"
                     type="text"
                     required
                     maxLength={20}
-                    value={values.nifTitularCompte}
-                    onChange={(event) => updateValue('nifTitularCompte', event.target.value)}
+                    value={values.dniTitularCompte}
+                    onChange={(event) => updateValue('dniTitularCompte', event.target.value)}
                     className={inputClasses}
                     spellCheck={false}
                   />

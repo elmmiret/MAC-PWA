@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getUsuariDisplayName } from '../lib/usuari';
@@ -23,6 +23,7 @@ import { EditIconButton } from '../components/ui/EditIconButton';
 import { PaymentsIconButton } from '../components/ui/PaymentsIconButton';
 import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
+import { PromoteAdminButton } from '../components/usuaris/PromoteAdminButton';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
@@ -68,6 +69,8 @@ export function UsuarisPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<UsuariResponseDTO | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingPromote, setPendingPromote] = useState<UsuariResponseDTO | null>(null);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -78,9 +81,15 @@ export function UsuarisPage() {
   // Els dos camps de text (nom i número de soci) tenen el seu prop retard.
   const cercaDebounced = useDebouncedValue(filters.cerca, 300);
   const numeroSociDebounced = useDebouncedValue(filters.numeroSoci, 300);
+  const emailDebounced = useDebouncedValue(filters.email, 300);
   const queryFilters = useMemo(
-    () => ({ ...filters, cerca: cercaDebounced, numeroSoci: numeroSociDebounced }),
-    [filters, cercaDebounced, numeroSociDebounced],
+    () => ({
+      ...filters,
+      cerca: cercaDebounced,
+      numeroSoci: numeroSociDebounced,
+      email: emailDebounced,
+    }),
+    [filters, cercaDebounced, numeroSociDebounced, emailDebounced],
   );
 
   const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
@@ -172,6 +181,15 @@ export function UsuarisPage() {
 
   // El número de soci es fa igual que la cerca: és un camp de text i no ha de
   // generar una entrada d'historial per cada tecla.
+  // El correu també és un camp de text: es fa igual que la cerca.
+  function handleEmailChange(email: string) {
+    clearSelection();
+    setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, email }), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
   function handleNumeroSociChange(numeroSoci: string) {
     clearSelection();
     setSearchParams(mergeUsuarisFilters(searchParams, { ...filters, numeroSoci }), {
@@ -359,6 +377,35 @@ export function UsuarisPage() {
     );
   }
 
+  // Un usuari promogut a administrador desapareix de les llistes (els admins no
+  // s'hi mostren), així que cal tancar el diàleg si estava obert i refrescar les
+  // llistes que depenen dels usuaris.
+  const promoteMutation = useMutation({
+    mutationFn: async (usuari: UsuariResponseDTO) => {
+      if (!usuari.firebaseUid) {
+        throw new ApiError('L’usuari no té compte de Firebase.', 400);
+      }
+      return await apiPost<{ message: string }>('/auth/set-admin', { firebaseUid: usuari.firebaseUid });
+    },
+    onSuccess: async (_result, usuari) => {
+      setPendingPromote(null);
+      setPromoteError(null);
+      setSelected(null);
+      setActionMessage(`S’ha promogut ${getUsuariDisplayName(usuari)} a administrador.`);
+      await invalidateUsuarisDependents();
+    },
+    onError: (error: unknown) => {
+      setPromoteError(
+        error instanceof ApiError ? error.message : 'No s’ha pogut promoure l’usuari a administrador.',
+      );
+    },
+  });
+
+  function requestPromote(usuari: UsuariResponseDTO) {
+    setPromoteError(null);
+    setPendingPromote(usuari);
+  }
+
   const isLoading = usuarisQuery.isLoading || categoriesQuery.isLoading;
   const isEmpty = usuarisQuery.isSuccess && usuaris.length === 0;
   const usuarisErrorMessage = usuarisQuery.error instanceof ApiError
@@ -447,6 +494,7 @@ export function UsuarisPage() {
         activeCount={activeFilterCount}
         onCercaInputChange={handleCercaChange}
         onNumeroSociInputChange={handleNumeroSociChange}
+        onEmailInputChange={handleEmailChange}
         onFiltersChange={handleFiltersChange}
         onClear={handleClearFilters}
       />
@@ -516,6 +564,9 @@ export function UsuarisPage() {
                   <th scope="col" className="px-5 py-3">Usuari</th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                   <th scope="col" className="w-12 px-2 py-3">
+                    <span className="sr-only">Promou a administrador</span>
+                  </th>
+                  <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Elimina</span>
                   </th>
                 </tr>
@@ -567,6 +618,9 @@ export function UsuarisPage() {
                         </div>
                       </td>
                       <td className="w-12 px-2 py-4 align-middle">
+                        <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                      </td>
+                      <td className="w-12 px-2 py-4 align-middle">
                         <DeleteIconButton
                           label={`Elimina l’usuari ${displayName}`}
                           onClick={() => setPendingDelete(usuari)}
@@ -616,6 +670,7 @@ export function UsuarisPage() {
                       label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
                       onClick={() => goToPagamentsPage(usuari)}
                     />
+                    <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
                   </div>
                   <div className="mt-2 flex items-center justify-end border-t border-muted pt-2">
                     <DeleteIconButton
@@ -664,6 +719,43 @@ export function UsuarisPage() {
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {pendingPromote ? (
+        <ConfirmDialog
+          title="Promoure a administrador"
+          message={
+            <>
+              <p>
+                Vols promoure{' '}
+                <strong className="text-text">
+                  {pendingPromote.numeroSoci ?? pendingPromote.emailPrincipal}
+                </strong>
+                {pendingPromote.nom ? ` (${getUsuariDisplayName(pendingPromote)})` : ''} a administrador?
+              </p>
+              <ul className="mt-2 list-disc pl-5">
+                <li>Deixarà d’aparèixer a la llista d’usuaris i al recompte de les categories.</li>
+                <li>No se li generaran rebuts: els administradors no es cobren.</li>
+                <li>El canvi arribarà al seu compte de Google quan renovi el tòken (aproximadament una hora).</li>
+              </ul>
+              {promoteError ? (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-900"
+                >
+                  {promoteError}
+                </p>
+              ) : null}
+            </>
+          }
+          confirmLabel="Promou a administrador"
+          isPending={promoteMutation.isPending}
+          onConfirm={() => promoteMutation.mutate(pendingPromote)}
+          onCancel={() => {
+            setPendingPromote(null);
+            setPromoteError(null);
+          }}
+        />
       ) : null}
 
       {pendingDelete ? (
@@ -750,6 +842,7 @@ export function UsuarisPage() {
           initialMode={selected.mode}
           onClose={() => setSelected(null)}
           onUpdated={handleUpdated}
+          onRequestPromote={requestPromote}
         />
       ) : null}
     </div>

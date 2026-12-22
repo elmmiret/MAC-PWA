@@ -1,4 +1,4 @@
-import type { QuotaTipus } from 'shared';
+import type { PagamentDetallDTO, QuotaTipus } from 'shared';
 import { formatDate } from './format';
 import { QUOTA_TIPUS_LABELS } from './quota-config-filters';
 
@@ -53,3 +53,92 @@ export function formatPagamentConcepte(concepte: string, createdAt?: string): st
 
   return `${base}, generat el ${formatDate(createdAt)}`;
 }
+
+// Els camps del detall d'un pagament, agrupats en seccions. Cada secció té el seu
+// títol al diàleg.
+//
+// Els identificadors (l'id del rebut, el de l'usuari, el de la quota, el de la
+// categoria, el de la remesa i el del rebut original) **no es mostren**: no són
+// útils per a l'administrador i només ocupen espai.
+export const PAGAMENT_DETALL_GROUPS = [
+  {
+    title: 'Pagament',
+    fields: [
+      'preu',
+      'estat',
+      'metodePagament',
+      'periodeFacturacio',
+      'numeroIntent',
+      'tipusSequencia',
+      'dataLimit',
+      'dataPagament',
+      'retornatEl',
+      'motiuRetorn',
+      'idExtremAExtrem',
+      'concepte',
+      'createdAt',
+      'updatedAt',
+    ],
+  },
+  {
+    title: 'Usuari',
+    fields: [
+      'usuariNumeroSoci',
+      'usuariNom',
+      'usuariEmail',
+      'usuariMetodePagamentDefecte',
+      'usuariIban',
+      'usuariNomTitularCompte',
+      'usuariDniTitularCompte',
+    ],
+  },
+  {
+    title: 'Quota',
+    fields: ['quotaConfigNom', 'quotaConfigTipus', 'quotaConfigPreuBase'],
+  },
+  {
+    title: 'Categoria',
+    fields: ['categoriaTipus'],
+  },
+  {
+    title: 'Remesa SEPA',
+    fields: ['remesaNom', 'remesaIdMissatge', 'remesaEstat'],
+  },
+] as const satisfies readonly { title: string; fields: readonly (keyof PagamentDetallDTO)[] }[];
+
+// Els camps que es mostren al diàleg.
+export type PagamentDetallCamp = (typeof PAGAMENT_DETALL_GROUPS)[number]['fields'][number];
+
+// Etiquetes dels camps del detall d'un pagament. El patró és el mateix que el
+// dels usuaris (`USUARI_FIELD_LABELS`): les claus són els camps que es mostren,
+// de manera que no es pot oblidar etiquetar-ne cap.
+export const PAGAMENT_DETALL_LABELS = {
+  preu: 'Import',
+  estat: 'Estat',
+  metodePagament: 'Mètode de pagament',
+  periodeFacturacio: 'Període facturat',
+  numeroIntent: 'Intent',
+  tipusSequencia: 'Seqüència SEPA',
+  dataLimit: 'Venciment',
+  dataPagament: 'Pagat el',
+  retornatEl: 'Retornat el',
+  motiuRetorn: 'Motiu del retorn',
+  idExtremAExtrem: 'Referència SEPA',
+  concepte: 'Concepte',
+  createdAt: 'Creat',
+  updatedAt: 'Darrera actualització',
+  usuariNumeroSoci: 'Número de soci',
+  usuariNom: 'Nom',
+  usuariEmail: 'Correu',
+  usuariMetodePagamentDefecte: 'Mètode per defecte',
+  usuariIban: 'IBAN',
+  usuariNomTitularCompte: 'Titular del compte',
+  usuariDniTitularCompte: 'DNI/NIE del titular',
+  quotaConfigNom: 'Quota',
+  quotaConfigTipus: 'Tipus de quota',
+  quotaConfigPreuBase: 'Preu base de la quota',
+  categoriaTipus: 'Categoria',
+  remesaNom: 'Remesa',
+  remesaIdMissatge: 'MsgId de la remesa',
+  remesaEstat: 'Estat de la remesa',
+} satisfies Record<PagamentDetallCamp, string>;

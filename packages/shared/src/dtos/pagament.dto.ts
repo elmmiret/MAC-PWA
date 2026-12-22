@@ -182,6 +182,9 @@ export interface PagamentsPaginatsFiltersDTO {
     // Rang de dates de pagament (AAAA-MM-DD): només aplica als pagaments pagats.
     dataPagamentInici?: string;
     dataPagamentFi?: string;
+    // Rang de dates de venciment del rebut (AAAA-MM-DD).
+    dataLimitInici?: string;
+    dataLimitFi?: string;
     // Només els pagaments el venciment dels quals ja ha passat (dataLimit anterior
     // a l'inici del dia d'avui).
     vencuts?: boolean;
@@ -241,6 +244,85 @@ export interface PagamentListResponseDTO {
     // Categoria de la quota config del pagament.
     categoriaId: string;
     categoriaTipus: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+// Un reintent de cobrament d'un rebut (una fila nova que apunta al rebut original).
+export interface PagamentReintentDTO {
+    id: string;
+    estat: string;
+    preu: number;
+    // Número d'intent del període (2 = primer reintent).
+    numeroIntent: number;
+    dataLimit: string;
+    dataPagament: string | null;
+    // Referència única del rebut a SEPA (EndToEndId).
+    idExtremAExtrem: string | null;
+    createdAt: string;
+}
+
+// Detall complet d'un rebut: tota la informació que necessita l'administrador
+// per decidir què fer amb el pagament (marcar-lo pagat, cancel·lar-lo, reintentar-lo
+// o deixar-lo pendent).
+export interface PagamentDetallDTO {
+    id: string;
+    preu: number;
+    estat: string;
+    dataPagament: string | null;
+    dataLimit: string;
+    // Text que veu el soci a l'extracte bancari.
+    concepte: string;
+    // Mètode de pagament del rebut.
+    metodePagament: string;
+    // Seqüència de pagament dins de la remesa SEPA (SeqTp).
+    tipusSequencia: string;
+    // Període facturat del rebut.
+    periodeFacturacio: string;
+    // Número d'intent del període (1 = cobrament original, 2 = reintent).
+    numeroIntent: number;
+    // Referència única del rebut a SEPA (EndToEndId).
+    idExtremAExtrem: string | null;
+    // Id de la remesa SEPA on ha entrat el rebut.
+    remesaId: string | null;
+    // Nom de la remesa SEPA on ha entrat el rebut.
+    remesaNom: string | null;
+    // MsgId de la remesa (l'identificador del fitxer XML).
+    remesaIdMissatge: string | null;
+    // Estat de la remesa SEPA on ha entrat el rebut.
+    remesaEstat: string | null;
+    // Id del rebut original, si aquest és un reintent.
+    pagamentReintentatId: string | null;
+    // Data del retorn bancari (si el rebut s'ha retornat).
+    retornatEl: string | null;
+    // Motiu del retorn bancari.
+    motiuRetorn: string | null;
+    usuariId: string;
+    // Número de soci de l'usuari del pagament (identificador del club).
+    usuariNumeroSoci: string | null;
+    // Correu principal de l'usuari del pagament.
+    usuariEmail: string;
+    // Nom i cognoms de l'usuari.
+    usuariNom: string | null;
+    // IBAN de l'usuari (per decidir si el rebut es pot cobrar per domiciliació).
+    usuariIban: string | null;
+    // Nom del titular del compte de l'usuari.
+    usuariNomTitularCompte: string | null;
+    // DNI/NIE del titular del compte de l'usuari.
+    usuariDniTitularCompte: string | null;
+    // Mètode de pagament per defecte de l'usuari.
+    usuariMetodePagamentDefecte: string;
+    quotaConfigId: string;
+    // Nom de la quota config assignada al pagament.
+    quotaConfigNom: string;
+    // Tipus de la quota config.
+    quotaConfigTipus: string;
+    // Preu base de la quota config.
+    quotaConfigPreuBase: number;
+    categoriaId: string;
+    categoriaTipus: string;
+    // Els reintents d'aquest rebut (la cadena de cobrament).
+    reintents: PagamentReintentDTO[];
     createdAt: string;
     updatedAt: string;
 }

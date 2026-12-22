@@ -1,5 +1,5 @@
-import { Prisma } from '@prisma/client';
-import type { UsuarisPaginatsFiltersDTO } from 'shared';
+import { Prisma, TMetodePagament } from '@prisma/client';
+import type { MetodePagament, UsuarisPaginatsFiltersDTO } from 'shared';
 import { InvalidFilterError } from '../utils/errors.js';
 import { MAX_SEARCH_LENGTH, assertBoolean, assertDateOnly, assertUuid, escapeLike } from '../utils/filters.js';
 import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
@@ -8,13 +8,20 @@ import { getDayRange, todayInAppTimeZone } from '../utils/zoned-date.js';
 const MAX_SEARCH_TOKENS = 10;
 
 // Camps de data que es poden filtrar per rang.
-type DateField = 'dataInscripcio' | 'dataBaixa' | 'dataAltaProva';
+type DateField = 'dataNaixement' | 'dataInscripcio' | 'dataBaixa' | 'dataAltaProva';
 
-type SimpleFilterParam = 'categoriaId' | 'cerca' | 'numeroSoci' | 'entrenador' | 'senseCategoria';
+type SimpleFilterParam =
+    | 'categoriaId'
+    | 'cerca'
+    | 'numeroSoci'
+    | 'entrenador'
+    | 'senseCategoria'
+    | 'email'
+    | 'metodePagamentDefecte';
 
-type DateRangeStartParam = 'dataInscripcioInici' | 'dataBaixaInici' | 'dataAltaProvaInici';
+type DateRangeStartParam = 'dataNaixementInici' | 'dataInscripcioInici' | 'dataBaixaInici' | 'dataAltaProvaInici';
 
-type DateRangeEndParam = 'dataInscripcioFi' | 'dataBaixaFi' | 'dataAltaProvaFi';
+type DateRangeEndParam = 'dataNaixementFi' | 'dataInscripcioFi' | 'dataBaixaFi' | 'dataAltaProvaFi';
 
 // Filtros simples: un paràmetre de consulta -> una condició de Prisma.
 // Per afegir un filtre nou basta amb afegir una entrada aquí.
@@ -24,6 +31,8 @@ const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma
     { param: 'numeroSoci', build: buildNumeroSociFilter },
     { param: 'entrenador', build: buildEntrenadorFilter },
     { param: 'senseCategoria', build: buildSenseCategoriaFilter },
+    { param: 'email', build: buildEmailFilter },
+    { param: 'metodePagamentDefecte', build: buildMetodePagamentDefecteFilter },
 ];
 
 // Filtres de rang de dates: dos paràmetres (inici i fi) -> una condició de Prisma.
@@ -34,6 +43,12 @@ const DATE_RANGE_FILTERS: {
     endParam: DateRangeEndParam;
     label: string;
 }[] = [
+    {
+        field: 'dataNaixement',
+        startParam: 'dataNaixementInici',
+        endParam: 'dataNaixementFi',
+        label: 'la data de naixement',
+    },
     {
         field: 'dataInscripcio',
         startParam: 'dataInscripcioInici',
@@ -67,6 +82,18 @@ function buildEntrenadorFilter(raw: string): Prisma.UsuariWhereInput | null {
 function buildSenseCategoriaFilter(raw: string): Prisma.UsuariWhereInput | null {
     // La casella desmarcada significa "mostra tots els usuaris", és a dir, cap filtre.
     return raw === 'true' ? { categoriaId: null } : null;
+}
+
+// Cerca textual al correu principal (coincidència parcial, insensible a la
+// caixa). Els comodins de SQL s'escapen perquè un «_» es tracti com un caràcter
+// literal.
+function buildEmailFilter(raw: string): Prisma.UsuariWhereInput {
+    return { emailPrincipal: { contains: escapeLike(raw), mode: 'insensitive' } };
+}
+
+// Mètode de pagament per defecte de l'usuari (SEPA, efectiu, Bizum o transferència).
+function buildMetodePagamentDefecteFilter(raw: string): Prisma.UsuariWhereInput {
+    return { metodePagamentDefecte: raw as TMetodePagament };
 }
 
 // Cerca textual al nom i als cognoms.
@@ -116,6 +143,8 @@ function buildDateRangeCondition(
     };
 
     switch (field) {
+        case 'dataNaixement':
+            return { dataNaixement: range };
         case 'dataInscripcio':
             return { dataInscripcio: range };
         case 'dataBaixa':
@@ -158,6 +187,22 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
             throw new InvalidFilterError(`El número de soci és massa llarg (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
         }
         filters.numeroSoci = numeroSoci;
+    }
+
+    const email = getRawValue(query, 'email');
+    if (email) {
+        if (email.length > MAX_SEARCH_LENGTH) {
+            throw new InvalidFilterError(`El correu és massa llarg (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
+        }
+        filters.email = email;
+    }
+
+    const metodePagamentDefecte = getRawValue(query, 'metodePagamentDefecte');
+    if (metodePagamentDefecte) {
+        if (!Object.values(TMetodePagament).includes(metodePagamentDefecte as TMetodePagament)) {
+            throw new InvalidFilterError(`Mètode de pagament per defecte invàlid: ${metodePagamentDefecte}.`);
+        }
+        filters.metodePagamentDefecte = metodePagamentDefecte as MetodePagament;
     }
 
     const entrenador = getRawValue(query, 'entrenador');

@@ -395,3 +395,92 @@ describe('Edició, retorn i reintent', { skip: urlTest ? false : reason }, () =>
         await prisma.remesa.delete({ where: { id: remesa.id } });
     });
 });
+
+describe('Detall del pagament', { skip: urlTest ? false : reason }, () => {
+    before(prepara);
+    after(neteja);
+
+    it('retorna tota la informació del rebut, amb les dades de l’usuari i de la quota', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const pagament = await prisma.pagament.findFirst({ where: { usuariId: USUARI_1 } });
+        assert.ok(pagament);
+
+        const detall = await service.getDetall(pagament.id);
+
+        assert.equal(detall.id, pagament.id);
+        assert.equal(detall.preu, 45.5);
+        assert.equal(detall.estat, 'PENDENT');
+        assert.equal(detall.periodeFacturacio, PERIODE);
+        assert.equal(detall.numeroIntent, 1);
+        assert.equal(detall.usuariId, USUARI_1);
+        assert.equal(detall.usuariEmail, `${USUARI_1}@exemple.com`);
+        assert.equal(detall.quotaConfigNom, 'Llicència de prova');
+        assert.equal(detall.quotaConfigPreuBase, 45.5);
+        assert.equal(detall.categoriaTipus, 'SUB_20');
+        // Encara no ha entrat en cap remesa.
+        assert.equal(detall.remesaId, null);
+        assert.deepEqual(detall.reintents, []);
+    });
+
+    it('inclou la remesa i els reintents del rebut', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const pagament = await prisma.pagament.findFirst({ where: { usuariId: USUARI_1 } });
+        assert.ok(pagament);
+
+        const remesa = await prisma.remesa.create({
+            data: {
+                idMissatge: 'REM-TEST-000000000002',
+                nom: 'Remesa del detall',
+                dataCobrament: new Date('2026-12-20'),
+                importTotal: 45.5,
+                nombrePagaments: 1,
+            },
+        });
+        await prisma.pagament.update({ where: { id: pagament.id }, data: { remesaId: remesa.id } });
+
+        // Un reintent del rebut (una fila nova que apunta a l'original).
+        const reintent = await prisma.pagament.create({
+            data: {
+                usuariId: USUARI_1,
+                quotaConfigId: QUOTA,
+                preu: 45.5,
+                dataLimit: new Date('2026-12-15'),
+                estat: 'PENDENT',
+                concepte: 'Reintent - Quota «Llicència»',
+                periodeFacturacio: PERIODE,
+                numeroIntent: 2,
+                pagamentReintentatId: pagament.id,
+                idExtremAExtrem: 'PAG00000000000000000000000000000002',
+            },
+        });
+
+        const detall = await service.getDetall(pagament.id);
+
+        assert.equal(detall.remesaId, remesa.id);
+        assert.equal(detall.remesaNom, 'Remesa del detall');
+        assert.equal(detall.remesaIdMissatge, 'REM-TEST-000000000002');
+        assert.equal(detall.remesaEstat, 'GENERADA');
+        assert.equal(detall.reintents.length, 1);
+        assert.equal(detall.reintents[0]?.id, reintent.id);
+        assert.equal(detall.reintents[0]?.numeroIntent, 2);
+
+        await prisma.pagament.delete({ where: { id: reintent.id } });
+        await prisma.pagament.update({ where: { id: pagament.id }, data: { remesaId: null } });
+        await prisma.remesa.delete({ where: { id: remesa.id } });
+    });
+
+    it('rebutja un pagament que no existeix', async () => {
+        await assert.rejects(
+            () => service.getDetall('00000000-0000-0000-0000-000000000000'),
+            /El pagament no existeix/,
+        );
+    });
+});

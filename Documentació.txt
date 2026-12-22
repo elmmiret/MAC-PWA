@@ -89,7 +89,6 @@
 - DONE ---> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
 - DONE ---> Mirar de reutilitzar el maxim de components / utils possibles, tant al front com al back
 - DONE ---> Al desplegar un Usuari (o a la mateixa fila de la taula), implementar un boto per a poder veure els seus Pagaments a traves d'un modal (que tingui alguns filtres, menys Categoria y Usuari)
-- Implementar Rankings i Noticies
 
 - PRIORITARI !!!!!!!
     - DONE ---> Ara els Pagaments van per períodes 'AAAA-M', amb la clau [usuariId, quotaConfigId, periodeFacturacio, numeroIntent], d'aquesta manera, en un mateix mes, amb la mateixa quotaConfig, un Usuari no pot tenir més d'1 intent de normal, es pot repetir l'intent (+1) si el primer intent esta en ANULAT o RETORNAT.
@@ -106,25 +105,38 @@
 
     PRIMORDIAL:
 
-    -Afegir un quadrat seleccionador al crear un Usuari (al dialog per a crear un Usuari, damunt de l'IBAN), que si l'Usuari a crear es major d'edat (a partir de la data de naixement que s'introdueix), que es pugui seleccionar per a omplir les dades del tutor legal, en comptes de fer si o sí a l'Usuari el titular del compte (aixi no cal editar el perfil si no es vol que el titular del compte sigui el propi Usuari creat, quan es major d'edat).
-    -Afegir boto per a eliminar QuotesConfig sense pagaments relacionats (l'endpoint i la logica ja existeix, nomes implementar el boto per a borrar les quotesConfig seleccionades)
+    - DONE ---> Afegir un quadrat seleccionador al crear un Usuari (al dialog per a crear un Usuari, damunt de l'IBAN), que si l'Usuari a crear es major d'edat (a partir de la data de naixement que s'introdueix), que es pugui seleccionar per a omplir les dades del tutor legal, en comptes de fer si o sí a l'Usuari el titular del compte (aixi no cal editar el perfil si no es vol que el titular del compte sigui el propi Usuari creat, quan es major d'edat).
+    - DONE ---> Afegir boto per a eliminar QuotesConfig sense pagaments relacionats (l'endpoint i la logica ja existeix, nomes implementar el boto per a borrar les quotesConfig seleccionades)
     - DONE ---> Problema!!!! Al voler marcar un Pagament com a PAGAT o ANULAT a mà, apareix error 'El pagament no existeix' (si que deixa editar, pero fer el que he dit no) tampoc funciona la funcio per a fer el mateix pero seleccionant els Pagaments amb els quadrats selectors de l'esquerra de la taula  (botons 'Marca com a pagats' i 'Marca com a cancel·lats')
-    -Filtre per numero de soci a Pagaments NO FUNCIONA !!! cambiar-ho a tots els llocs on s'apliqui aquest filtre (quan es busca per NUMERO DE SOCI ha de coincidir tot l'string amb el numero, no nomes una part, si busco '2' que no aparegui el 22 o el 32, nomes el dos. Ademés, el filtre solapa la busqueda del nom amb el del numero de soci, aixi que vull que a tots els llocs on s'implementi aquest filtre de 'Nom complet / Número de soci', que es separi i que cada un dels dos camps tingui el seu lloc per a ser introduit, no tot al mateix lloc pq hi ha solapaments que no vull (vull que primer vagi el de numero de soci i a la seva dreta el del nom complet)
-    -La llista de Pagaments del boto 'Detall' (dialog) d'una Remesa no té paginació (reutilitzar la llista paginada de Pagaments). Ara te un filtre per a filtrar Pagaments per Remesa pel seu nom, mantenir-ho, pero en els filtres de la taula de Pagaments, en comptes de que aparegui un desplegable per a seleccionar la Remesa i filtrar, que busqui per nom de Remesa per a poder filtrar (no seleccionar, sino escriure el nom de la Remesa per a filtrar els Pagaments que pertanyen a una Remesa amb alguna part del seu nom que coincideix amb lo escrit al filtre)
-    -Llista de Pagaments per a conciliar una Remesa no te Paginacio (reutilitzar llista paginada de Pagaments amb el filtre del nom de la Remesa (actualitzat a la fase anterior))
-    -Actualitzar les dades dels Pagaments quan cambia l'estat d'una Remesa (quan es concilia una Remesa (o cambia d'estat i, per tant els seus Pagaments associats tambe), s'ha de fer refresh per veure reflectits els canvis en els Pagaments; que no passi)
-
-    -boto 'Detall' d'una Remesa no aplica paginació en els Pagaments mostrats (reutilitzar llista paginada de Pagaments amb el filtre de Remesa aplicat i que les files de la llista segueixin mostrant la mateixa informació que ara mateix)
+    - DONE ---> Filtre per numero de soci a Pagaments NO FUNCIONA !!! cambiar-ho a tots els llocs on s'apliqui aquest filtre (quan es busca per NUMERO DE SOCI ha de coincidir tot l'string amb el numero, no nomes una part, si busco '2' que no aparegui el 22 o el 32, nomes el dos. Ademés, el filtre solapa la busqueda del nom amb el del numero de soci, aixi que vull que a tots els llocs on s'implementi aquest filtre de 'Nom complet / Número de soci', que es separi i que cada un dels dos camps tingui el seu lloc per a ser introduit, no tot al mateix lloc pq hi ha solapaments que no vull (vull que primer vagi el de numero de soci i a la seva dreta el del nom complet)
+    - DONE ---> La llista de Pagaments del boto 'Detall' (dialog) d'una Remesa no té paginació (reutilitzar la llista paginada de Pagaments). Ara te un filtre per a filtrar Pagaments per Remesa pel seu nom, mantenir-ho, pero en els filtres de la taula de Pagaments, en comptes de que aparegui un desplegable per a seleccionar la Remesa i filtrar, que busqui per nom de Remesa per a poder filtrar (no seleccionar, sino escriure el nom de la Remesa per a filtrar els Pagaments que pertanyen a una Remesa amb alguna part del seu nom que coincideix amb lo escrit al filtre)
+    - DONE ---> Llista de Pagaments per a conciliar una Remesa no te Paginacio (reutilitzar llista paginada de Pagaments amb el filtre del nom de la Remesa (actualitzat a la fase anterior))
+    - DONE --->Actualitzar les dades dels Pagaments quan cambia l'estat d'una Remesa (quan es concilia una Remesa (o cambia d'estat i, per tant els seus Pagaments associats tambe), s'ha de fer refresh per veure reflectits els canvis en els Pagaments; que no passi)
     - DONE ---> Un Pagament anul·lat no es pot reintentar ara mateix (si la logica ho permet, que es pugui fer) NO FER RES ja que al tornar a crear pagaments per al mateix període del qual shan cancelat els Pagaments, permet fer nous Pagaments com els anul·lats, sense duplicar els pendents o pagats, així que ja està bé (permet tornar a generar els Pagaments anul·lats d'un Període)
-    -Deprecated de la terminal
+    - DONE ---> Deprecated de la terminal
+    - DONE ---> Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
+    - DONE ---> Arreglar DNI/NIF del schema, perque es el mateix.
+    - DONE ---> Boto per a fer a un Usuari admin (ha de ser un Usuari sense Pagaments y sense Categoria assignada, es a dir, sense dades)
+    - DONE ---> Arreglar filtres
+
     -Afegir tests unitaris
+    -Al registrar un Usuari, just al fer click al boto de registrar, que en comptes de redirigir a la pagina principal o al que actualment redirigeixi, que aparegui el dialog per a editar l'Usuari primer (per a editar algun camp de l'Usuari que no s'ha pogut omplir amb el registre). Quan es tanqui o es guardi l'edició d'aquest dialog d'edició de l'Usuari just despres de registrarlo, que redirigeixi a la pagina d'Usuaris, que es a la que anteriorment estaba l'Usuari (crec que es el comportament actual)
+    -DONE ---> Al dialog amb la informació d'un Pagament, que la estructura sigui la mateixa pero vull que els atributs relacionats tinguin un titol per a saber de que son. Per exemple, amb l'estrcutra actual, vull tots els atributs relacionats amb el Pagament juntes i amb una fila al damunt seu amb el text 'Pagament', el mateix amb la seva Categoria, etc. Ja que estas, vull que apliquis el mateix per al dialog d'informació dels Usuaris, que agrupis els atributs i posis un titol a la seccio. També vull que eliminis els ids del dialog de informació del Pagament, no vull que apareguin.
+    - Mirar quins atributs treure dels dialog d'informacio de Usuaris i Pagaments.
+    - Llista de Pagaments quan s'ha iniciat sessio sense ser admin NO TE PAGINACIO, /api/pagaments/me ha de tenir paginació, fer un nou endpoint /api/pagaments/me/paginated per a obtenirlos. Aquest nou endpoint l'ha de poguer executar l'Usuari que ha iniciat sessió i també ha de poder filtrar els Pagaments de l'Usuari.
 
-    - Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
-    - Arreglar DNI/NIF del schema, perque es el mateix.
-    - Boto per a fer a un Usuari admin (ha de ser un Usuari sense Pagaments y sense Categoria assignada, es a dir, sense dades)
-    - Arreglar filtres, millor estructuracio
+    - Arreglar el responsiveness de tota l'aplicació (taules no es visualitzen correctament, la estructura a vegades no es correcta o es demonta molt...)
+    - Service Workers per a la PWA.
+    - Implementar Rankings i Noticies (i Prova):
+        - Nous atributs
+        - Paginació per a obtenir tots els rankings i noticies
+        - Mirar les seccions dels rankings i com es vol organitzar
+        - Les noticies podran tenir com a molt 5 imatges, amb una imatge de capçalera
+        (Un atleta es podra relacionar amb un ranking, si es que no hi estaba, i despres es podra anar actualitzant la marca, NO es generaran noves relacions. L'Usuari que es relaciona amb un Ranking ha d'estar assignat a una Categoria IGUAL o SUPERIOR a la del Ranking, degut a que es pot insertar una marca que va passar fa molt temps (i ara l'Usuari es mes gran) o una marca actual)
 
-    - Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
+    - Desplegar la web
+
+    - DONE ---> Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
     - Endpoint per a poder editar un Usuari NO ha de deixar editar: id, firebaseUid, correuPrincipal, entrenador (hi ha un endpoint concret per aixo), nom, cognom1 y cognom2.
         - tipusDocument y numeroDocument van junts, si un camp està poblat, l'altre també
         - nomTutor, tipusDocumentTutor y numeroDocumentTutor (tambe emailTutor (per introduir) i IBAN) també van junts, si un està poblat, els altres també ho han d'estar

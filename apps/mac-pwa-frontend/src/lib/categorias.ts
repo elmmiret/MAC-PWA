@@ -49,14 +49,31 @@ export const CATEGORIES_OFICIALS: readonly CategoriaTipus[] = [
 ];
 
 // Dies d'activitat, sempre en l'ordre canònic de la setmana. `short` és l'abreviatura
-// que es mostra dins de cada bola del selector (Dl, Dt, Dc, Dj, Dv).
+// que es mostra dins de cada bola del selector i a la llista de dies en text
+// (Dl, Dt, Dm, Dj, Dv).
 export const DIES_SETMANA: readonly { value: DiesSetmana; label: string; short: string }[] = [
   { value: 'DILLUNS', label: 'Dilluns', short: 'Dl' },
   { value: 'DIMARTS', label: 'Dimarts', short: 'Dt' },
-  { value: 'DIMECRES', label: 'Dimecres', short: 'Dc' },
+  { value: 'DIMECRES', label: 'Dimecres', short: 'Dm' },
   { value: 'DIJOUS', label: 'Dijous', short: 'Dj' },
   { value: 'DIVENDRES', label: 'Divendres', short: 'Dv' },
 ];
+
+/**
+ * Anys de naixement d'una categoria, en forma de rang (p. ex. «2016–2019»).
+ *
+ * Els anys d'una categoria són molts i seguits: enumerar-los ocuparia tota la
+ * cel·la. El rang va de l'any més petit al més gran.
+ */
+export function formatAnysNaixement(anys: number[]): string {
+  if (anys.length === 0) return '—';
+
+  const ordenats = [...anys].sort((a, b) => a - b);
+  const primer = ordenats[0]!;
+  const ultim = ordenats[ordenats.length - 1]!;
+
+  return primer === ultim ? String(primer) : `${primer}–${ultim}`;
+}
 
 export function getCategoriaTipusLabel(tipus: string): string {
   return CATEGORIA_TIPUS_LABELS[tipus as CategoriaTipus] ?? tipus;

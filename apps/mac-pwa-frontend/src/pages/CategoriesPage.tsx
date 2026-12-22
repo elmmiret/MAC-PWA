@@ -9,7 +9,8 @@ import { EditIconButton } from '../components/ui/EditIconButton';
 import { CategoriaDialog } from '../components/categorias/CategoriaDialog';
 import { CategoriaEditDialog } from '../components/categorias/CategoriaEditDialog';
 import { CategoriaAtletesDialog } from '../components/categorias/CategoriaAtletesDialog';
-import { DiesActivitatBadges } from '../components/categorias/DiesActivitatBadges';
+import { DiesActivitatText } from '../components/categorias/DiesActivitatText';
+import { formatAnysNaixement } from '../lib/categorias';
 import { formatTime } from '../lib/format';
 import { useAuth } from '../hooks/useAuth';
 import { TableHeader } from '../components/ui/TableHeader';
@@ -287,9 +288,9 @@ export function CategoriesPage() {
                       />
                     </td>
                     <th scope="row" className="px-5 py-4 font-semibold text-text">{categoria.tipus}</th>
-                    <td className="px-5 py-4 tabular-nums text-text-secondary">{categoria.anyNaixement.join(', ') || '—'}</td>
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">{formatAnysNaixement(categoria.anyNaixement)}</td>
                     <td className="px-5 py-4">
-                      <DiesActivitatBadges value={categoria.diesActivitat} />
+                      <DiesActivitatText value={categoria.diesActivitat} />
                     </td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">
                       {categoria.horaEntrada && categoria.horaSortida ? `${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}` : '—'}
@@ -337,7 +338,7 @@ export function CategoriesPage() {
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Anys de naixement</dt>
-                    <dd className="mt-1 tabular-nums text-text">{categoria.anyNaixement.join(', ') || '—'}</dd>
+                    <dd className="mt-1 tabular-nums text-text">{formatAnysNaixement(categoria.anyNaixement)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs font-medium text-text-secondary">Usuaris</dt>
@@ -346,7 +347,7 @@ export function CategoriesPage() {
                   <div className="col-span-2">
                     <dt className="text-xs font-medium text-text-secondary">Dies i horari</dt>
                     <dd className="mt-1 space-y-2">
-                      <DiesActivitatBadges value={categoria.diesActivitat} />
+                      <DiesActivitatText value={categoria.diesActivitat} />
                       {categoria.horaEntrada && categoria.horaSortida ? (
                         <span className="block text-text">{`${formatTime(categoria.horaEntrada)}–${formatTime(categoria.horaSortida)}`}</span>
                       ) : null}

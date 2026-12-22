@@ -2,6 +2,7 @@ import { TEstat } from '@prisma/client';
 import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
+import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
@@ -12,9 +13,11 @@ import type {
 
 export class AuthService implements IAuthService {
     private repository: UsuariRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new UsuariRepository();
+        this.adminClaimsService = adminClaimsService;
     }
 
     private mapToUsuariResponseDTO(usuari: UsuariWithPayments, admin = false): UsuariResponseDTO {
@@ -54,7 +57,7 @@ export class AuthService implements IAuthService {
             // Dades bancàries per a la domiciliació SEPA.
             metodePagamentDefecte: usuari.metodePagamentDefecte,
             nomTitularCompte: usuari.nomTitularCompte,
-            nifTitularCompte: usuari.nifTitularCompte,
+            dniTitularCompte: usuari.dniTitularCompte,
             idMandat: usuari.idMandat,
             dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
@@ -112,6 +115,27 @@ export class AuthService implements IAuthService {
             throw new Error('El firebaseUid és obligatori.');
         }
 
+        // El claim es posa al compte de Firebase, però el que mana a l'aplicació és
+        // la fila de la base de dades: l'usuari ha d'existir-hi.
+        const usuari = await this.repository.findByFirebaseUid(dto.firebaseUid);
+        if (!usuari) {
+            throw new Error('No s\'ha trobat cap usuari amb aquest identificador de Firebase.');
+        }
+
+        // Un administrador no cobra rebuts ni té categoria: es queda fora de les
+        // llistes i de la facturació, de manera que no pot tenir-ne cap.
+        if (usuari.pagaments.length > 0) {
+            throw new Error('Un usuari amb pagaments no es pot convertir en administrador.');
+        }
+
+        if (usuari.categoriaId) {
+            throw new Error('Un usuari amb categoria no es pot convertir en administrador.');
+        }
+
         await firebaseAdmin.auth().setCustomUserClaims(dto.firebaseUid, { admin: true });
+
+        // Les llistes filtren els administradors amb aquesta cache: sense
+        // invalidar-la, el canvi no es veu fins que passi el temps de vida.
+        this.adminClaimsService.invalidate();
     }
 }

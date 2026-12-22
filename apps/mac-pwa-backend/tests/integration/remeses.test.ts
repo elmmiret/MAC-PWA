@@ -30,14 +30,14 @@ const QUOTA = 'qc-rem-test';
 
 // Usuari amb les dades bancàries completes: pot entrar a la remesa.
 const USUARI_1 = 'usr-rem-1';
-// Usuari sense NIF del titular del compte.
+// Usuari sense DNI/NIE del titular del compte.
 const USUARI_2 = 'usr-rem-2';
 // Usuari sense IBAN.
 const USUARI_3 = 'usr-rem-3';
 const USUARIS = [USUARI_1, USUARI_2, USUARI_3];
 
 const IBAN = 'ES9121000418450200051332';
-const NIF = '12345678Z';
+const DNI = '12345678Z';
 const NOM_REMESA = 'Remesa SEPA de prova';
 
 const service = new RemesaService();
@@ -73,9 +73,9 @@ async function prepara() {
     });
 
     const dades = [
-        { id: USUARI_1, iban: IBAN, nif: NIF },
-        { id: USUARI_2, iban: IBAN, nif: null },
-        { id: USUARI_3, iban: null, nif: NIF },
+        { id: USUARI_1, iban: IBAN, dni: DNI },
+        { id: USUARI_2, iban: IBAN, dni: null },
+        { id: USUARI_3, iban: null, dni: DNI },
     ];
 
     for (const [index, usuari] of dades.entries()) {
@@ -87,7 +87,7 @@ async function prepara() {
                 dataNaixement: new Date('1990-05-04'),
                 iban: usuari.iban,
                 nomTitularCompte: 'Titular de Prova',
-                nifTitularCompte: usuari.nif,
+                dniTitularCompte: usuari.dni,
                 idMandat: `587-${index + 1}`,
                 dataSignaturaMandat: new Date('2026-01-15'),
                 firebaseUid: `firebase-${usuari.id}`,
@@ -166,9 +166,9 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         // Els altres dos queden fora, cada un amb el seu motiu.
         assert.equal(preview.pagamentsExclusos.length, 2);
 
-        const senseNif = preview.pagamentsExclusos.find((pagament) => pagament.id === 'pag-rem-2');
-        assert.ok(senseNif);
-        assert.deepEqual(senseNif.motius, ['Falta el NIF del titular del compte.']);
+        const senseDni = preview.pagamentsExclusos.find((pagament) => pagament.id === 'pag-rem-2');
+        assert.ok(senseDni);
+        assert.deepEqual(senseDni.motius, ['Falta el DNI/NIE del titular del compte.']);
 
         const senseIban = preview.pagamentsExclusos.find((pagament) => pagament.id === 'pag-rem-3');
         assert.ok(senseIban);
@@ -243,7 +243,7 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         assert.ok(xml.includes('<SeqTp>RCUR</SeqTp>'));
         // El deutor i el creditor.
         assert.ok(xml.includes(`<IBAN>${IBAN}</IBAN>`));
-        assert.ok(xml.includes(`<Id>${NIF}</Id>`));
+        assert.ok(xml.includes(`<Id>${DNI}</Id>`));
         assert.ok(xml.includes('<MndtId>587-1</MndtId>'));
         assert.ok(xml.includes('<DtOfSgntr>2026-01-15</DtOfSgntr>'));
         assert.ok(xml.includes('<RmtInf>'));
@@ -293,15 +293,20 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         // Es concilia sense cap retorn: el rebut queda pagat.
         await service.conciliar(remesa.id, { pagamentsRetornats: [] });
 
-        const conciliada = await service.getById(remesa.id);
-        const pagat = conciliada.pagaments.find((pagament) => pagament.id === 'pag-rem-1');
+        // Els rebuts de la remesa es consulten a la llista paginada de
+        // pagaments filtrada per remesa (el detall de la remesa ja no els porta).
+        const pagamentService = new PagamentService();
+        const conciliada = await pagamentService.obtenirPagamentsPaginats({
+            limit: 50,
+            filters: { remesaId: remesa.id },
+        });
+        const pagat = conciliada.data.find((pagament) => pagament.id === 'pag-rem-1');
 
         assert.equal(pagat?.estat, 'PAGAT');
         assert.equal(pagat?.motiuRetorn, null);
 
         // Un rebut pagat d'una remesa conciliada es pot marcar com a retornat
         // des de la pàgina de pagaments: conserva la remesa (traçabilitat).
-        const pagamentService = new PagamentService();
         const marcat = await pagamentService.marcarRetornat('pag-rem-1', { motiu: 'AM04 - Saldo insuficient' });
 
         assert.equal(marcat.estat, 'RETORNAT');
@@ -309,8 +314,11 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         assert.equal(marcat.dataPagament, null);
 
         // I el detall de la remesa en reflecteix el canvi.
-        const detall = await service.getById(remesa.id);
-        const retornat = detall.pagaments.find((pagament) => pagament.id === 'pag-rem-1');
+        const detall = await pagamentService.obtenirPagamentsPaginats({
+            limit: 50,
+            filters: { remesaId: remesa.id },
+        });
+        const retornat = detall.data.find((pagament) => pagament.id === 'pag-rem-1');
 
         assert.equal(retornat?.estat, 'RETORNAT');
         assert.equal(retornat?.motiuRetorn, 'AM04 - Saldo insuficient');
@@ -335,7 +343,13 @@ describe('Remeses SEPA', { skip: urlTest ? false : reason }, () => {
         // seu XML es buit i no es pot tornar a generar.
         const remesaAnulada = await service.getById(remesa.id);
         assert.equal(remesaAnulada.estat, 'ANULLADA');
-        assert.equal(remesaAnulada.pagaments.length, 0);
+
+        // I ja no té cap rebut associat.
+        const senseRebuts = await new PagamentService().obtenirPagamentsPaginats({
+            limit: 50,
+            filters: { remesaId: remesa.id },
+        });
+        assert.equal(senseRebuts.total, 0);
 
         await assert.rejects(
             service.getXml(remesa.id),
