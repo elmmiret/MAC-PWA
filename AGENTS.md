@@ -684,6 +684,10 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The keys are invalidated **by prefix**, so every combination of filters of each list is refreshed too.
 - The prefix `['usuaris']` means **the users list and nothing else**. The auxiliary queries have their own keys (`['cercaFamiliar', …]` for the *Assigna familiar* search and `['numeroSociCheck', …]` for the *Número de soci* check of the registration), because their data has no `pages`.
 - To update the cached list **in place** (after saving or deleting a user) use `setQueriesData({ queryKey: ['usuaris', 'infinite'] })`, never the bare `['usuaris']` prefix: the updater assumes the `InfiniteData` shape (`current.pages.map(...)`) and it would throw *Cannot read properties of undefined (reading 'map')* on any query whose data is not a paginated list.
+- **Editing** a user (the pencil of the table or the user dialog) updates its row **in place** and calls `invalidateUsuarisDependents()` (`src/lib/queryClient.ts`): the users list (every filter combination), the categories (their *Usuaris* counter), the payments (including the detail dialog, which shows the user's bank data) and the rankings are refreshed.
+  - The invalidation of the users list is **essential**: each filter combination is a separate cache entry and the list is mounted with `refetchOnMount: false`, so without it a filter for a value that has just been edited (a name, an email…) would keep showing the data from before the edit. `refetchType: 'all'` refreshes the combinations that are not on screen too.
+  - The row that is on screen is **also** updated in place (`setQueriesData`), so the change is visible at once while the list is being refetched.
+- The same rule applies to the **other** mutations of the users page (*Assigna familiar*, *Assigna categoria*, *Sense categoria*, the promotion and the deletion): they all call `invalidateUsuarisDependents()`, never a bare `invalidateQueries({ queryKey: ['usuaris'] })` (which would only mark the inactive combinations as stale).
 
 ## Invalidating the queries that depend on the remittances
 

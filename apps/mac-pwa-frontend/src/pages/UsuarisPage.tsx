@@ -393,6 +393,14 @@ export function UsuarisPage() {
       ? { ...current, usuari: updatedUsuari }
       : current,
     );
+
+    // Todas las combinaciones de filtros de la lista de usuarios se marcan como
+    // obsoletas y se vuelven a pedir: si el administrador edita un nombre o un
+    // correo y luego filtra por ese valor, el filtro tiene que encontrar al
+    // usuario nuevo, no el que había antes de la edición. La fila que está a la
+    // vista ya se ha actualizado en el sitio, pero las combinaciones que están
+    // en la caché (las de otros filtros) seguían con los datos anteriores.
+    void invalidateUsuarisDependents();
   }
 
   // Registra un usuari nou: es tanca el diàleg de registre, s'obre el diàleg
@@ -885,7 +893,10 @@ export function UsuarisPage() {
             setIsFamiliarOpen(false);
             setActionMessage(message);
             clearSelection();
-            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+            // Igual que al editar: todas las combinaciones de filtros se
+            // vuelven a pedir, para que ningún filtro se quede con los datos
+            // anteriores.
+            void invalidateUsuarisDependents();
           }}
         />
       ) : null}
