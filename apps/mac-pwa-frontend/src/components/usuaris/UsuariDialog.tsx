@@ -10,13 +10,15 @@ interface UsuariDialogProps {
   usuari: UsuariResponseDTO;
   categoryName?: string;
   initialMode: 'view' | 'edit';
+  // Avís que es mostra a dalt del diàleg (p. ex. l'usuari acabat de registrar).
+  notice?: string | null;
   onClose: () => void;
   onUpdated: (usuari: UsuariResponseDTO) => void;
   // Se pide la promoción a administrador (la página muestra la confirmación).
   onRequestPromote: (usuari: UsuariResponseDTO) => void;
 }
 
-export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpdated, onRequestPromote }: UsuariDialogProps) {
+export function UsuariDialog({ usuari, categoryName, initialMode, notice, onClose, onUpdated, onRequestPromote }: UsuariDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initialMode);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -74,6 +76,12 @@ export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpd
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain">
+        {notice ? (
+          <p role="status" aria-live="polite" className="m-5 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm font-medium text-brand-900 sm:mx-6">
+            {notice}
+          </p>
+        ) : null}
+
         {successMessage ? (
           <p role="status" aria-live="polite" className="m-5 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900 sm:mx-6">
             {successMessage}

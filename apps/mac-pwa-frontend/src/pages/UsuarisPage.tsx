@@ -62,6 +62,12 @@ export function UsuarisPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectAllMatching, setSelectAllMatching] = useState(false);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  // L'usuari acabat de registrar: s'obre el seu diàleg d'edició per completar
+  // les dades que falten i s'avisa si no acaba visible a la llista.
+  const [registeredUsuari, setRegisteredUsuari] = useState<UsuariResponseDTO | null>(null);
+  // L'id de l'usuari l'avís del diàleg («usuari registrat»): només hi és fins
+  // que el diàleg es tanca o les dades es desen.
+  const [noticeUsuariId, setNoticeUsuariId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
   const [categoriaDialogMode, setCategoriaDialogMode] = useState<UsuariCategoriaDialogMode | null>(null);
@@ -121,6 +127,13 @@ export function UsuarisPage() {
     [usuarisQuery.data],
   );
   const total = usuarisQuery.data?.pages[0]?.total ?? 0;
+
+  // L'usuari acabat de registrar pot no ser a les pàgines carregades: la llista
+  // es pagina pel número de soci (ordre ascendent) i els filtres poden
+  // excloure'l.
+  const registeredVisible = registeredUsuari
+    ? usuaris.some((usuari) => usuari.id === registeredUsuari.id)
+    : true;
 
   // Estat de la selecció: quants usuaris hi ha seleccionats i si la casella
   // de la capçalera s'ha de mostrar a mitges.
@@ -353,6 +366,8 @@ export function UsuarisPage() {
   }
 
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
+    // L'avís «usuari registrat» ja no cal: les dades s'han desat.
+    if (noticeUsuariId === updatedUsuari.id) setNoticeUsuariId(null);
     // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
     // (invalidar tornaria a demanar totes les pàgines ja carregades).
     // La clave es la de las listas paginadas (ver la nota del borrado).
@@ -374,6 +389,34 @@ export function UsuarisPage() {
     setSelected((current) => current?.usuari.id === updatedUsuari.id
       ? { ...current, usuari: updatedUsuari }
       : current,
+    );
+  }
+
+  // Registra un usuari nou: es tanca el diàleg de registre, s'obre el diàleg
+  // d'edició del nou usuari (per completar les dades que falten) i es refresca
+  // la llista, que ha de mostrar el comptador correcte.
+  function handleRegistered(usuari: UsuariResponseDTO) {
+    setIsRegisterOpen(false);
+    setRegisteredUsuari(usuari);
+    setNoticeUsuariId(usuari.id);
+    setSelected({ usuari, mode: 'edit' });
+    setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
+    clearSelection();
+    void invalidateUsuarisDependents();
+  }
+
+  // Aplica el filtre pel número de soci perquè l'usuari registrat aparegui a
+  // la llista encara que no estigui en les pàgines carregades. Els altres
+  // filtres es treuen perquè no elixin de la llista.
+  function showRegisteredUsuari() {
+    if (!registeredUsuari?.numeroSoci) return;
+    clearSelection();
+    setSearchParams(
+      mergeUsuarisFilters(searchParams, {
+        ...EMPTY_USUARIS_FILTERS,
+        numeroSoci: registeredUsuari.numeroSoci,
+      }),
+      { preventScrollReset: true },
     );
   }
 
@@ -483,6 +526,35 @@ export function UsuarisPage() {
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-800">
           {actionError}
         </p>
+      ) : null}
+
+      {registeredUsuari && !registeredVisible ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+          <p className="text-sm font-medium text-amber-900">
+            L’usuari {registeredUsuari.numeroSoci ?? registeredUsuari.emailPrincipal} no apareix a la llista: no
+            coincideix amb els filtres o encara no s’ha carregat.
+          </p>
+          <div className="flex shrink-0 items-center gap-2">
+            {registeredUsuari.numeroSoci ? (
+              <button
+                type="button"
+                onClick={showRegisteredUsuari}
+                title="Substitueix els filtres actius pel número de soci d’aquest usuari."
+                className="min-h-11 rounded-xl border border-amber-400 bg-surface px-4 text-sm font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+              >
+                Mostra només aquest usuari
+              </button>
+            ) : null}
+            <button
+              type="button"
+              aria-label="Tanca l’avís"
+              onClick={() => setRegisteredUsuari(null)}
+              className="min-h-11 min-w-11 rounded-xl text-2xl leading-none text-amber-800 transition-colors hover:bg-amber-100"
+            >
+              ×
+            </button>
+          </div>
+        </div>
       ) : null}
 
       <UsuarisFilters
@@ -818,11 +890,7 @@ export function UsuarisPage() {
       {isRegisterOpen ? (
         <UsuariRegisterDialog
           onClose={() => setIsRegisterOpen(false)}
-          onRegistered={(usuari) => {
-            setIsRegisterOpen(false);
-            setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
-            void invalidateUsuarisDependents();
-          }}
+          onRegistered={handleRegistered}
         />
       ) : null}
 
@@ -840,7 +908,15 @@ export function UsuarisPage() {
           usuari={selected.usuari}
           categoryName={getCategoryName(selected.usuari)}
           initialMode={selected.mode}
-          onClose={() => setSelected(null)}
+          notice={
+            noticeUsuariId === selected.usuari.id
+              ? 'Usuari registrat correctament. Ara pots completar les dades que falten.'
+              : null
+          }
+          onClose={() => {
+            setSelected(null);
+            setNoticeUsuariId(null);
+          }}
           onUpdated={handleUpdated}
           onRequestPromote={requestPromote}
         />
