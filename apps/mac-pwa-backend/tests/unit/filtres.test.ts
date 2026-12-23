@@ -6,6 +6,12 @@ import { describe, it } from 'node:test';
 import { parseUsuariFilters, buildUsuariWhere } from '../../src/services/usuariFilters.service.js';
 import { parsePagamentFilters, buildPagamentWhere } from '../../src/services/pagamentFilters.service.js';
 import { parseRemesaFilters, buildRemesaWhere } from '../../src/services/remesaFilters.service.js';
+import { parseQuotaConfigFilters, buildQuotaConfigWhere } from '../../src/services/quotaConfigFilters.service.js';
+
+// Condicions de Prisma que ha generat un filtre.
+function condicionsDe(where: { AND?: unknown }): unknown[] {
+    return Array.isArray(where.AND) ? (where.AND as unknown[]) : [];
+}
 
 describe('Filtres dels usuaris', () => {
     it('accepta el correu, el mètode de pagament i el rang de naixement', () => {
@@ -53,6 +59,74 @@ describe('Filtres dels usuaris', () => {
             /no pot ser posterior a la data actual/,
         );
     });
+
+    it('accepta la categoria, la cerca i el número de soci', () => {
+        const CATEGORIA_ID = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+
+        const filters = parseUsuariFilters({
+            categoriaId: CATEGORIA_ID,
+            cerca: 'Pere Puig',
+            numeroSoci: '12',
+        });
+
+        assert.equal(filters.categoriaId, CATEGORIA_ID);
+        assert.equal(filters.cerca, 'Pere Puig');
+        assert.equal(filters.numeroSoci, '12');
+
+        const where = buildUsuariWhere(filters);
+        const condicions = condicionsDe(where);
+        assert.equal(condicions.length, 3);
+    });
+
+    it('exigeix que totes les paraules de la cerca apareguin', () => {
+        const where = buildUsuariWhere(parseUsuariFilters({ cerca: 'Pere Puig' }));
+        const condicions = condicionsDe(where);
+
+        assert.equal(condicions.length, 1);
+        const paraules = (condicions[0] as { AND: unknown[] }).AND;
+        assert.equal(paraules.length, 2);
+    });
+
+    it('el número de soci ha de coincidir sencer, no com a prefix', () => {
+        const where = buildUsuariWhere(parseUsuariFilters({ numeroSoci: '12' }));
+        const condicions = condicionsDe(where);
+
+        assert.deepEqual(condicions[0], {
+            numeroSoci: { equals: '12', mode: 'insensitive' },
+        });
+    });
+
+    it('accepta els filtres d’entrenador i de sense categoria', () => {
+        const filters = parseUsuariFilters({ entrenador: 'true', senseCategoria: 'false' });
+
+        assert.equal(filters.entrenador, true);
+        assert.equal(filters.senseCategoria, false);
+
+        const where = buildUsuariWhere(filters);
+        const condicions = condicionsDe(where);
+        // El filtre «false» no s'aplica: és l'absència de filtre.
+        assert.equal(condicions.length, 1);
+        assert.deepEqual(condicions[0], { entrenador: true });
+    });
+
+    it('rebutja uns filtrets invàlids', () => {
+        assert.throws(
+            () => parseUsuariFilters({ categoriaId: 'no-es-un-uuid' }),
+            /L'identificador de categoria no és vàlid\./,
+        );
+        assert.throws(
+            () => parseUsuariFilters({ entrenador: 'sí' }),
+            /El filtre entrenador només admet els valors 'true' o 'false'\./,
+        );
+        assert.throws(
+            () => parseUsuariFilters({ cerca: 'x'.repeat(101) }),
+            /La cerca és massa llarga/,
+        );
+        assert.throws(
+            () => parseUsuariFilters({ numeroSoci: 'x'.repeat(101) }),
+            /El número de soci és massa llarg/,
+        );
+    });
 });
 
 describe('Filtres dels pagaments', () => {
@@ -79,6 +153,72 @@ describe('Filtres dels pagaments', () => {
         assert.throws(
             () => parsePagamentFilters({ dataLimitFi: '2099-01-01' }),
             /no pot ser posterior a la data actual/,
+        );
+    });
+
+    it('accepta l’estat, el tipus de quota, el mètode i el període', () => {
+        const filters = parsePagamentFilters({
+            estat: 'PENDENT',
+            tipus: 'LLICENCIA',
+            metodePagament: 'SEPA',
+            periodeFacturacio: '2026-12',
+        });
+
+        assert.equal(filters.estat, 'PENDENT');
+        assert.equal(filters.tipus, 'LLICENCIA');
+        assert.equal(filters.metodePagament, 'SEPA');
+        assert.equal(filters.periodeFacturacio, '2026-12');
+
+        const where = buildPagamentWhere(filters);
+        const condicions = condicionsDe(where);
+        assert.equal(condicions.length, 4);
+    });
+
+    it('accepta els filtres de preu, de vencuts i d’usuari', () => {
+        const filters = parsePagamentFilters({
+            preuMinim: '10',
+            preuMaxim: '50',
+            vencuts: 'true',
+            usuariId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+        });
+
+        assert.equal(filters.preuMinim, 10);
+        assert.equal(filters.preuMaxim, 50);
+        assert.equal(filters.vencuts, true);
+
+        const where = buildPagamentWhere(filters);
+        const condicions = condicionsDe(where);
+        assert.equal(condicions.length, 4);
+
+        // Els vençuts són els rebuts amb el venciment anterior a l'inici d'avui.
+        const vencuts = condicions.find((condicio) => 'dataLimit' in (condicio as object));
+        assert.ok(vencuts);
+    });
+
+    it('rebutja uns filtrets invàlids', () => {
+        assert.throws(
+            () => parsePagamentFilters({ estat: 'PAGATISSIMA' }),
+            /Estat de pagament invàlid: PAGATISSIMA\./,
+        );
+        assert.throws(
+            () => parsePagamentFilters({ tipus: 'CRIPTO' }),
+            /Tipus de quota invàlid: CRIPTO\./,
+        );
+        assert.throws(
+            () => parsePagamentFilters({ periodeFacturacio: '2026/2027' }),
+            /El període de facturació ha de tenir el format AAAA-MM/,
+        );
+        assert.throws(
+            () => parsePagamentFilters({ preuMinim: '50', preuMaxim: '10' }),
+            /El preu mínim no pot ser superior al preu màxim\./,
+        );
+        assert.throws(
+            () => parsePagamentFilters({ preuMinim: '-1' }),
+            /El valor de preu mínim ha de ser un nombre igual o superior a zero\./,
+        );
+        assert.throws(
+            () => parsePagamentFilters({ usuariId: 'no-es-un-uuid' }),
+            /L'identificador de usuari no és vàlid\./,
         );
     });
 });
@@ -112,6 +252,65 @@ describe('Filtres de les remeses', () => {
         assert.throws(
             () => parseRemesaFilters({ enviatElFi: '2099-01-01' }),
             /no pot ser posterior a la data actual/,
+        );
+    });
+
+    it('accepta l’estat i la cerca', () => {
+        const filters = parseRemesaFilters({ estat: 'ENVIADA', cerca: 'Desembre' });
+
+        assert.equal(filters.estat, 'ENVIADA');
+        assert.equal(filters.cerca, 'Desembre');
+    });
+
+    it('rebutja un estat invàlid i una cerca massa llarga', () => {
+        assert.throws(
+            () => parseRemesaFilters({ estat: 'ENVIADA_X' }),
+            /Estat de remesa invàlid: ENVIADA_X\./,
+        );
+        assert.throws(
+            () => parseRemesaFilters({ cerca: 'x'.repeat(101) }),
+            /La cerca és massa llarga/,
+        );
+    });
+});
+
+describe('Filtres de les quotes configurades', () => {
+    it('accepta l’estat, el nom, el tipus, la temporada i el preu mínim', () => {
+        const filters = parseQuotaConfigFilters({
+            activa: 'actives',
+            nom: 'Llicència',
+            tipus: 'LLICENCIA',
+            temporada: '2025-2026',
+            preuMinim: '10',
+        });
+
+        assert.equal(filters.activa, 'actives');
+        assert.equal(filters.nom, 'Llicència');
+        assert.equal(filters.tipus, 'LLICENCIA');
+        assert.equal(filters.temporada, '2025-2026');
+        assert.equal(filters.preuMinim, 10);
+
+        const where = buildQuotaConfigWhere(filters);
+        const condicions = condicionsDe(where);
+        assert.equal(condicions.length, 5);
+    });
+
+    it('rebutja uns filtrets invàlids', () => {
+        assert.throws(
+            () => parseQuotaConfigFilters({ activa: 'actiu' }),
+            /El filtre d'estat només admet els valors 'actives', 'inactives' o 'all'\./,
+        );
+        assert.throws(
+            () => parseQuotaConfigFilters({ tipus: 'CRIPTO' }),
+            /Tipus de quota invàlid: CRIPTO\./,
+        );
+        assert.throws(
+            () => parseQuotaConfigFilters({ temporada: '2025-2027' }),
+            /La temporada 2025-2027 ha de tenir exactament un any de diferència\./,
+        );
+        assert.throws(
+            () => parseQuotaConfigFilters({ preuMinim: '-5' }),
+            /El valor de preu mínim ha de ser un nombre igual o superior a zero\./,
         );
     });
 });

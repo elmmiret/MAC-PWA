@@ -26,8 +26,8 @@ From `mac-pwa-backend/`:
 - `npm run build` compiles TypeScript with `tsc`.
 - `npm run start` runs the compiled server from `dist/src/index.js`.
 - `npm run set-admin-claim` runs `scripts/set-admin-claim.ts`.
-- `npm test` runs the unit tests with the Node test runner (`node --import tsx --test "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
-- `npm run test:unit` runs only the pure-function tests (`tests/sepa/`).
+- `npm test` runs all the tests with the Node test runner (`node --import tsx --test --test-concurrency=1 "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
+- `npm run test:unit` runs only the pure-function tests (`tests/sepa/` and `tests/unit/`).
 - `npm run test:integration` runs the tests that need a database. They are **skipped unless `TEST_DATABASE_URL` points to an empty test database** (they never touch the development one):
   ```bash
   createdb mac_pwa_test
@@ -151,8 +151,29 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 
 - `tests/integration/flux-sepa.test.ts` walks the whole administrator journey in one test: the club configuration, the generation of the receipts, the preview, the creation of the remittance, the XML, the sending, the reconciliation, a **late return** (a `PAGAT` receipt marked as returned, keeping its `remesaId`), the retry (a new receipt with `numeroIntent = 2`) and the cancellation of a remittance (the receipt goes back to `PENDENT`).
 - It is the regression test of the whole system: if any of the phases breaks, this test fails.
-- `tests/unit/filtres.test.ts` covers the filter parsers of the three paginated lists (the users' email, default payment method and birth date range, the payments' due date range and the remittances' creation and sent ranges) and their validation errors. They are pure functions: no database is needed.
+- `tests/unit/filtres.test.ts` covers the filter parsers of the four paginated lists (the users, the payments, the remittances and the quota configs) and their validation errors. They are pure functions: no database is needed.
 - `tests/integration/verificacio-sepa.test.ts` turns the **verification checklist of the specification** (`Documentació.txt`, section 7) into assertions: the length of the SEPA identifiers (≤ 35), the IBAN/NIF validators, the text cleaning, the `CtrlSum` in cents, the idempotency of the generation, the exact tags of the club's XML file, the prevention of a double inclusion in a remittance and the late return.
+
+## The test suite (backend)
+
+The backend has **one test file per class** (`node:test` + `node:assert/strict`, no extra dependencies) and **shared fixtures**, so that the same data is not repeated in every file:
+
+- `tests/helpers/fixtures.ts` — the shared fixtures: the database preparation (it sets `DATABASE_URL` from `TEST_DATABASE_URL` **before** the Prisma client is loaded, because the ESM imports are evaluated before the module body), the valid bank data (`IBAN_VALID`, `DNI_VALID`, `NIE_VALID`), the birth dates, the record factories (`creaCategoria`, `creaQuota`, `creaUsuari`, `creaPagament`) and the cleanup (`neteja`), which deletes the children before the parents so that the foreign keys never block the deletion.
+  - `neteja()` also removes the records that the service itself creates (with a generated id): by `numeroSociPrefix`, by `tipusCategoria` and by the category the quotas and rankings belong to.
+- `tests/integration/` — one file per class:
+  - `usuaris.test.ts` — `UsuariService`: registration (adult, minor with a legal guardian, the guardian as the account holder, the mandatory holder's ID/NIE, the official category by birth year), the update validation (the tutor package, the IBAN that cannot be emptied, the minor rules, the all-or-nothing bank package, the switch to SEPA, the invalid IBAN/ID, the maximum lengths, the future signature date, the coherence of the club dates), the paginated list (cursor, filters, the exclusion of administrators) and the family, coach and delete operations.
+  - `categories.test.ts` — `CategoriaService`: creation (the official birth years, the normalisation of the activity days, the invalid hours, the duplicated type), the queries (the logical order of the enum), the edition, the assignment of users (including the count of the non-administrators), the deletion (blocked by the quota configs and the rankings) and the maintenance of the birth years and the assignment by age.
+  - `quota-configs.test.ts` — `QuotaConfigService`: creation, edition, the seasons, the activation (which deactivates the sister quota), the deletion (blocked by the receipts) and the paginated list with its filters.
+  - `auth.test.ts` — `AuthService`: the Google login (linking the account, the pre-registered user, the invalid tokens), the logout and the promotion to administrator.
+  - `admin-claims.test.ts` — `AdminClaimsService`: the cache, its invalidation, the deduplication of the concurrent calls and the pagination of the Firebase users.
+  - `configuracio-club.test.ts` — `ConfiguracioClubService`: the single row, the normalisation and every validation.
+  - `pagaments.test.ts` — `PagamentService`: the generation, the preview, the edition, the return, the retry, the bulk actions (all or nothing), the paginated list and the detail.
+  - `remeses.test.ts` — `RemesaService`: the preview, the creation, the XML, the sending, the reconciliation, the cancellation and the paginated list.
+  - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
+  - **`Prova`, `Ranking` and `AtletaRanking` are not covered**: their implementation is still pending. They are only used as fixtures (a ranking blocks the deletion of its category).
+- `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
+- `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
+
 
 ## The SEPA kernel (backend)
 
@@ -205,7 +226,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - After a successful promotion the service calls `adminClaimsService.invalidate()`: the lists filter the admins with that cache, and without the invalidation the change would not be seen until the 5 minutes expire.
 - The claim only reaches the **promoted user's** token when it is refreshed (the Firebase SDK caches the ID token for about an hour, or until the user signs in again). It is not a problem for the admin who promotes: the promoted user is somebody else.
 - The endpoint only **promotes**; there is no endpoint to revoke the claim.
-- `tests/integration/admin.test.ts` covers the three rejections and the successful promotion (with Firebase mocked), and checks that the cache is invalidated.
+- `tests/integration/auth.test.ts` covers the three rejections and the successful promotion (with Firebase mocked), and checks that the cache is invalidated.
 
 ## The button that promotes a user to administrator
 
@@ -229,6 +250,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
 - `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference). It also holds `MAX_SEARCH_LENGTH` (100) and `escapeLike()`, shared by the text searches of users and quota configs.
 - `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
+  - The UTC offset is computed from the **midday** of the requested day, not from the hour being converted: at the edge of midnight the local time of a UTC instant can already be on the next day, and the end of the day would end up a day late.
 - Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`, `filterRangeValue`) and `src/components/filters/` are shared by every entity with filters.
   - The shared components of `src/components/filters/`: `CollapsibleFiltersPanel` (the collapsible panel shell), `FilterGroup` (a **titled group** of filters, with a responsive grid of 1 to 4 columns), `FilterField` (label + control + hint), `FilterCheckbox` (the checkbox with its label inside, the aligned pattern), `DateRangeGroup` (the date range fieldset) and `EstatSelector` (the main status selector, generic over the options).
   - `filterStyles.ts` holds the classes of the filter controls (`filterInputClasses`, `filterLabelClasses`, `filterHintClasses`): they are **not** duplicated per file any more.
