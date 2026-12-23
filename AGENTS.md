@@ -715,9 +715,18 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
 - The navigation differs by role:
-  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Rankings, Categories, QuotesConfig.
+  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Remeses, Rankings, Categories, QuotesConfig.
   - Non-admin: Perfil, Pagaments, Rankings.
   - The items live in `ALL_NAV_ITEMS` (`src/components/layout/AppLayout.tsx`) and are rendered by both the sidebar and the bottom navigation; the *Usuaris* entry (just below *Inici*) uses the new `UsersIcon` of `src/components/icons.tsx` and is admin-only.
+
+## The responsiveness of the app
+
+- The **breakpoint of the tables is `xl`**, not `md`: with the sidebar open (`md:pl-64`), between `md` and `xl` the content is only ~512 px wide and the tables (which need 52–56 rem) had to be scrolled horizontally. Below `xl` every list shows its **card layout** (`xl:hidden`), and from `xl` the table (`hidden … xl:block`). The seven lists that follow this pattern are the users, the payments (both lists), the quotes, the remittances, the categories and the rankings.
+- The **bottom navigation** (`src/components/layout/BottomNav.tsx`, only below `md`) shows at most **4 primary entries** (`primary: true` in `ALL_NAV_ITEMS`); the rest go to the **«Més»** menu, a native `<dialog>` sheet that opens from the bottom (it closes on ESC, on the backdrop and when a section is chosen). The administrator has eight sections and they do not fit on a phone, so the non-primary ones (Perfil, Remeses, Rankings, Categories) are in the sheet.
+- The **bottom padding of the layout** is `pb-[calc(5rem+env(safe-area-inset-bottom,0px))]`: the bottom bar is 64 px tall and, on iOS, the home indicator adds the safe area, which used to cover the last rows of the list.
+- The **card of a user** (the mobile list of `/usuaris`) puts the **action buttons on their own row**: the checkbox, the avatar and the name share the first row, and the five icon buttons (edit, payments, chevron, admin, delete) go in a second row that wraps (`flex-wrap justify-end`).
+- The **tables inside the dialogs** keep a `min-w` only when the columns really need it: the athletes dialog (`min-w-[20rem]`), the user's payments dialog (`min-w-[22rem]`) and the remittance detail (`min-w-[30rem]`).
+- The **two fields of a range** (the two dates of `DateRangeGroup` and the two years of the season) are **stacked below `sm`**: on a phone the native date picker does not fit in half the width.
 
 ## Regenerating PWA icons
 

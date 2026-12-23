@@ -35,7 +35,7 @@ export function RankingsPage() {
 
       {data && data.length > 0 && (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <caption className="sr-only">Rankings del club</caption>
               <TableHeader>
@@ -59,7 +59,7 @@ export function RankingsPage() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {data.map((ranking) => (
               <li key={ranking.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <h2 className="break-words font-semibold text-text">{ranking.nom}</h2>

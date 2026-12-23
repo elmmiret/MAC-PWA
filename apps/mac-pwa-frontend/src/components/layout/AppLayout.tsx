@@ -20,17 +20,20 @@ interface NavItemDef {
   label: string;
   icon: ReactNode;
   adminOnly?: boolean;
+  // Secció prioritària de la barra inferior: la resta va al menú «Més» quan
+  // no hi caben (l'administrador té vuit seccions i a un mòbil no hi caben).
+  primary?: boolean;
 }
 
 const ALL_NAV_ITEMS: NavItemDef[] = [
-  { to: '/', label: 'Inici', icon: <HomeIcon className="h-5 w-5" />, adminOnly: true },
-  { to: '/usuaris', label: 'Usuaris', icon: <UsersIcon className="h-5 w-5" />, adminOnly: true },
+  { to: '/', label: 'Inici', icon: <HomeIcon className="h-5 w-5" />, adminOnly: true, primary: true },
+  { to: '/usuaris', label: 'Usuaris', icon: <UsersIcon className="h-5 w-5" />, adminOnly: true, primary: true },
   { to: '/perfil', label: 'Perfil', icon: <UserIcon className="h-5 w-5" /> },
-  { to: '/pagaments', label: 'Pagaments', icon: <CardIcon className="h-5 w-5" /> },
+  { to: '/pagaments', label: 'Pagaments', icon: <CardIcon className="h-5 w-5" />, primary: true },
   { to: '/remeses', label: 'Remeses', icon: <BankIcon className="h-5 w-5" />, adminOnly: true },
   { to: '/rankings', label: 'Rankings', icon: <TrophyIcon className="h-5 w-5" /> },
   { to: '/categories', label: 'Categories', icon: <GridIcon className="h-5 w-5" />, adminOnly: true },
-  { to: '/quotes-config', label: 'Quotes', icon: <GearIcon className="h-5 w-5" />, adminOnly: true },
+  { to: '/quotes-config', label: 'Quotes', icon: <GearIcon className="h-5 w-5" />, adminOnly: true, primary: true },
 ];
 
 function readSuccessMessage(state: unknown): string | null {
@@ -50,7 +53,7 @@ export function AppLayout() {
   );
 
   return (
-    <div className="min-h-screen bg-cream pb-20 md:pb-0 md:pl-64">
+    <div className="min-h-screen bg-cream pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0 md:pl-64">
       <Sidebar items={items} />
       <BottomNav items={items} />
 

@@ -187,7 +187,7 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
         {atletes.length > 0 ? (
           <>
             <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
-              <table className="w-full min-w-[34rem] text-left text-sm">
+              <table className="w-full min-w-[20rem] text-left text-sm">
                 <caption className="sr-only">Atletes de la categoria {categoria.tipus}</caption>
                 <TableHeader>
                   <tr>

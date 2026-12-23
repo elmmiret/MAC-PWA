@@ -670,7 +670,7 @@ export function UsuarisPage() {
 
       {usuaris.length > 0 ? (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Usuaris no administradors del club</caption>
               <TableHeader>
@@ -766,7 +766,7 @@ export function UsuarisPage() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {usuaris.map((usuari) => {
               const displayName = getUsuariDisplayName(usuari);
               return (
@@ -791,6 +791,10 @@ export function UsuarisPage() {
                         <span className="block break-words text-xs text-text-secondary">{getSecondaryLine(usuari)}</span>
                       </span>
                     </button>
+                  </div>
+                  {/* Les accions van a la seva pròpia fila: al mòbil, quatre
+                      botons d'44 px al costat del nom l'escurçaven massa. */}
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-muted pt-2">
                     <EditIconButton
                       label={`Edita l’usuari ${displayName}`}
                       onClick={() => setSelected({ usuari, mode: 'edit' })}
@@ -808,8 +812,6 @@ export function UsuarisPage() {
                     ) : (
                       <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
                     )}
-                  </div>
-                  <div className="mt-2 flex items-center justify-end border-t border-muted pt-2">
                     <DeleteIconButton
                       label={`Elimina l’usuari ${displayName}`}
                       onClick={() => setPendingDelete(usuari)}

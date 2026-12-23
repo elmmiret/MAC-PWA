@@ -170,7 +170,7 @@ function MyPagaments() {
 
       {pagaments.length > 0 ? (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full min-w-[42rem] text-left text-sm">
               <caption className="sr-only">Els meus pagaments</caption>
               <TableHeader>
@@ -204,7 +204,7 @@ function MyPagaments() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {pagaments.map((pagament) => (
               <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -679,7 +679,7 @@ function AdminPagaments() {
 
       {pagaments.length > 0 ? (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Pagaments del club</caption>
               <TableHeader>
@@ -748,7 +748,7 @@ function AdminPagaments() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {pagaments.map((pagament) => (
               <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-center gap-3">

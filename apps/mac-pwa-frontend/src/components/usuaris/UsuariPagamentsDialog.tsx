@@ -204,7 +204,7 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
         {pagaments.length > 0 ? (
           <>
             <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
-              <table className="w-full min-w-[40rem] text-left text-sm">
+              <table className="w-full min-w-[22rem] text-left text-sm">
                 <caption className="sr-only">Pagaments de {displayName}</caption>
                 <TableHeader>
                   <tr>
