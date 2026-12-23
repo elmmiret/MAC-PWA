@@ -10,6 +10,7 @@ import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { RemesaStatusIcon } from './RemesaStatusIcon';
 import { PagamentStatusIcon } from '../pagaments/PagamentStatusIcon';
 import { PagamentsPagination } from '../pagaments/PagamentsPagination';
+import { TableHeader } from '../ui/TableHeader';
 import { usePagamentsList } from '../pagaments/usePagamentsList';
 import { REMESA_ESTAT_LABELS } from '../../lib/remeses-filters';
 
@@ -147,9 +148,9 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
             {pagaments.length > 0 ? (
               <>
                 <div className="overflow-x-auto rounded-2xl border border-brand-100">
-                  <table className="w-full min-w-[36rem] text-left text-sm">
+                  <table className="w-full min-w-[30rem] text-left text-sm">
                     <caption className="sr-only">Rebuts de la remesa</caption>
-                    <thead className="bg-brand-500 text-base font-semibold text-white">
+                    <TableHeader>
                       <tr>
                         <th scope="col" className="px-4 py-3">Sócia</th>
                         <th scope="col" className="px-4 py-3">Concepte</th>
@@ -157,7 +158,7 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
                         <th scope="col" className="px-4 py-3 text-center">Estat</th>
                         <th scope="col" className="px-4 py-3">Referència SEPA</th>
                       </tr>
-                    </thead>
+                    </TableHeader>
                     <tbody className="divide-y divide-muted">
                       {pagaments.map((pagament) => (
                         <tr key={pagament.id} className="hover:bg-brand-50/60">

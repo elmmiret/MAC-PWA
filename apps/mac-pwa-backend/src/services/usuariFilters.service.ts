@@ -189,6 +189,17 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
         filters.numeroSoci = numeroSoci;
     }
 
+    // L'estat d'administrador viu al claim de Firebase, no a la base de dades:
+    // el filtre el resol el servei (administradors: true, false o 'all').
+    const admin = getRawValue(query, 'admin');
+    if (admin !== undefined && admin !== '') {
+        if (admin === 'all') {
+            filters.admin = 'all';
+        } else {
+            filters.admin = assertBoolean(admin, 'admin');
+        }
+    }
+
     const email = getRawValue(query, 'email');
     if (email) {
         if (email.length > MAX_SEARCH_LENGTH) {

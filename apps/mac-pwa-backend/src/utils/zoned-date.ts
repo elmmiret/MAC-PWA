@@ -69,20 +69,26 @@ export function formatTimestampInAppTimeZone(date: Date): string {
 // Converteix un dia (AAAA-MM-DD) i una hora local de la zona de l'aplicació en un instant UTC.
 function zonedTimeToUtc(dateOnly: string, hour: number, minute: number, second: number, millisecond: number): Date {
     const [year, month, day] = dateOnly.split('-').map(Number);
-    const utcGuess = Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1, hour, minute, second, millisecond);
+    const any = year ?? 1970;
+    const mes = month ?? 1;
+    const dia = day ?? 1;
 
-    // La diferència entre la data-eye local i la mateixa data-eye en UTC és el desplaçament horari.
-    const parts = getParts(new Date(utcGuess));
-    const asUtc = Date.UTC(
-        parts.year ?? 1970,
-        (parts.month ?? 1) - 1,
-        parts.day ?? 1,
-        (parts.hour ?? 0) % 24,
+    // El desplaçament horari es calcula amb l'hora del migdia del dia demanat i
+    // no amb la hora que es vol convertir: a la vora de la medianoit, l'hora
+    // local d'un instant UTC potser ja ser d'un altre dia, i així el dia
+    // s'hauria de rodar (el final del dia 23 acabaria el dia 24 a les 00:00).
+    const migdia = Date.UTC(any, mes - 1, dia, 12, 0, 0);
+    const parts = getParts(new Date(migdia));
+    const desplaçament = Date.UTC(
+        parts.year ?? any,
+        (parts.month ?? mes) - 1,
+        parts.day ?? dia,
+        parts.hour ?? 12,
         parts.minute ?? 0,
         parts.second ?? 0,
-    );
+    ) - migdia;
 
-    return new Date(utcGuess - (asUtc - utcGuess));
+    return new Date(Date.UTC(any, mes - 1, dia, hour, minute, second, millisecond) - desplaçament);
 }
 
 // Inici i final (ambdós inclusius) d'un dia en la zona horaria de l'aplicació.

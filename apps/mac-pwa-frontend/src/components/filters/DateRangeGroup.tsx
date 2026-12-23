@@ -15,7 +15,7 @@ export function DateRangeGroup({ id, legend, start, end, today, onChange }: Date
   return (
     <fieldset className="rounded-xl border border-brand-100 bg-surface/60 p-3">
       <legend className="px-1 text-sm font-semibold text-text">{legend}</legend>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className={labelClasses} htmlFor={`${id}-inici`}>Inici</label>
           <input

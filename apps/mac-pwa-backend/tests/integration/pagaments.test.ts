@@ -9,16 +9,17 @@
 // Sense TEST_DATABASE_URL les proves se salten (no toquen la base de dades de
 // desenvolupament).
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 
-const urlTest = process.env.TEST_DATABASE_URL;
-const reason = 'Cal definir TEST_DATABASE_URL per executar les proves d’integració.';
-
-// La base de dades de proves s'ha d'utilitzar abans de carregar el client de
-// Prisma (les importacions ESM s'evaluen abans del codi del mòdul).
-if (urlTest) {
-    process.env.DATABASE_URL = urlTest;
-}
+import {
+    IBAN_VALID,
+    MOTIU_SALT,
+    creaCategoria,
+    creaQuota,
+    creaUsuari,
+    hiHaBaseDeDadesDeProves,
+    neteja as netejaRegistres,
+} from '../helpers/fixtures.js';
 
 const { prisma } = await import('../../src/config/prisma.js');
 const { AdminClaimsService } = await import('../../src/services/adminClaims.service.js');
@@ -37,56 +38,42 @@ const PERIODE = '2026-12';
 const service = new PagamentService();
 
 async function neteja() {
-    // Els pagaments primer: són els que estan lligats a les remeses.
-    await prisma.pagament.deleteMany({ where: { usuariId: { in: USUARIS } } });
-    await prisma.remesa.deleteMany({ where: { idMissatge: { startsWith: 'REM-TEST' } } });
-    await prisma.usuari.deleteMany({ where: { id: { in: USUARIS } } });
-    await prisma.quotaConfig.deleteMany({ where: { id: QUOTA } });
-    await prisma.categoria.deleteMany({ where: { id: CATEGORIA } });
+    await netejaRegistres(prisma, {
+        usuaris: USUARIS,
+        quotes: [QUOTA],
+        categories: [CATEGORIA],
+        prefixIdMissatge: 'REM-TEST',
+    });
 }
 
 async function prepara() {
     await neteja();
 
-    await prisma.categoria.create({
-        data: { id: CATEGORIA, tipus: 'SUB_20', anyNaixement: [], diesActivitat: [] },
-    });
+    await creaCategoria(prisma, { id: CATEGORIA, tipus: 'SUB_20' });
 
-    await prisma.quotaConfig.create({
-        data: {
-            id: QUOTA,
-            tipus: 'LLICENCIA',
-            nom: 'Llicència de prova',
-            preuBase: 45.5,
-            temporadesAplicada: [],
-            activa: true,
-            categoriaId: CATEGORIA,
-        },
+    await creaQuota(prisma, {
+        id: QUOTA,
+        nom: 'Llicència de prova',
+        categoriaId: CATEGORIA,
     });
 
     for (const [index, id] of USUARIS.entries()) {
-        await prisma.usuari.create({
-            data: {
-                id,
-                numeroSoci: `8${index}`,
-                emailPrincipal: `${id}@exemple.com`,
-                dataNaixement: new Date('1990-05-04'),
-                iban: 'ES9121000418450200051332',
-                // L'estat d'administrador viu al claim `admin` de Firebase: un
-                // usuari amb firebaseUid pot ser descartat en la generació.
-                firebaseUid: `firebase-${id}`,
-                nom: `Usuari ${index}`,
-                cognom1: 'De',
-                cognom2: 'Prova',
-                // Els usuaris han de ser de la categoria perquè la generació
-                // els trobi.
-                categoriaId: CATEGORIA,
-            },
+        await creaUsuari(prisma, {
+            id,
+            numeroSoci: `8${index}`,
+            firebaseUid: `firebase-${id}`,
+            nom: `Usuari ${index}`,
+            cognom1: 'De',
+            cognom2: 'Prova',
+            // Els usuaris han de ser de la categoria perquè la generació
+            // els trobi.
+            categoriaId: CATEGORIA,
+            iban: IBAN_VALID,
         });
     }
 }
 
-describe('Generació de pagaments', { skip: urlTest ? false : reason }, () => {
+describe('Generació de pagaments', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
     before(prepara);
     after(neteja);
 
@@ -252,7 +239,7 @@ describe('Generació de pagaments', { skip: urlTest ? false : reason }, () => {
     });
 });
 
-describe('Edició, retorn i reintent', { skip: urlTest ? false : reason }, () => {
+describe('Edició, retorn i reintent', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
     before(prepara);
     after(neteja);
 
@@ -396,7 +383,7 @@ describe('Edició, retorn i reintent', { skip: urlTest ? false : reason }, () =>
     });
 });
 
-describe('Detall del pagament', { skip: urlTest ? false : reason }, () => {
+describe('Detall del pagament', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
     before(prepara);
     after(neteja);
 
@@ -481,6 +468,375 @@ describe('Detall del pagament', { skip: urlTest ? false : reason }, () => {
         await assert.rejects(
             () => service.getDetall('00000000-0000-0000-0000-000000000000'),
             /El pagament no existeix/,
+        );
+    });
+});
+
+describe('Previsualització de la generació', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(prepara);
+    after(neteja);
+
+    it('resumeix quants rebuts es crearan per categoria', async () => {
+        const preview = await service.previewByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        assert.equal(preview.tipus, 'LLICENCIA');
+        assert.equal(preview.combinacionsFaltants.length, 0);
+        assert.equal(preview.resum.length, 1);
+        assert.equal(preview.resum[0]?.categoriaId, CATEGORIA);
+        assert.equal(preview.resum[0]?.categoriaTipus, 'SUB_20');
+        assert.equal(preview.resum[0]?.quotaConfigNom, 'Llicència de prova');
+        assert.equal(preview.resum[0]?.preuBase, 45.5);
+        // Els dos usuaris de la categoria.
+        assert.equal(preview.resum[0]?.numUsuaris, 2);
+        assert.equal(preview.resum[0]?.numUsuarisJaExistents, 0);
+    });
+
+    it('informa de les categories que no tenen quota activa', async () => {
+        await prisma.quotaConfig.update({ where: { id: QUOTA }, data: { activa: false } });
+
+        const preview = await service.previewByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        assert.equal(preview.resum.length, 0);
+        assert.equal(preview.combinacionsFaltants.length, 1);
+        assert.equal(preview.combinacionsFaltants[0]?.categoriaId, CATEGORIA);
+        assert.equal(preview.combinacionsFaltants[0]?.tipus, 'LLICENCIA');
+
+        await prisma.quotaConfig.update({ where: { id: QUOTA }, data: { activa: true } });
+    });
+
+    it('compta els usuaris que ja tenen un rebut del mateix període', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const preview = await service.previewByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        assert.equal(preview.resum[0]?.numUsuaris, 2);
+        assert.equal(preview.resum[0]?.numUsuarisJaExistents, 2);
+    });
+
+    it('rebutja una categoria buida, inexistent o un tipus invàlid', async () => {
+        await assert.rejects(
+            () => service.previewByCategories('LLICENCIA', { categoriaIds: [], periodeFacturacio: PERIODE }),
+            /Cal indicar almenys una categoria\./,
+        );
+
+        await assert.rejects(
+            () => service.previewByCategories('LLICENCIA', {
+                categoriaIds: ['cat-inexistent'],
+                periodeFacturacio: PERIODE,
+            }),
+            /Categoria\/s no trobada\/s: cat-inexistent\./,
+        );
+
+        await assert.rejects(
+            () => service.previewByCategories('BITCOIN', {
+                categoriaIds: [CATEGORIA],
+                periodeFacturacio: PERIODE,
+            }),
+            /Tipus de quota invàlid: BITCOIN\./,
+        );
+    });
+});
+
+describe('Accions massives sobre els pagaments', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(prepara);
+    after(neteja);
+
+    it('marca com a pagats els rebuts seleccionats i hi posa la data', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const pagaments = await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } });
+        const actualitzats = await service.markPaid({ ids: pagaments.map((pagament) => pagament.id) });
+
+        assert.equal(actualitzats, 2);
+        for (const pagament of await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } })) {
+            assert.equal(pagament.estat, 'PAGAT');
+            assert.ok(pagament.dataPagament);
+        }
+    });
+
+    it('marca com a cancel·lats els rebuts seleccionats sense data de pagament', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const pagaments = await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } });
+        const actualitzats = await service.markCanceled({ ids: pagaments.map((pagament) => pagament.id) });
+
+        assert.equal(actualitzats, 2);
+        for (const pagament of await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } })) {
+            assert.equal(pagament.estat, 'ANULLAT');
+            assert.equal(pagament.dataPagament, null);
+        }
+    });
+
+    it('no canvia res si algun dels rebuts no està pendent', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const pagaments = await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } });
+        const [primer, segon] = pagaments;
+        assert.ok(primer);
+        assert.ok(segon);
+
+        // Un dels rebuts ja està pagat.
+        await prisma.pagament.update({
+            where: { id: primer.id },
+            data: { estat: 'PAGAT' },
+        });
+
+        await assert.rejects(
+            () => service.markPaid({ ids: pagaments.map((pagament) => pagament.id) }),
+            /Tots els pagaments han d'estar en estat PENDENT: 1 no ho estan\./,
+        );
+
+        // L'altre rebut no s'ha canviat: l'operació és tot o res.
+        const altre = await prisma.pagament.findUnique({ where: { id: segon.id } });
+        assert.equal(altre?.estat, 'PENDENT');
+    });
+
+    it('informa dels rebuts que no existeixen', async () => {
+        await assert.rejects(
+            () => service.markPaid({ ids: ['pag-inexistent'] }),
+            /Aquests pagaments no existeixen: pag-inexistent\./,
+        );
+    });
+
+    it('resol la selecció amb els filtres de la llista', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        // Els filtres de la llista apliquen a tots els rebuts que els compleixen.
+        const actualitzats = await service.markPaid({ filtres: { periodeFacturacio: PERIODE } });
+        assert.equal(actualitzats, 2);
+
+        // Un filtre que no correspon a cap rebut no en canvia cap.
+        const cap = await service.markCanceled({ filtres: { periodeFacturacio: '2020-01' } });
+        assert.equal(cap, 0);
+    });
+
+    it('exigeix una selecció i no deixa esborrar tota la taula', async () => {
+        await assert.rejects(
+            () => service.markPaid({}),
+            /Cal indicar almenys un pagament\./,
+        );
+
+        await assert.rejects(
+            () => service.deleteMany({}),
+            /Cal indicar almenys un pagament\./,
+        );
+
+        // sense filtres, no es pot esborrar la llista sencera.
+        await assert.rejects(
+            () => service.deleteMany({ filtres: {} }),
+            /Cal filtrar la llista per poder eliminar els pagaments\./,
+        );
+    });
+
+    it('esborra els rebuts seleccionats', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const pagaments = await prisma.pagament.findMany({ where: { usuariId: { in: USUARIS } } });
+        const resultat = await service.deleteMany({ ids: [pagaments[0]?.id ?? ''] });
+
+        assert.equal(resultat.deleted, 1);
+        assert.equal(resultat.ambRemesa, 0);
+    });
+});
+
+describe('Llista paginada de pagaments', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(prepara);
+    after(neteja);
+
+    it('retorna la pàgina, el total i el cursor, sense repeticions', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const primera = await service.obtenirPagamentsPaginats({ limit: 1, filters: {} });
+
+        assert.equal(primera.data.length, 1);
+        assert.equal(primera.total, 2);
+        assert.ok(primera.nextCursor);
+
+        const segona = await service.obtenirPagamentsPaginats({
+            limit: 1,
+            cursor: primera.nextCursor ?? undefined,
+            filters: {},
+        });
+
+        assert.equal(segona.data.length, 1);
+        assert.equal(segona.nextCursor, null);
+        assert.notEqual(primera.data[0]?.id, segona.data[0]?.id);
+    });
+
+    it('filtra per estat, tipus de quota, mètode i període', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const perPeriode = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { periodeFacturacio: PERIODE },
+        });
+        assert.equal(perPeriode.total, 2);
+
+        const perTipus = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { tipus: 'LLICENCIA' },
+        });
+        assert.equal(perTipus.total, 2);
+
+        const perMetode = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { metodePagament: 'SEPA' },
+        });
+        assert.equal(perMetode.total, 2);
+
+        // Cap rebut no està pagat encara.
+        const perEstat = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { estat: 'PENDENT' },
+        });
+        assert.equal(perEstat.total, 2);
+
+        const perEstatBuit = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { estat: 'PAGAT' },
+        });
+        assert.equal(perEstatBuit.total, 0);
+    });
+
+    it('filtra pel número de soci i per la referència SEPA', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        // El número de soci és exacte: «8» no correspon al «80» ni al «81».
+        const perNumero = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { numeroSoci: '80' },
+        });
+        assert.equal(perNumero.total, 1);
+
+        const perNumeroInexistent = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { numeroSoci: '8' },
+        });
+        assert.equal(perNumeroInexistent.total, 0);
+
+        // La referència SEPA és la del rebut.
+        const pagament = await prisma.pagament.findFirst({ where: { usuariId: USUARI_1 } });
+        const perReferencia = await service.obtenirPagamentsPaginats({
+            limit: 10,
+            filters: { referencia: pagament?.idExtremAExtrem ?? '' },
+        });
+        assert.equal(perReferencia.total, 1);
+        assert.equal(perReferencia.data[0]?.id, pagament?.id);
+    });
+
+    it('rebutja un cursor que no existeix', async () => {
+        await assert.rejects(
+            () => service.obtenirPagamentsPaginats({ limit: 10, cursor: 'cursor-inventat', filters: {} }),
+            /cursor ja no és vàlid/i,
+        );
+    });
+});
+
+describe('Els meus pagaments (llista paginada)', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(prepara);
+    after(neteja);
+
+    it('retorna només els rebuts de l’usuari i pagina amb cursor', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        // L'usuari 1 només ha de veure els seus rebuts, encara que n'hi hagi
+        // d'un altre usuari al club.
+        const primera = await service.obtenirMePagamentsPaginats({
+            limit: 1,
+            filters: {},
+            firebaseUid: 'firebase-usr-int-1',
+        });
+
+        assert.equal(primera.data.length, 1);
+        assert.equal(primera.total, 1);
+        assert.equal(primera.nextCursor, null);
+
+        // L'altre usuari té el seu propi rebut.
+        const altre = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: {},
+            firebaseUid: 'firebase-usr-int-2',
+        });
+        assert.equal(altre.total, 1);
+        assert.notEqual(altre.data[0]?.id, primera.data[0]?.id);
+    });
+
+    it('aplica els filtres als rebuts de l’usuari', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const perPeriode = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: { periodeFacturacio: PERIODE },
+            firebaseUid: 'firebase-usr-int-1',
+        });
+        assert.equal(perPeriode.total, 1);
+
+        const perPeriodeInexistent = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: { periodeFacturacio: '2020-01' },
+            firebaseUid: 'firebase-usr-int-1',
+        });
+        assert.equal(perPeriodeInexistent.total, 0);
+
+        const perEstat = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: { estat: 'PAGAT' },
+            firebaseUid: 'firebase-usr-int-1',
+        });
+        assert.equal(perEstat.total, 0);
+    });
+
+    it('rebutja un cursor que no existeix', async () => {
+        await assert.rejects(
+            () => service.obtenirMePagamentsPaginats({
+                limit: 10,
+                cursor: 'cursor-inventat',
+                filters: {},
+                firebaseUid: 'firebase-usr-int-1',
+            }),
+            /cursor ja no és vàlid/i,
         );
     });
 });

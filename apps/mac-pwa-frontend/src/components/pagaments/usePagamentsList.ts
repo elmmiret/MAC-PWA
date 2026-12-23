@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import type { PaginatedPagamentsResponseDTO } from 'shared';
+import type { PaginatedResponseDTO, PagamentListResponseDTO } from 'shared';
 import { apiGet } from '../../lib/api';
 import { buildPagamentsApiQuery, type PagamentsFiltersState } from '../../lib/pagaments-filters';
 
@@ -19,8 +19,16 @@ interface UsePagamentsListOptions {
   scope: string | undefined;
   // Filtres que s'apliquen a la consulta.
   filters: PagamentsFiltersState;
+  // Endpoint del backend. Per defecte, el llistat administratiu; la llista
+  // «els meus pagaments» fa servir el seu (/pagaments/me/paginated).
+  endpoint?: string;
   // Es pot desactivar la consulta (per exemple, si l'usuari no és admin).
   enabled?: boolean;
+  // Temps de vigència de la resposta (per defecte, 5 minuts).
+  staleTimeMs?: number;
+  // Si en tornar a la pàgina s'ha de demanar la llista de nou. Per defecte no:
+  // les pàgines ja carregades no es tornen a demanar.
+  refetchOnMount?: boolean;
 }
 
 /**
@@ -28,26 +36,34 @@ interface UsePagamentsListOptions {
  *
  * Tota la lògica de paginació (consulta, cursor, sentinel de scroll infinit i
  * botó de «carrega més») viu aquí, de manera que totes les llistes de pagaments
- * es comporten igual: la pàgina principal, el diàleg de pagaments d'un usuari i
- * els diàlegs de detall i de conciliació d'una remesa.
+ * es comporten igual: la pàgina principal, la pàgina «els meus pagaments», el
+ * diàleg de pagaments d'un usuari i els diàlegs de detall i de conciliació
+ * d'una remesa.
  *
  * La clau de consulta és ['pagaments', 'infinite', àmbit, filtres]: invalidar
  * el prefix ['pagaments', 'infinite'] les invalida totes.
  */
-export function usePagamentsList({ scope, filters, enabled = true }: UsePagamentsListOptions) {
+export function usePagamentsList<T = PagamentListResponseDTO>({
+  scope,
+  filters,
+  endpoint = '/pagaments/paginated',
+  enabled = true,
+  staleTimeMs = PAGAMENTS_STALE_TIME_MS,
+  refetchOnMount = false,
+}: UsePagamentsListOptions) {
   const query = useInfiniteQuery({
     queryKey: ['pagaments', 'infinite', scope, filters] as const,
     queryFn: ({ pageParam }) =>
-      apiGet<PaginatedPagamentsResponseDTO>(
-        `/pagaments/paginated${buildPagamentsApiQuery(filters, PAGAMENTS_PAGE_SIZE)}` +
+      apiGet<PaginatedResponseDTO<T>>(
+        `${endpoint}${buildPagamentsApiQuery(filters, PAGAMENTS_PAGE_SIZE)}` +
           (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
       ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled,
-    staleTime: PAGAMENTS_STALE_TIME_MS,
+    staleTime: staleTimeMs,
     gcTime: PAGAMENTS_GC_TIME_MS,
-    refetchOnMount: false,
+    refetchOnMount,
     refetchOnWindowFocus: false,
   });
 

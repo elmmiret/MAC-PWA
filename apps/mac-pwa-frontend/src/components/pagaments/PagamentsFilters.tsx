@@ -22,6 +22,9 @@ interface PagamentsFiltersProps {
   // pagament no interessa.
   showCerca?: boolean;
   showCategoria?: boolean;
+  // El nom de la remesa és un concepte de l'administrador: la llista «els meus
+  // pagaments» no el mostra.
+  showRemesaNom?: boolean;
 }
 
 export function PagamentsFilters({
@@ -33,6 +36,7 @@ export function PagamentsFilters({
   onClear,
   showCerca = true,
   showCategoria = true,
+  showRemesaNom = true,
 }: PagamentsFiltersProps) {
   function update(patch: Partial<PagamentsFiltersState>) {
     onFiltersChange({ ...filters, ...patch });
@@ -162,18 +166,20 @@ export function PagamentsFilters({
           />
         </FilterField>
 
-        <FilterField id="pagaments-filtre-remesa-nom" label="Nom de la remesa" hint="Només els rebuts d'una remesa el nom de la qual contingui el text.">
-          <input
-            id="pagaments-filtre-remesa-nom"
-            type="search"
-            className={filterInputClasses}
-            value={filters.remesaNom}
-            maxLength={100}
-            autoComplete="off"
-            placeholder=""
-            onChange={(event) => update({ remesaNom: event.target.value })}
-          />
-        </FilterField>
+        {showRemesaNom ? (
+          <FilterField id="pagaments-filtre-remesa-nom" label="Nom de la remesa" hint="Només els rebuts d'una remesa el nom de la qual contingui el text.">
+            <input
+              id="pagaments-filtre-remesa-nom"
+              type="search"
+              className={filterInputClasses}
+              value={filters.remesaNom}
+              maxLength={100}
+              autoComplete="off"
+              placeholder=""
+              onChange={(event) => update({ remesaNom: event.target.value })}
+            />
+          </FilterField>
+        ) : null}
 
         <FilterField id="pagaments-filtre-preu-minim" label="Import mínim">
           <input

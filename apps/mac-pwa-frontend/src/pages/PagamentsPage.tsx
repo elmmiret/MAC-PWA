@@ -48,55 +48,152 @@ export function PagamentsPage() {
 
 function MyPagaments() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const { data, isLoading, isError, isRefetching, refetch } = useQuery({
-    queryKey: ['pagaments', 'me', user?.id],
-    queryFn: () => apiGet<MePagamentResponseDTO[]>('/pagaments/me'),
+  // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó
+  // "enrere".
+  const filters = useMemo(() => parsePagamentsFilters(searchParams), [searchParams]);
+  const activeFilterCount = countActivePagamentsFilters(filters);
+  const hasFilters = hasActivePagamentsFilters(filters);
+
+  // La llista paginada és la mateixa que la de l'administrador, però amb
+  // l'endpoint dels pagaments propis: el backend sempre limita el resultat als
+  // rebuts de l'usuari autenticat.
+  const {
+    pagaments,
+    total,
+    sentinelRef,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    isLoading,
+    isSuccess,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = usePagamentsList<MePagamentResponseDTO>({
+    scope: 'me',
+    filters,
+    endpoint: '/pagaments/me/paginated',
     enabled: Boolean(user) && !user?.admin,
+    // El rebut pot haver estat pagat per l'administrador en qualsevol moment:
+    // en tornar a la pàgina es torna a demanar la llista perquè el soci vegi
+    // l'estat real.
+    staleTimeMs: 30_000,
+    refetchOnMount: true,
   });
+
+  function handleFiltersChange(next: PagamentsFiltersState) {
+    setSearchParams(mergePagamentsFilters(searchParams, next), { preventScrollReset: true });
+  }
+
+  function handleEstatChange(estat: EstatSelector) {
+    handleFiltersChange({ ...filters, estat });
+  }
+
+  function handleClearFilters() {
+    setSearchParams(mergePagamentsFilters(searchParams, EMPTY_PAGAMENTS_FILTERS), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }
+
+  const errorMessage = error instanceof ApiError
+    ? error.message
+    : 'No s’han pogut carregar els pagaments. Comprova la connexió i torna-ho a provar.';
 
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Pagaments</h1>
-        <p className="mt-1 text-sm text-text-secondary">Consulta els imports i les dates de venciment.</p>
+        <p className="mt-1 text-sm text-text-secondary">
+          {isSuccess
+            ? hasFilters
+              ? `${total} pagaments coincideixen amb els filtres`
+              : `${total} pagaments`
+            : 'Consulta els imports i les dates de venciment.'}
+        </p>
       </header>
 
-      {isLoading && <LoadingSkeleton label="Carregant els pagaments…" />}
-      {isError && (
+      {/* Selector principal d'estat (tots, pendent, pagat, retornat o anul·lat). */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PagamentsEstatSelector value={filters.estat} onChange={handleEstatChange} />
+      </div>
+
+      <PagamentsFilters
+        filters={filters}
+        categories={[]}
+        today={todayInAppTimeZone()}
+        activeCount={activeFilterCount}
+        onFiltersChange={handleFiltersChange}
+        onClear={handleClearFilters}
+        // El soci només veu els seus rebuts: no cal buscar pel nom ni pel
+        // número de soci, ni filtrar per la categoria de la quota.
+        showCerca={false}
+        showCategoria={false}
+        showRemesaNom={false}
+      />
+
+      {isLoading ? <LoadingSkeleton rows={5} label="Carregant els pagaments…" /> : null}
+
+      {isError ? (
         <QueryError
-          message="No s'han pogut carregar els pagaments. Comprova la connexió i torna-ho a provar."
+          message={errorMessage}
           onRetry={() => void refetch()}
           isRetrying={isRefetching}
         />
-      )}
+      ) : null}
 
-      {data?.length === 0 && (
-        <EmptyState title="No hi ha pagaments per mostrar" description="Quan hi hagi nous rebuts o quotes, apareixeran en aquesta llista." />
-      )}
+      {isSuccess && pagaments.length === 0 ? (
+        hasFilters ? (
+          <div className="space-y-4">
+            <EmptyState
+              title="Cap pagament coincideix amb els filtres"
+              description="Prova a canviar o netejar els filtres per veure els altres rebuts."
+            />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+              >
+                Neteja els filtres
+              </button>
+            </div>
+          </div>
+        ) : (
+          <EmptyState title="No hi ha pagaments per mostrar" description="Quan hi hagi nous rebuts o quotes, apareixeran en aquesta llista." />
+        )
+      ) : null}
 
-      {data && data.length > 0 && (
+      {pagaments.length > 0 ? (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full min-w-[42rem] text-left text-sm">
               <caption className="sr-only">Els meus pagaments</caption>
               <TableHeader>
                 <tr>
                   <th scope="col" className="px-5 py-3">Concepte</th>
-                  <th scope="col" className="px-5 py-3">Creat</th>
+                  <th scope="col" className="px-5 py-3">Període</th>
                   <th scope="col" className="px-5 py-3">Venciment</th>
+                  <th scope="col" className="px-5 py-3">Pagat el</th>
                   <th scope="col" className="px-5 py-3">Import</th>
                   <th scope="col" className="px-5 py-3">Estat</th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
-                {data.map((pagament, index) => (
-                  <tr key={`${pagament.concepte}-${pagament.dataLimit}-${index}`} className="hover:bg-brand-50/60">
+                {pagaments.map((pagament) => (
+                  <tr key={pagament.id} className="hover:bg-brand-50/60">
                     <th scope="row" className="max-w-sm break-words px-5 py-4 font-semibold text-text">
                       {formatPagamentConcepte(pagament.concepte, pagament.createdAt)}
                     </th>
-                    <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.createdAt)}</td>
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">{pagament.periodeFacturacio}</td>
                     <td className="px-5 py-4 tabular-nums text-text-secondary">{formatDate(pagament.dataLimit)}</td>
+                    <td className="px-5 py-4 tabular-nums text-text-secondary">
+                      {pagament.dataPagament ? formatDate(pagament.dataPagament) : '—'}
+                    </td>
                     <td className="px-5 py-4 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</td>
                     <td className="px-5 py-4 text-center align-middle">
                       <PagamentStatusIcon estat={pagament.estat} />
@@ -107,9 +204,9 @@ function MyPagaments() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
-            {data.map((pagament, index) => (
-              <li key={`${pagament.concepte}-${pagament.dataLimit}-${index}`} className="rounded-2xl border border-brand-100 bg-surface p-4">
+          <ul className="space-y-3 xl:hidden">
+            {pagaments.map((pagament) => (
+              <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="min-w-0 break-words font-semibold text-text">
                     {formatPagamentConcepte(pagament.concepte, pagament.createdAt)}
@@ -118,14 +215,20 @@ function MyPagaments() {
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-muted pt-3 text-sm">
                   <div>
-                    <dt className="text-xs font-medium text-text-secondary">Creat</dt>
-                    <dd className="mt-1 tabular-nums text-text">{formatDate(pagament.createdAt)}</dd>
+                    <dt className="text-xs font-medium text-text-secondary">Període</dt>
+                    <dd className="mt-1 tabular-nums text-text">{pagament.periodeFacturacio}</dd>
                   </div>
                   <div className="text-right">
                     <dt className="text-xs font-medium text-text-secondary">Venciment</dt>
                     <dd className="mt-1 tabular-nums text-text">{formatDate(pagament.dataLimit)}</dd>
                   </div>
                   <div>
+                    <dt className="text-xs font-medium text-text-secondary">Pagat el</dt>
+                    <dd className="mt-1 tabular-nums text-text">
+                      {pagament.dataPagament ? formatDate(pagament.dataPagament) : '—'}
+                    </dd>
+                  </div>
+                  <div className="text-right">
                     <dt className="text-xs font-medium text-text-secondary">Import</dt>
                     <dd className="mt-1 font-semibold tabular-nums text-text">{formatCurrency(pagament.preu)}</dd>
                   </div>
@@ -133,8 +236,16 @@ function MyPagaments() {
               </li>
             ))}
           </ul>
+
+          <PagamentsPagination
+            sentinelRef={sentinelRef}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            onLoadMore={() => void fetchNextPage()}
+          />
         </>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -568,7 +679,7 @@ function AdminPagaments() {
 
       {pagaments.length > 0 ? (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Pagaments del club</caption>
               <TableHeader>
@@ -637,7 +748,7 @@ function AdminPagaments() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {pagaments.map((pagament) => (
               <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-center gap-3">

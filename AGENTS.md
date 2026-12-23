@@ -26,8 +26,8 @@ From `mac-pwa-backend/`:
 - `npm run build` compiles TypeScript with `tsc`.
 - `npm run start` runs the compiled server from `dist/src/index.js`.
 - `npm run set-admin-claim` runs `scripts/set-admin-claim.ts`.
-- `npm test` runs the unit tests with the Node test runner (`node --import tsx --test "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
-- `npm run test:unit` runs only the pure-function tests (`tests/sepa/`).
+- `npm test` runs all the tests with the Node test runner (`node --import tsx --test --test-concurrency=1 "tests/**/*.test.ts"`). No extra dependency is needed: `tsx` is already a dev dependency.
+- `npm run test:unit` runs only the pure-function tests (`tests/sepa/` and `tests/unit/`).
 - `npm run test:integration` runs the tests that need a database. They are **skipped unless `TEST_DATABASE_URL` points to an empty test database** (they never touch the development one):
   ```bash
   createdb mac_pwa_test
@@ -151,8 +151,29 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 
 - `tests/integration/flux-sepa.test.ts` walks the whole administrator journey in one test: the club configuration, the generation of the receipts, the preview, the creation of the remittance, the XML, the sending, the reconciliation, a **late return** (a `PAGAT` receipt marked as returned, keeping its `remesaId`), the retry (a new receipt with `numeroIntent = 2`) and the cancellation of a remittance (the receipt goes back to `PENDENT`).
 - It is the regression test of the whole system: if any of the phases breaks, this test fails.
-- `tests/unit/filtres.test.ts` covers the filter parsers of the three paginated lists (the users' email, default payment method and birth date range, the payments' due date range and the remittances' creation and sent ranges) and their validation errors. They are pure functions: no database is needed.
+- `tests/unit/filtres.test.ts` covers the filter parsers of the four paginated lists (the users, the payments, the remittances and the quota configs) and their validation errors. They are pure functions: no database is needed.
 - `tests/integration/verificacio-sepa.test.ts` turns the **verification checklist of the specification** (`Documentació.txt`, section 7) into assertions: the length of the SEPA identifiers (≤ 35), the IBAN/NIF validators, the text cleaning, the `CtrlSum` in cents, the idempotency of the generation, the exact tags of the club's XML file, the prevention of a double inclusion in a remittance and the late return.
+
+## The test suite (backend)
+
+The backend has **one test file per class** (`node:test` + `node:assert/strict`, no extra dependencies) and **shared fixtures**, so that the same data is not repeated in every file:
+
+- `tests/helpers/fixtures.ts` — the shared fixtures: the database preparation (it sets `DATABASE_URL` from `TEST_DATABASE_URL` **before** the Prisma client is loaded, because the ESM imports are evaluated before the module body), the valid bank data (`IBAN_VALID`, `DNI_VALID`, `NIE_VALID`), the birth dates, the record factories (`creaCategoria`, `creaQuota`, `creaUsuari`, `creaPagament`) and the cleanup (`neteja`), which deletes the children before the parents so that the foreign keys never block the deletion.
+  - `neteja()` also removes the records that the service itself creates (with a generated id): by `numeroSociPrefix`, by `tipusCategoria` and by the category the quotas and rankings belong to.
+- `tests/integration/` — one file per class:
+  - `usuaris.test.ts` — `UsuariService`: registration (adult, minor with a legal guardian, the guardian as the account holder, the mandatory holder's ID/NIE, the official category by birth year), the update validation (the tutor package, the IBAN that cannot be emptied, the minor rules, the all-or-nothing bank package, the switch to SEPA, the invalid IBAN/ID, the maximum lengths, the future signature date, the coherence of the club dates), the paginated list (cursor, filters, the exclusion of administrators) and the family, coach and delete operations.
+  - `categories.test.ts` — `CategoriaService`: creation (the official birth years, the normalisation of the activity days, the invalid hours, the duplicated type), the queries (the logical order of the enum), the edition, the assignment of users (including the count of the non-administrators), the deletion (blocked by the quota configs and the rankings) and the maintenance of the birth years and the assignment by age.
+  - `quota-configs.test.ts` — `QuotaConfigService`: creation, edition, the seasons, the activation (which deactivates the sister quota), the deletion (blocked by the receipts) and the paginated list with its filters.
+  - `auth.test.ts` — `AuthService`: the Google login (linking the account, the pre-registered user, the invalid tokens), the logout and the promotion to administrator.
+  - `admin-claims.test.ts` — `AdminClaimsService`: the cache, its invalidation, the deduplication of the concurrent calls and the pagination of the Firebase users.
+  - `configuracio-club.test.ts` — `ConfiguracioClubService`: the single row, the normalisation and every validation.
+  - `pagaments.test.ts` — `PagamentService`: the generation, the preview, the edition, the return, the retry, the bulk actions (all or nothing), the paginated list and the detail.
+  - `remeses.test.ts` — `RemesaService`: the preview, the creation, the XML, the sending, the reconciliation, the cancellation and the paginated list.
+  - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
+  - **`Prova`, `Ranking` and `AtletaRanking` are not covered**: their implementation is still pending. They are only used as fixtures (a ranking blocks the deletion of its category).
+- `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
+- `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
+
 
 ## The SEPA kernel (backend)
 
@@ -195,19 +216,19 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - `AdminClaimsService` (`src/services/adminClaims.service.ts`) caches the admin UIDs in memory for 5 minutes so listing users does not enumerate all Firebase users on every request. The cache lives at **module level** (not in the instance) and the module exports the shared instance `adminClaimsService`: all the services (`categoria`, `usuari`, `pagament`) use it, so there is **one** enumeration per 5 minutes and the invalidation reaches every list.
   - Because `Usuari.firebaseUid` is nullable, the database filter must be `OR: [{ firebaseUid: null }, { firebaseUid: { notIn: [...] } }]`: a plain `notIn` drops users that have never logged in with Google (SQL `NULL NOT IN (...)` is `NULL`).
 
-## Promoting a user to administrator
+## Changing the administrator role (promotion and demotion)
 
 - `POST /api/auth/set-admin` (`adminOnly`) sets the Firebase `admin` claim of a user and **validates the final state** (`AuthService.setAdmin()`):
   - The user must **exist in the database** (`UsuariRepository.findByFirebaseUid()`): the claim lives in Firebase but the row is what the app uses. Otherwise HTTP 400 (`No s'ha trobat cap usuari amb aquest identificador de Firebase.`).
-  - The user must **not have payments** (`Un usuari amb pagaments no es pot convertir en administrador.`): an admin is never billed, so its receipts would be orphaned.
-  - The user must **not have a category** (`Un usuari amb categoria no es pot convertir en administrador.`): admins do not appear in the lists, so the category would be lost.
   - The validation runs **before** touching Firebase, so a rejected promotion never calls `setCustomUserClaims`.
-  - After a successful promotion the service calls `adminClaimsService.invalidate()`: the lists filter the admins with that cache, and without the invalidation the change would not be seen until the 5 minutes expire.
+  - After a successful change the service calls `adminClaimsService.invalidate()`: the lists filter the admins with that cache, and without the invalidation the change would not be seen until the 5 minutes expire.
+- The body is `SetAdminDTO` (`{ firebaseUid, admin? }`): `admin: true` (or omitted) **promotes**, `admin: false` **demotes** (it removes the claim).
+  - **Promotion** has two extra rules: the user must **not have payments** (`Un usuari amb pagaments no es pot convertir en administrador.`): an admin is never billed, so its receipts would be orphaned; and it must **not have a category** (`Un usuari amb categoria no es pot convertir en administrador.`): admins do not appear in the lists, so the category would be lost.
+  - **Demotion has no restrictions**: the user simply stops being an admin and goes back to the users list as a regular member (with its receipts and its category, if it has them).
 - The claim only reaches the **promoted user's** token when it is refreshed (the Firebase SDK caches the ID token for about an hour, or until the user signs in again). It is not a problem for the admin who promotes: the promoted user is somebody else.
-- The endpoint only **promotes**; there is no endpoint to revoke the claim.
-- `tests/integration/admin.test.ts` covers the three rejections and the successful promotion (with Firebase mocked), and checks that the cache is invalidated.
+- `tests/integration/auth.test.ts` covers the three rejections, the successful promotion and the demotion (with Firebase mocked), and checks that the cache is invalidated.
 
-## The button that promotes a user to administrator
+## The buttons that change the administrator role
 
 - The button lives in the **users table** (a narrow column between the payments and the delete ones) and in the **header of the user dialog** (`UsuariDialog`).
 - The rules are **duplicated in the frontend** (`getPromoteAdminBlockedReason()` in `src/lib/usuari.ts`) so the button can be disabled with an explanation, without a round trip. The backend applies the same rules (`AuthService.setAdmin()`), so the frontend never blocks a valid promotion.
@@ -229,6 +250,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - `backend/src/utils/pagination.ts` holds the shared pieces: `DEFAULT_PAGE_SIZE` (**10**, the app standard), `MAX_PAGE_SIZE` (100), `parseLimitQuery()`, `parseCursorQuery()` and `buildPaginatedResult()` (turns `limit + 1` rows into `data`/`nextCursor`).
 - `backend/src/utils/filters.ts` holds the shared validators: `assertUuid()`, `assertBoolean()`, `assertDateOnly()`, `assertNonNegativeNumber()` and `assertSeason()` (AAAA-AAAA with exactly one year of difference). It also holds `MAX_SEARCH_LENGTH` (100) and `escapeLike()`, shared by the text searches of users and quota configs.
 - `backend/src/utils/zoned-date.ts` resolves day boundaries in `APP_TIME_ZONE` (`src/config/timezone.ts`, `Europe/Madrid`) and is DST-aware.
+  - The UTC offset is computed from the **midday** of the requested day, not from the hour being converted: at the edge of midnight the local time of a UTC instant can already be on the next day, and the end of the day would end up a day late.
 - Frontend: `src/lib/urlFilters.ts` (`mergeFilterParams`, `countActiveFilterValues`, `filterRangeValue`) and `src/components/filters/` are shared by every entity with filters.
   - The shared components of `src/components/filters/`: `CollapsibleFiltersPanel` (the collapsible panel shell), `FilterGroup` (a **titled group** of filters, with a responsive grid of 1 to 4 columns), `FilterField` (label + control + hint), `FilterCheckbox` (the checkbox with its label inside, the aligned pattern), `DateRangeGroup` (the date range fieldset) and `EstatSelector` (the main status selector, generic over the options).
   - `filterStyles.ts` holds the classes of the filter controls (`filterInputClasses`, `filterLabelClasses`, `filterHintClasses`): they are **not** duplicated per file any more.
@@ -249,6 +271,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - `numeroSoci` — the **exact** member number (the same split as in the payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
+  - `admin` — `true` returns only the **administrators**, `false` (the default, also when it is omitted) only the users that are **not** administrators, and `all` everybody. The admin status lives only in the Firebase `admin` claim, so the service resolves it with `AdminClaimsService.getAdminUids()` (the cached UIDs) and never with a column of the database.
   - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi`, `dataNaixementInici`/`dataNaixementFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
     - Users whose date field is `null` are excluded as soon as a filter on that field is active.
 - Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
@@ -304,7 +327,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - The **seasons** → each one is a chip with a ✕ that calls `PATCH /api/quotaConfigs/removeTemporades/{id}`, and a form with the two years adds one with `PATCH /api/quotaConfigs/addTemporades/{id}`. The year inputs reuse `sanitizeYear()`.
 - The name is unique: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error), and an unknown id returns `QuotaConfig no trobada.` (Prisma `P2025`).
 - `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
-- After any change the frontend invalidates the base query key, so the list is refetched.
+- After any change the frontend invalidates the base query key, so the list is refetched. It **also invalidates `['pagaments']`** (with `refetchType: 'all'`): the payments list shows the **name of the quota**, so a renamed quota would keep showing the old name.
 
 ## Deleting quota configs
 
@@ -351,11 +374,16 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
-- The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
+- The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Contacte*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
+- **The technical identifiers are not shown** in the user dialog: `id`, `firebaseUid`, `usuariFamiliarId`, `imatgePerfil`, `categoriaId` and `pagamentIds` are not in any group, and neither is `admin` (in the users list it is always false, because the administrators are filtered out). They stay in the DTO (and in `USUARI_FIELD_LABELS`), but they are not displayed.
+  - The two readable counterparts come from the DTO: `categoriaTipus` (e.g. `SUB_20`) and `usuariFamiliarNom` (the full name of the family member). Both are mapped by `UsuariService` and `AuthService`, and the repository includes them (`categoria: { select: { tipus: true } }` and `usuariFamiliar: { select: { nom, cognom1, cognom2, numeroSoci } }`).
+  - `buildUsuariNom()` (`src/utils/nom-usuari.ts`) builds the full name of a user (the parts that are not empty are joined with a space) and returns `null` when there is no name at all.
+  - `UsuarisPage.getCategoryName()` uses `categoriaTipus` and only falls back to the map of categories if the type is missing.
 - Both dialogs (the user and the payment) render their fields with the **shared component** `src/components/ui/DetallGroups.tsx`: each group is a section with its title (`DetallSectionTitle`) and its fields are rows (`grid gap-1 px-5 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]`) inside a `<dl className="divide-y divide-muted">`.
 
 ## The users table
 
+- Above the filters panel there is the **admin selector** (`UsuarisAdminSelector`, a thin wrapper over the shared `EstatSelector`): *No administradors* (the default, the same list as before), *Administradors* and *Tots*. It is written to the URL as `admin=true|false|all` (the default is not written).
 - The **trainer** flag is **not** a column of the table: it is edited only from the user dialog. `UsuariEditForm` has it as its **first field**, a `checkbox` ("Entrenador") with the `RunnerIcon` (`src/components/icons.tsx`) next to the label, using the same aligned pattern as the "Vençuts" filter (`flex min-h-11 items-center gap-3`).
   - The form sends `entrenador` in the `PATCH /api/usuaris/update/{id}` body (`UpdateUsuariDTO.entrenador`), so ticking it makes the user a trainer and unticking it removes the flag (there is no `null`).
   - The `ToggleSwitch` component keeps only its original look (green/red with the white knob), used by the quota configs.
@@ -369,6 +397,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?numeroSoci=<numeroSoci>`.
 - The **promote to administrator** button is a shield with a check (`ShieldCheckIcon` in `src/components/icons.tsx`, the button in `src/components/ui/PromoteAdminIconButton.tsx` and the domain wrapper in `src/components/usuaris/PromoteAdminButton.tsx`). It sits in a narrow column **between the payments and the delete** ones, and it is also in the **header of the user dialog** (`UsuariDialog`), next to the close button.
+- The **demote** button is the same column with a shield with a cross (`ShieldXIcon`, `src/components/ui/DemoteAdminIconButton.tsx` and `src/components/usuaris/DemoteAdminButton.tsx`): it is shown **instead of** the promotion button when the user is an admin (`usuari.admin`). It is disabled (with the reason in the `title`) when the user has no Firebase account (there is no claim to remove).
   - It is **disabled** (with the reason in the `title`) when the user cannot be promoted: `getPromoteAdminBlockedReason()` in `src/lib/usuari.ts` replicates the backend rules (no Firebase account, has payments, has a category).
   - The **confirmation dialog is in the page** (`UsuarisPage`), not nested inside the user dialog: the page owns the mutation, the `ConfirmDialog` and the error message. Two sibling modal dialogs are the safe pattern (a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer).
   - On success the page closes the user dialog, shows the message and calls `invalidateUsuarisDependents()`: a promoted user **disappears from the lists** (the admins are not shown) and the category counters change.
@@ -418,6 +447,9 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - The backend accepts the tutor of an adult (`POST /api/usuaris/register`): the tutor's data is saved on the user and the IBAN of the tutor becomes the one of the account. The holder's DNI/NIE is the **adult's** one and the tutor's document is only the legal guardian's.
 - If the birth date means the user is **under 18** (`isMinor()` in `src/lib/date.ts`, 18 years, `Europe/Madrid`), the IBAN field is replaced by a note and pressing *Registra* opens the **second dialog** `src/components/usuaris/UsuariTutorDialog.tsx` with `motiu='menor'` (name, **email**, document type, document number and **IBAN of the tutor**, all mandatory). Only then is the user registered, with the tutor's data and IBAN.
 - The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
+- **After registering, the edit dialog of the new user opens** (`UsuariDialog` with `initialMode: 'edit'`): the admin completes the data that the registration form does not ask for (address, documents, club dates). The dialog shows a blue notice (*«Usuari registrat correctament. Ara pots completar les dades que falten.»*) that disappears when the dialog is closed or the data is saved.
+  - The register dialog and the user dialog are **sibling** modals: the first is unmounted in the same commit in which the second is mounted, so they never overlap in the top layer.
+- **The new user has to end up visible in `/usuaris`**, but the list is paginated by `numeroSoci` (ascending) and the filters may exclude them. When the registered user is not among the loaded rows, the page shows an amber notice with the button **«Mostra només aquest usuari»**, which replaces the active filters with the `numeroSoci` filter of the new user (the exact filter of the backend, so it always returns exactly that user). The notice disappears when the user appears in the list or when it is dismissed.
 
 ## Payments of a single user
 
@@ -515,7 +547,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 
 ## Payments page for admins
 
-- `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
+- `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and the **member's own** paginated list to the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
 - The **main filter is the status selector** (`Tots` · `Pendent` · `En remesa` · `Pagat` · `Retornat` · `Anul·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
 - The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
 - The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): the **three text searches** (*Nom complet*, *Número de soci* and *Referència SEPA*), the **remittance name** (*Nom de la remesa*), category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
@@ -526,6 +558,18 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
 - The list is loaded with the shared hook `src/components/pagaments/usePagamentsList.ts` (a `useInfiniteQuery` on `/pagaments/paginated` plus the `IntersectionObserver` sentinel and the "Carrega més pagaments" button of `src/components/pagaments/PagamentsPagination.tsx`); `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`. The **same hook** is used by the user's payments dialog and by the two dialogs of a remittance, so there is only one implementation of the pagination.
 - `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users, payments and remittances filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
+
+## The member's own payments
+
+- `GET /api/pagaments/me/paginated` (authenticated, **not** admin only) returns the **member's own** receipts, paginated and filtered: `PaginatedMePagamentsResponseDTO` (`{ data, nextCursor, total }` with `MePagamentResponseDTO` rows).
+  - The condition of the user is **always** added to the filters (`PagamentService.buildWhere(filters, { usuari: { firebaseUid } })`): a member can only ever see their own receipts, whatever the filters say.
+  - It reuses the **same filter parser** as the admin list (`parsePagamentFilters`), so the status, the quota type, the payment method, the billing period, the price range, the overdue flag and the date ranges work exactly the same.
+  - The old `GET /api/pagaments/me` (the whole list, without pagination) still exists, but the app no longer uses it.
+- `MePagamentResponseDTO` has the `id` of the receipt (the rows need a stable key) and no admin data: the member does not need the quota config, the remittance or the other users' data.
+- The page (`MyPagaments` in `src/pages/PagamentsPage.tsx`) uses the **same hook** as the admin list (`usePagamentsList` with the `endpoint` option, the `scope` `'me'` and the generic `MePagamentResponseDTO`), the same status selector, the same filters panel and the same pagination component: there is only one implementation of the list.
+  - The filters panel hides the ones that make no sense for a member (`showCerca={false}`, `showCategoria={false}` and `showRemesaNom={false}`): the free text searches, the category and the remittance name are admin concepts.
+  - The list **refetches when the page is opened again** (`staleTime` 30 s and `refetchOnMount: true`, unlike the admin list): the receipt can have been paid by the administrator at any moment and the member has to see its real state.
+  - The columns are *Concepte*, *Període*, *Venciment*, *Pagat el*, *Import* and *Estat* (the creation date gives way to the payment date, which is what the member is looking for).
 
 ## The detail of a payment
 
@@ -643,6 +687,10 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The keys are invalidated **by prefix**, so every combination of filters of each list is refreshed too.
 - The prefix `['usuaris']` means **the users list and nothing else**. The auxiliary queries have their own keys (`['cercaFamiliar', …]` for the *Assigna familiar* search and `['numeroSociCheck', …]` for the *Número de soci* check of the registration), because their data has no `pages`.
 - To update the cached list **in place** (after saving or deleting a user) use `setQueriesData({ queryKey: ['usuaris', 'infinite'] })`, never the bare `['usuaris']` prefix: the updater assumes the `InfiniteData` shape (`current.pages.map(...)`) and it would throw *Cannot read properties of undefined (reading 'map')* on any query whose data is not a paginated list.
+- **Editing** a user (the pencil of the table or the user dialog) updates its row **in place** and calls `invalidateUsuarisDependents()` (`src/lib/queryClient.ts`): the users list (every filter combination), the categories (their *Usuaris* counter), the payments (including the detail dialog, which shows the user's bank data) and the rankings are refreshed.
+  - The invalidation of the users list is **essential**: each filter combination is a separate cache entry and the list is mounted with `refetchOnMount: false`, so without it a filter for a value that has just been edited (a name, an email…) would keep showing the data from before the edit. `refetchType: 'all'` refreshes the combinations that are not on screen too.
+  - The row that is on screen is **also** updated in place (`setQueriesData`), so the change is visible at once while the list is being refetched.
+- The same rule applies to the **other** mutations of the users page (*Assigna familiar*, *Assigna categoria*, *Sense categoria*, the promotion and the deletion): they all call `invalidateUsuarisDependents()`, never a bare `invalidateQueries({ queryKey: ['usuaris'] })` (which would only mark the inactive combinations as stale).
 
 ## Invalidating the queries that depend on the remittances
 
@@ -653,10 +701,9 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 
 ## Frontend specifics
 
-- The frontend is a Progressive Web App (PWA) configured with `vite-plugin-pwa`.
+- The frontend is a Progressive Web App (PWA) configured with `vite-plugin-pwa` (see "The Service Worker (PWA)" below).
   - Manifest is defined in `vite.config.ts`.
   - Icons live in `public/` (`icon-192x192.png`, `icon-512x512.png`, `icon-...-maskable.png`).
-  - The service worker is registered in `src/main.tsx` via `virtual:pwa-register`.
 - Styling uses Tailwind CSS v4 with a CSS-first configuration in `src/index.css`.
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
@@ -667,9 +714,30 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
 - The navigation differs by role:
-  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Rankings, Categories, QuotesConfig.
+  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Remeses, Rankings, Categories, QuotesConfig.
   - Non-admin: Perfil, Pagaments, Rankings.
   - The items live in `ALL_NAV_ITEMS` (`src/components/layout/AppLayout.tsx`) and are rendered by both the sidebar and the bottom navigation; the *Usuaris* entry (just below *Inici*) uses the new `UsersIcon` of `src/components/icons.tsx` and is admin-only.
+
+## The responsiveness of the app
+
+- The **breakpoint of the tables is `xl`**, not `md`: with the sidebar open (`md:pl-64`), between `md` and `xl` the content is only ~512 px wide and the tables (which need 52–56 rem) had to be scrolled horizontally. Below `xl` every list shows its **card layout** (`xl:hidden`), and from `xl` the table (`hidden … xl:block`). The seven lists that follow this pattern are the users, the payments (both lists), the quotes, the remittances, the categories and the rankings.
+- The **bottom navigation** (`src/components/layout/BottomNav.tsx`, only below `md`) shows at most **4 primary entries** (`primary: true` in `ALL_NAV_ITEMS`); the rest go to the **«Més»** menu, a native `<dialog>` sheet that opens from the bottom (it closes on ESC, on the backdrop and when a section is chosen). The administrator has eight sections and they do not fit on a phone, so the non-primary ones (Perfil, Remeses, Rankings, Categories) are in the sheet.
+- The **bottom padding of the layout** is `pb-[calc(5rem+env(safe-area-inset-bottom,0px))]`: the bottom bar is 64 px tall and, on iOS, the home indicator adds the safe area, which used to cover the last rows of the list.
+- The **card of a user** (the mobile list of `/usuaris`) puts the **action buttons on their own row**: the checkbox, the avatar and the name share the first row, and the five icon buttons (edit, payments, chevron, admin, delete) go in a second row that wraps (`flex-wrap justify-end`).
+- The **tables inside the dialogs** keep a `min-w` only when the columns really need it: the athletes dialog (`min-w-[20rem]`), the user's payments dialog (`min-w-[22rem]`) and the remittance detail (`min-w-[30rem]`).
+- The **two fields of a range** (the two dates of `DateRangeGroup` and the two years of the season) are **stacked below `sm`**: on a phone the native date picker does not fit in half the width.
+
+## The Service Worker (PWA)
+
+- The frontend is a PWA built with `vite-plugin-pwa` (Workbox, `generateSW`). The configuration is in `apps/mac-pwa-frontend/vite.config.ts`.
+- **State**: the assets (JS, CSS, HTML, icons, manifest) are **precached** (42 entries), with `cleanupOutdatedCaches: true`, `clientsClaim: true` and `navigateFallback: 'index.html'`: the deep routes (`/usuaris`, `/remeses`…) also open without connection.
+- **Registration**: `registerType: 'prompt'` and `injectRegister: false`. The registration is done by the hook `useRegisterSW` of the component `src/components/pwa/PwaBanners.tsx` (mounted in the layout, `src/components/layout/AppLayout.tsx`), which is the one that shows the notices. The manual `registerSW()` of `main.tsx` was **removed**: it registered the Service Worker twice.
+- The notices are **in the flow** (they push the content down) and the component returns `null` when there is nothing to say, so they never cover the title of the page.
+- **Versions**: the new Service Worker **waits**: the banner «Hi ha una versió nova disponible» offers *Actualitza ara* (it sends `SKIP_WAITING` and the page is reloaded) or *Ara no*. It never changes under the user's feet.
+- **Without connection**: the banner «No tens connexió» (the hook `src/hooks/useOnlineStatus.ts`, with the `online`/`offline` events) and `apiFetch` (`src/lib/api.ts`) translate a network failure into an `ApiError` («No s'ha pogut connectar amb el servidor…») instead of letting a raw `TypeError: Failed to fetch` escape.
+- **The API is not cached**: `runtimeCaching: []`. The data of the members (names, IBAN, documents) must not stay in the browser's cache; offline the application opens and asks the server for everything.
+- **The manifest**: `id`, `shortcuts` (Usuaris, Pagaments), `categories`, `display_override` and `orientation: 'any'` (it used to force the portrait, but an administrator works with a tablet in landscape).
+- **To try it**: `npm run build && npm run preview` (in `npm run dev` there is no Service Worker and the hook is a no-op). The *Application* tab of the browser shows the registered Service Worker and its cache.
 
 ## Regenerating PWA icons
 

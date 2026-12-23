@@ -247,7 +247,7 @@ export function CategoriesPage() {
 
       {data && data.length > 0 && (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full min-w-[52rem] text-left text-sm">
               <caption className="sr-only">Categories del club</caption>
               <TableHeader>
@@ -308,7 +308,7 @@ export function CategoriesPage() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {data.map((categoria) => (
               <li
                 key={categoria.id}

@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
+import { buildUsuariNom } from '../utils/nom-usuari.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
@@ -28,6 +29,10 @@ export class AuthService implements IAuthService {
             entrenador: usuari.entrenador,
             admin,
             usuariFamiliarId: usuari.usuariFamiliarId,
+            // Nom del familiar: l'administrador necessita el nom, no l'identificador.
+            usuariFamiliarNom: usuari.usuariFamiliar
+                ? buildUsuariNom(usuari.usuariFamiliar) ?? usuari.usuariFamiliar.numeroSoci
+                : null,
             emailPrincipal: usuari.emailPrincipal,
             imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
@@ -61,6 +66,8 @@ export class AuthService implements IAuthService {
             idMandat: usuari.idMandat,
             dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
+            // Tipus de la categoria (SUB_20…): és el que es mostra a l'administrador.
+            categoriaTipus: usuari.categoria?.tipus ?? null,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
             pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
             createdAt: usuari.createdAt.toISOString(),
@@ -110,7 +117,9 @@ export class AuthService implements IAuthService {
         return this.mapToOperacioUsuariResponseDTO('Sessió tancada correctament.');
     }
 
-    async setAdmin(dto: SetAdminDTO): Promise<void> {
+    // Promou un usuari a administrador (admin = true, per defecte) o li treu el
+    // claim (admin = false). Retorna el missatge per a la resposta.
+    async setAdmin(dto: SetAdminDTO): Promise<string> {
         if (!dto.firebaseUid) {
             throw new Error('El firebaseUid és obligatori.');
         }
@@ -120,6 +129,19 @@ export class AuthService implements IAuthService {
         const usuari = await this.repository.findByFirebaseUid(dto.firebaseUid);
         if (!usuari) {
             throw new Error('No s\'ha trobat cap usuari amb aquest identificador de Firebase.');
+        }
+
+        // Degradar un administrador no té restriccions: deixa de ser-ho i torna a
+        // la llista d'usuaris com unsoci més (amb els seus rebuts i la seva
+        // categoria, si en té).
+        if (dto.admin === false) {
+            await firebaseAdmin.auth().setCustomUserClaims(dto.firebaseUid, { admin: false });
+
+            // Les llistes filtren els administradors amb aquesta cache: sense
+            // invalidar-la, el canvi no es veu fins que passi el temps de vida.
+            this.adminClaimsService.invalidate();
+
+            return 'L\'usuari ja no és administrador.';
         }
 
         // Un administrador no cobra rebuts ni té categoria: es queda fora de les
@@ -137,5 +159,7 @@ export class AuthService implements IAuthService {
         // Les llistes filtren els administradors amb aquesta cache: sense
         // invalidar-la, el canvi no es veu fins que passi el temps de vida.
         this.adminClaimsService.invalidate();
+
+        return 'L\'usuari s\'ha convertit en administrador.';
     }
 }

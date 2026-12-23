@@ -12,6 +12,7 @@ import type {
     PagamentResponseDTO,
     PagamentsPaginatsFiltersDTO,
     PagamentsPreviewResponseDTO,
+    PaginatedMePagamentsResponseDTO,
     PaginatedPagamentsResponseDTO,
     ReintentarPagamentDTO,
     ResumCategoriaDTO,
@@ -121,6 +122,7 @@ export class PagamentService implements IPagamentService {
 
     private mapToMeDTO(pagament: PagamentWithRelations): MePagamentResponseDTO {
         return {
+            id: pagament.id,
             preu: pagament.preu,
             estat: pagament.estat,
             dataPagament: pagament.dataPagament?.toISOString() ?? null,
@@ -626,13 +628,27 @@ export class PagamentService implements IPagamentService {
      * de dades perquè ha de ser insensible als accents: es calculen els ids de
      * les remeses que coincideixen (RemesaSearchService) i es filtra per ells.
      */
-    private async buildWhere(filters: PagamentsPaginatsFiltersDTO): Promise<Prisma.PagamentWhereInput> {
+    // Construeix el filtre de Prisma. La condició base (per exemple, «només els
+    // pagaments d'aquest usuari») s'uneix amb els filtres: mai es pot saltar.
+    private async buildWhere(
+        filters: PagamentsPaginatsFiltersDTO,
+        base?: Prisma.PagamentWhereInput,
+    ): Promise<Prisma.PagamentWhereInput> {
         const where = buildPagamentWhere(filters);
+        const conditions: Prisma.PagamentWhereInput[] = [];
 
-        if (!filters.remesaNom) return where;
+        if (base) conditions.push(base);
 
-        const remesaIds = await this.remesaSearchService.idsAmbNom(filters.remesaNom);
-        return { AND: [where, { remesaId: { in: remesaIds } }] };
+        // El filtre «remesaNom» NO es resol aquí: ha de ser insensible als accents i la
+        // base de dades no ho pot fer. El resol RemesaSearchService.
+        if (filters.remesaNom) {
+            const remesaIds = await this.remesaSearchService.idsAmbNom(filters.remesaNom);
+            conditions.push({ remesaId: { in: remesaIds } });
+        }
+
+        if (conditions.length === 0) return where;
+
+        return { AND: [where, ...conditions] };
     }
 
     // Comprova que tots els pagaments indicats existeixin i estiguin en estat PENDENT.
@@ -666,6 +682,43 @@ export class PagamentService implements IPagamentService {
     async getCurrentPagaments(firebaseUid: string): Promise<MePagamentResponseDTO[]> {
         const pagaments = await this.pagamentRepository.findByFirebaseUid(firebaseUid);
         return pagaments.map((p) => this.mapToMeDTO(p));
+    }
+
+    // Els pagaments de l'usuari autenticat, paginats i filtrats («els meus
+    // pagaments»). La condició de l'usuari s'uneix amb els filtres, de manera
+    // que un soci només veu els seus rebuts mai els d'un altre.
+    async obtenirMePagamentsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: PagamentsPaginatsFiltersDTO;
+        firebaseUid: string;
+    }): Promise<PaginatedMePagamentsResponseDTO> {
+        const where = await this.buildWhere(params.filters, { usuari: { firebaseUid: params.firebaseUid } });
+
+        let cursor = undefined;
+        if (params.cursor) {
+            const decoded = decodePagamentCursor(params.cursor);
+            // Un cursor amb un format invàlid o que ja no forma part del filtre
+            // es tradueix a HTTP 400 perquè el client reiniciï la llista.
+            if (!decoded || !(await this.pagamentRepository.cursorExists(where, decoded))) {
+                throw new InvalidCursorError();
+            }
+            cursor = decoded;
+        }
+
+        const { items, nextCursor } = await this.pagamentRepository.findPaginated({
+            limit: params.limit,
+            cursor,
+            where,
+        });
+
+        const total = await this.pagamentRepository.count(where);
+
+        return {
+            data: items.map((pagament) => this.mapToMeDTO(pagament)),
+            nextCursor,
+            total,
+        };
     }
 
     async obtenirPagamentsPaginats(params: {

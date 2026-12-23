@@ -82,7 +82,7 @@ export function QuotaConfigsFilters({
       <FilterGroup title="Temporada i preu" columns={2}>
         <fieldset className="rounded-xl border border-brand-100 bg-surface/60 p-3">
           <legend className="px-1 text-sm font-semibold text-text">Temporada</legend>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={filterLabelClasses} htmlFor="quotes-filtre-temporada-inici">Any inicial</label>
               <input

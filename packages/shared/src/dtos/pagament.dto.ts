@@ -128,6 +128,7 @@ export interface PagamentResponseDTO {
 }
 
 export interface MePagamentResponseDTO {
+    id: string;
     preu: number;
     estat: string;
     dataPagament: string | null;
@@ -329,3 +330,6 @@ export interface PagamentDetallDTO {
 
 // Resposta paginada de pagaments.
 export type PaginatedPagamentsResponseDTO = PaginatedResponseDTO<PagamentListResponseDTO>;
+
+// Resposta paginada dels pagaments de l'usuari autenticat («els meus pagaments»).
+export type PaginatedMePagamentsResponseDTO = PaginatedResponseDTO<MePagamentResponseDTO>;

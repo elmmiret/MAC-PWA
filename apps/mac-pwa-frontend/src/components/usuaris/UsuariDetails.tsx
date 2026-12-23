@@ -4,24 +4,17 @@ import { DetallGroups } from '../ui/DetallGroups';
 
 interface UsuariDetailsProps {
   usuari: UsuariResponseDTO;
-  categoryName?: string;
 }
 
 // Dades de l'usuari, agrupades en seccions (identificació, dades personals,
 // adreça, documentació, tutor legal, club, dades bancàries, pagaments i registre).
-export function UsuariDetails({ usuari, categoryName }: UsuariDetailsProps) {
+export function UsuariDetails({ usuari }: UsuariDetailsProps) {
   return (
     <DetallGroups
       groups={USUARI_DETALL_GROUPS}
       labels={USUARI_FIELD_LABELS}
       values={usuari}
-      renderValue={(field, values) => {
-        const value = field === 'categoriaId' && values.categoriaId && categoryName
-          ? `${categoryName} (${values.categoriaId})`
-          : formatUsuariField(field, values[field]);
-
-        return value;
-      }}
+      renderValue={(field, values) => formatUsuariField(field, values[field])}
     />
   );
 }

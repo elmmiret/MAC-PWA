@@ -5,18 +5,23 @@ import { UsuariAvatar } from './UsuariAvatar';
 import { UsuariDetails } from './UsuariDetails';
 import { UsuariEditForm } from './UsuariEditForm';
 import { PromoteAdminButton } from './PromoteAdminButton';
+import { DemoteAdminButton } from './DemoteAdminButton';
 
 interface UsuariDialogProps {
   usuari: UsuariResponseDTO;
   categoryName?: string;
   initialMode: 'view' | 'edit';
+  // Avís que es mostra a dalt del diàleg (p. ex. l'usuari acabat de registrar).
+  notice?: string | null;
   onClose: () => void;
   onUpdated: (usuari: UsuariResponseDTO) => void;
   // Se pide la promoción a administrador (la página muestra la confirmación).
   onRequestPromote: (usuari: UsuariResponseDTO) => void;
+  // Se pide la degradación de administrador (la página muestra la confirmación).
+  onRequestDemote: (usuari: UsuariResponseDTO) => void;
 }
 
-export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpdated, onRequestPromote }: UsuariDialogProps) {
+export function UsuariDialog({ usuari, categoryName, initialMode, notice, onClose, onUpdated, onRequestPromote, onRequestDemote }: UsuariDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initialMode);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -61,7 +66,11 @@ export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpd
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <PromoteAdminButton usuari={usuari} onClick={() => onRequestPromote(usuari)} />
+          {usuari.admin ? (
+            <DemoteAdminButton usuari={usuari} onClick={() => onRequestDemote(usuari)} />
+          ) : (
+            <PromoteAdminButton usuari={usuari} onClick={() => onRequestPromote(usuari)} />
+          )}
           <button
             type="button"
             aria-label="Tanca la finestra"
@@ -74,6 +83,12 @@ export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpd
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain">
+        {notice ? (
+          <p role="status" aria-live="polite" className="m-5 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm font-medium text-brand-900 sm:mx-6">
+            {notice}
+          </p>
+        ) : null}
+
         {successMessage ? (
           <p role="status" aria-live="polite" className="m-5 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900 sm:mx-6">
             {successMessage}
@@ -84,7 +99,7 @@ export function UsuariDialog({ usuari, categoryName, initialMode, onClose, onUpd
           <UsuariEditForm usuari={usuari} onSaved={handleSaved} onCancel={() => setMode('view')} />
         ) : (
           <>
-            <UsuariDetails usuari={usuari} categoryName={categoryName} />
+            <UsuariDetails usuari={usuari} />
             <div className="flex justify-end border-t border-muted p-5 sm:px-6">
               <button
                 type="button"

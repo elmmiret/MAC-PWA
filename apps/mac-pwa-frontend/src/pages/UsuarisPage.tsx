@@ -24,6 +24,8 @@ import { PaymentsIconButton } from '../components/ui/PaymentsIconButton';
 import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { PromoteAdminButton } from '../components/usuaris/PromoteAdminButton';
+import { DemoteAdminButton } from '../components/usuaris/DemoteAdminButton';
+import { UsuarisAdminSelector } from '../components/usuaris/UsuarisAdminSelector';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
@@ -62,6 +64,12 @@ export function UsuarisPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectAllMatching, setSelectAllMatching] = useState(false);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  // L'usuari acabat de registrar: s'obre el seu diàleg d'edició per completar
+  // les dades que falten i s'avisa si no acaba visible a la llista.
+  const [registeredUsuari, setRegisteredUsuari] = useState<UsuariResponseDTO | null>(null);
+  // L'id de l'usuari l'avís del diàleg («usuari registrat»): només hi és fins
+  // que el diàleg es tanca o les dades es desen.
+  const [noticeUsuariId, setNoticeUsuariId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isFamiliarOpen, setIsFamiliarOpen] = useState(false);
   const [categoriaDialogMode, setCategoriaDialogMode] = useState<UsuariCategoriaDialogMode | null>(null);
@@ -71,6 +79,8 @@ export function UsuarisPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [pendingPromote, setPendingPromote] = useState<UsuariResponseDTO | null>(null);
   const [promoteError, setPromoteError] = useState<string | null>(null);
+  const [pendingDemote, setPendingDemote] = useState<UsuariResponseDTO | null>(null);
+  const [demoteError, setDemoteError] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -122,6 +132,13 @@ export function UsuarisPage() {
   );
   const total = usuarisQuery.data?.pages[0]?.total ?? 0;
 
+  // L'usuari acabat de registrar pot no ser a les pàgines carregades: la llista
+  // es pagina pel número de soci (ordre ascendent) i els filtres poden
+  // excloure'l.
+  const registeredVisible = registeredUsuari
+    ? usuaris.some((usuari) => usuari.id === registeredUsuari.id)
+    : true;
+
   // Estat de la selecció: quants usuaris hi ha seleccionats i si la casella
   // de la capçalera s'ha de mostrar a mitges.
   const allLoadedSelected = usuaris.length > 0 && usuaris.every((usuari) => selectedIds.includes(usuari.id));
@@ -147,6 +164,9 @@ export function UsuarisPage() {
   );
 
   function getCategoryName(usuari: UsuariResponseDTO): string {
+    // El tipus de la categoria ve al propi DTO (categoriaTipus); el mapa de
+    // categories és el respaldo (per exemple, si la categoria no s'ha carregat).
+    if (usuari.categoriaTipus) return usuari.categoriaTipus;
     if (!usuari.categoriaId) return 'Sense categoria';
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
   }
@@ -353,6 +373,8 @@ export function UsuarisPage() {
   }
 
   function handleUpdated(updatedUsuari: UsuariResponseDTO) {
+    // L'avís «usuari registrat» ja no cal: les dades s'han desat.
+    if (noticeUsuariId === updatedUsuari.id) setNoticeUsuariId(null);
     // Actualitza l'usuari dins de la pàgina on es troba, sense invalidar la consulta
     // (invalidar tornaria a demanar totes les pàgines ja carregades).
     // La clave es la de las listas paginadas (ver la nota del borrado).
@@ -374,6 +396,42 @@ export function UsuarisPage() {
     setSelected((current) => current?.usuari.id === updatedUsuari.id
       ? { ...current, usuari: updatedUsuari }
       : current,
+    );
+
+    // Todas las combinaciones de filtros de la lista de usuarios se marcan como
+    // obsoletas y se vuelven a pedir: si el administrador edita un nombre o un
+    // correo y luego filtra por ese valor, el filtro tiene que encontrar al
+    // usuario nuevo, no el que había antes de la edición. La fila que está a la
+    // vista ya se ha actualizado en el sitio, pero las combinaciones que están
+    // en la caché (las de otros filtros) seguían con los datos anteriores.
+    void invalidateUsuarisDependents();
+  }
+
+  // Registra un usuari nou: es tanca el diàleg de registre, s'obre el diàleg
+  // d'edició del nou usuari (per completar les dades que falten) i es refresca
+  // la llista, que ha de mostrar el comptador correcte.
+  function handleRegistered(usuari: UsuariResponseDTO) {
+    setIsRegisterOpen(false);
+    setRegisteredUsuari(usuari);
+    setNoticeUsuariId(usuari.id);
+    setSelected({ usuari, mode: 'edit' });
+    setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
+    clearSelection();
+    void invalidateUsuarisDependents();
+  }
+
+  // Aplica el filtre pel número de soci perquè l'usuari registrat aparegui a
+  // la llista encara que no estigui en les pàgines carregades. Els altres
+  // filtres es treuen perquè no elixin de la llista.
+  function showRegisteredUsuari() {
+    if (!registeredUsuari?.numeroSoci) return;
+    clearSelection();
+    setSearchParams(
+      mergeUsuarisFilters(searchParams, {
+        ...EMPTY_USUARIS_FILTERS,
+        numeroSoci: registeredUsuari.numeroSoci,
+      }),
+      { preventScrollReset: true },
     );
   }
 
@@ -404,6 +462,39 @@ export function UsuarisPage() {
   function requestPromote(usuari: UsuariResponseDTO) {
     setPromoteError(null);
     setPendingPromote(usuari);
+  }
+
+  // Degrada un administrador: li treu el rol i torna a la llista d'usuaris com
+  // un soci més. El backend no hi posa restriccions.
+  const demoteMutation = useMutation({
+    mutationFn: async (usuari: UsuariResponseDTO) => {
+      if (!usuari.firebaseUid) {
+        throw new ApiError('L’usuari no té compte de Firebase.', 400);
+      }
+      return await apiPost<{ message: string }>('/auth/set-admin', {
+        firebaseUid: usuari.firebaseUid,
+        admin: false,
+      });
+    },
+    onSuccess: async (resultat) => {
+      setPendingDemote(null);
+      setDemoteError(null);
+      setSelected(null);
+      setActionMessage(resultat.message);
+      // L'usuari deixa de ser administrador: torna a la llista d'usuaris i
+      // canvien els comptadors de les categories.
+      await invalidateUsuarisDependents();
+    },
+    onError: (error: unknown) => {
+      setDemoteError(
+        error instanceof ApiError ? error.message : 'No s’ha pogut degradar l’administrador.',
+      );
+    },
+  });
+
+  function requestDemote(usuari: UsuariResponseDTO) {
+    setDemoteError(null);
+    setPendingDemote(usuari);
   }
 
   const isLoading = usuarisQuery.isLoading || categoriesQuery.isLoading;
@@ -485,6 +576,44 @@ export function UsuarisPage() {
         </p>
       ) : null}
 
+      {registeredUsuari && !registeredVisible ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+          <p className="text-sm font-medium text-amber-900">
+            L’usuari {registeredUsuari.numeroSoci ?? registeredUsuari.emailPrincipal} no apareix a la llista: no
+            coincideix amb els filtres o encara no s’ha carregat.
+          </p>
+          <div className="flex shrink-0 items-center gap-2">
+            {registeredUsuari.numeroSoci ? (
+              <button
+                type="button"
+                onClick={showRegisteredUsuari}
+                title="Substitueix els filtres actius pel número de soci d’aquest usuari."
+                className="min-h-11 rounded-xl border border-amber-400 bg-surface px-4 text-sm font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+              >
+                Mostra només aquest usuari
+              </button>
+            ) : null}
+            <button
+              type="button"
+              aria-label="Tanca l’avís"
+              onClick={() => setRegisteredUsuari(null)}
+              className="min-h-11 min-w-11 rounded-xl text-2xl leading-none text-amber-800 transition-colors hover:bg-amber-100"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Selector principal d'administradors: per defecte, només els usuaris que
+          no ho són (els administradors es filtren al backend). */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <UsuarisAdminSelector
+          value={filters.admin}
+          onChange={(admin) => handleFiltersChange({ ...filters, admin })}
+        />
+      </div>
+
       <UsuarisFilters
         filters={filters}
         cercaInput={filters.cerca}
@@ -541,7 +670,7 @@ export function UsuarisPage() {
 
       {usuaris.length > 0 ? (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Usuaris no administradors del club</caption>
               <TableHeader>
@@ -564,7 +693,7 @@ export function UsuarisPage() {
                   <th scope="col" className="px-5 py-3">Usuari</th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                   <th scope="col" className="w-12 px-2 py-3">
-                    <span className="sr-only">Promou a administrador</span>
+                    <span className="sr-only">Rol d’administrador</span>
                   </th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Elimina</span>
@@ -618,7 +747,11 @@ export function UsuarisPage() {
                         </div>
                       </td>
                       <td className="w-12 px-2 py-4 align-middle">
-                        <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                        {usuari.admin ? (
+                          <DemoteAdminButton usuari={usuari} onClick={() => requestDemote(usuari)} />
+                        ) : (
+                          <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                        )}
                       </td>
                       <td className="w-12 px-2 py-4 align-middle">
                         <DeleteIconButton
@@ -633,7 +766,7 @@ export function UsuarisPage() {
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {usuaris.map((usuari) => {
               const displayName = getUsuariDisplayName(usuari);
               return (
@@ -658,6 +791,10 @@ export function UsuarisPage() {
                         <span className="block break-words text-xs text-text-secondary">{getSecondaryLine(usuari)}</span>
                       </span>
                     </button>
+                  </div>
+                  {/* Les accions van a la seva pròpia fila: al mòbil, quatre
+                      botons d'44 px al costat del nom l'escurçaven massa. */}
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-muted pt-2">
                     <EditIconButton
                       label={`Edita l’usuari ${displayName}`}
                       onClick={() => setSelected({ usuari, mode: 'edit' })}
@@ -670,9 +807,11 @@ export function UsuarisPage() {
                       label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
                       onClick={() => goToPagamentsPage(usuari)}
                     />
-                    <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
-                  </div>
-                  <div className="mt-2 flex items-center justify-end border-t border-muted pt-2">
+                    {usuari.admin ? (
+                      <DemoteAdminButton usuari={usuari} onClick={() => requestDemote(usuari)} />
+                    ) : (
+                      <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                    )}
                     <DeleteIconButton
                       label={`Elimina l’usuari ${displayName}`}
                       onClick={() => setPendingDelete(usuari)}
@@ -758,6 +897,42 @@ export function UsuarisPage() {
         />
       ) : null}
 
+      {pendingDemote ? (
+        <ConfirmDialog
+          title="Degradar l’administrador"
+          message={
+            <>
+              <p>
+                Vols deixar de ser administrador{' '}
+                <strong className="text-text">
+                  {pendingDemote.numeroSoci ?? pendingDemote.emailPrincipal}
+                </strong>
+                {pendingDemote.nom ? ` (${getUsuariDisplayName(pendingDemote)})` : ''}?
+              </p>
+              <ul className="mt-2 list-disc pl-5">
+                <li>Tornarà a aparèixer a la llista d’usuaris i es podrà facturar.</li>
+                <li>Es podrà tornar a promoure a administrador quan vulguis.</li>
+              </ul>
+              {demoteError ? (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-900"
+                >
+                  {demoteError}
+                </p>
+              ) : null}
+            </>
+          }
+          confirmLabel="Degrada l’administrador"
+          isPending={demoteMutation.isPending}
+          onConfirm={() => demoteMutation.mutate(pendingDemote)}
+          onCancel={() => {
+            setPendingDemote(null);
+            setDemoteError(null);
+          }}
+        />
+      ) : null}
+
       {pendingDelete ? (
         <ConfirmDialog
           title="Eliminar l’usuari"
@@ -810,7 +985,10 @@ export function UsuarisPage() {
             setIsFamiliarOpen(false);
             setActionMessage(message);
             clearSelection();
-            void queryClient.invalidateQueries({ queryKey: ['usuaris'] });
+            // Igual que al editar: todas las combinaciones de filtros se
+            // vuelven a pedir, para que ningún filtro se quede con los datos
+            // anteriores.
+            void invalidateUsuarisDependents();
           }}
         />
       ) : null}
@@ -818,11 +996,7 @@ export function UsuarisPage() {
       {isRegisterOpen ? (
         <UsuariRegisterDialog
           onClose={() => setIsRegisterOpen(false)}
-          onRegistered={(usuari) => {
-            setIsRegisterOpen(false);
-            setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
-            void invalidateUsuarisDependents();
-          }}
+          onRegistered={handleRegistered}
         />
       ) : null}
 
@@ -840,9 +1014,18 @@ export function UsuarisPage() {
           usuari={selected.usuari}
           categoryName={getCategoryName(selected.usuari)}
           initialMode={selected.mode}
-          onClose={() => setSelected(null)}
+          notice={
+            noticeUsuariId === selected.usuari.id
+              ? 'Usuari registrat correctament. Ara pots completar les dades que falten.'
+              : null
+          }
+          onClose={() => {
+            setSelected(null);
+            setNoticeUsuariId(null);
+          }}
           onUpdated={handleUpdated}
           onRequestPromote={requestPromote}
+          onRequestDemote={requestDemote}
         />
       ) : null}
     </div>

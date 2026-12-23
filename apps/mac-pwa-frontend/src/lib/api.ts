@@ -12,6 +12,12 @@ export async function getFirebaseToken(forceRefresh = false): Promise<string | n
   return user.getIdToken(forceRefresh);
 }
 
+// Un fallo de red no es un ApiError del servidor, pero la interfaz lo trata
+// igual: necesita un mensaje que pueda enseñar.
+function isAbortError(reason: unknown): boolean {
+  return reason instanceof DOMException && reason.name === 'AbortError';
+}
+
 export class ApiError extends Error {
   status: number;
   body?: unknown;
@@ -57,7 +63,19 @@ export async function apiFetch(
     if (controller.signal.aborted) {
       throw new ApiError('El servidor no ha respost a temps. Comprova que el backend estigui en marxa.', 408);
     }
-    throw reason;
+
+    // Cancelación del propio cliente: no es un fallo de red.
+    if (isAbortError(reason)) {
+      throw new ApiError('La petició s’ha cancel·lat.', 499);
+    }
+
+    // Fallo de red (sin conexión, servidor caído, DNS…): se traduce a un
+    // ApiError para que la interfaz pueda explicarlo en lugar de dejar un
+    // «TypeError: Failed to fetch» sin contexto.
+    throw new ApiError(
+      'No s’ha pogut connectar amb el servidor. Comprova la connexió a internet.',
+      0,
+    );
   } finally {
     clearTimeout(timeoutId);
   }

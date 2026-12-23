@@ -54,10 +54,13 @@ router.post('/logout', ...authenticated, (req, res) => authController.logout(req
  * @swagger
  * /api/auth/set-admin:
  *   post:
- *     summary: Assigna el rol d'administrador a un usuari de Firebase
+ *     summary: Assigna o treu el rol d'administrador a un usuari de Firebase
  *     description: >
- *       L'usuari ha d'existir a la base de dades, no pot tenir pagaments (un
- *       administrador no cobra rebuts) ni categoria (no apareix a les llistes).
+ *       Amb `admin: true` (per defecte) l'usuari es promou: ha d'existir a la base
+ *       de dades, no pot tenir pagaments (un administrador no cobra rebuts) ni
+ *       categoria (no apareix a les llistes). Amb `admin: false` se li treu el
+ *       claim: la degradació no té restriccions i l'usuari torna a la llista
+ *       d'usuaris com un soci més.
  *     tags: [Auth]
  *     security:
  *       - bearerAuth: []
@@ -69,7 +72,7 @@ router.post('/logout', ...authenticated, (req, res) => authController.logout(req
  *             $ref: '#/components/schemas/SetAdminDTO'
  *     responses:
  *       200:
- *         description: Usuari promogut a administrador
+ *         description: Rol d'administrador assignat o retirat
  *       400:
  *         description: L'usuari no existeix, té pagaments o categoria, o l'error de Firebase
  *       403:

@@ -51,8 +51,8 @@ export class AuthController {
                 return;
             }
 
-            await this.service.setAdmin(dto);
-            res.status(200).json({ message: 'Usuari promogut a administrador correctament.' });
+            const message = await this.service.setAdmin(dto);
+            res.status(200).json({ message });
         } catch (error: any) {
             res.status(400).json({ message: error.message });
         }

@@ -37,6 +37,9 @@ export interface GoogleLoginDTO {
 
 export interface SetAdminDTO {
     firebaseUid: string;
+    // true (per defecte) promoveix l'usuari a administrador; false el degrada
+    // (li treu el claim «admin» de Firebase).
+    admin?: boolean;
 }
 
 export interface OperacioUsuariResponseDTO {
@@ -94,6 +97,8 @@ export interface UsuariResponseDTO {
     entrenador: boolean;
     admin: boolean;
     usuariFamiliarId: string | null;
+    // Nom complet del familiar (llegible, en lloc de l'identificador).
+    usuariFamiliarNom: string | null;
     emailPrincipal: string;
     imatgePerfil: string | null;
     emailSecundari: string | null;
@@ -131,6 +136,8 @@ export interface UsuariResponseDTO {
     // Data de signatura del mandat de domiciliació.
     dataSignaturaMandat: string | null;
     categoriaId: string | null;
+    // Tipus de la categoria (llegible, per exemple SUB_20).
+    categoriaTipus: string | null;
     pagamentIds: string[];
     // Nombre de pagaments en estat PENDENT de l'usuari.
     pagamentsPendents: number;
@@ -189,6 +196,9 @@ export interface UsuarisPaginatsFiltersDTO {
     entrenador?: boolean;
     // Només usuaris sense categoria (categoriaId = null).
     senseCategoria?: boolean;
+    // Administradors: true només els administradors, false només els que no ho
+    // són i 'all' tots. Si s'omet, es comporta com false.
+    admin?: boolean | 'all';
     // Text buscat al correu principal (coincidència parcial).
     email?: string;
     // Mètode de pagament per defecte de l'usuari (SEPA, efectiu, Bizum o transferència).

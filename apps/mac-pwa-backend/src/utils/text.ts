@@ -20,5 +20,8 @@ export function normalitzarText(text: string): string {
         // El punt mig és un separador.
         .replace(/·/g, ' ')
         .toLowerCase()
+        // Els espais repetits es redueixen a un de sol: dos textos que només
+        // es diferencien en el nombre d'espais han de comparar-se iguals.
+        .replace(/\s+/g, ' ')
         .trim();
 }

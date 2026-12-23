@@ -40,7 +40,11 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         firebaseUid: {
                             type: 'string',
-                            description: 'Firebase UID de l\'usuari que es vol promoure a administrador.',
+                            description: 'Firebase UID de l\'usuari que es vol promoure (o degradar) a administrador.',
+                        },
+                        admin: {
+                            type: 'boolean',
+                            description: 'true (per defecte) promou l\'usuari; false li treu el rol d\'administrador.',
                         },
                     },
                 },
@@ -362,6 +366,7 @@ const options: swaggerJSDoc.Options = {
                 MePagamentResponseDTO: {
                     type: 'object',
                     properties: {
+                        id: { type: 'string' },
                         preu: { type: 'number', format: 'float' },
                         estat: { type: 'string', enum: ['PENDENT', 'EN_REMESA', 'PAGAT', 'RETORNAT', 'ANULLAT'] },
                         dataPagament: { type: 'string', format: 'date-time', nullable: true },
@@ -486,6 +491,18 @@ const options: swaggerJSDoc.Options = {
                         },
                         nextCursor: { type: 'string', nullable: true },
                         total: { type: 'integer' },
+                    },
+                },
+                PaginatedMePagamentsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/MePagamentResponseDTO' },
+                        },
+                        nextCursor: { type: 'string', nullable: true },
+                        total: { type: 'integer', description: 'Total de rebuts de l\'usuari que compleixen el filtre.' },
                     },
                 },
                 RemesaResponseDTO: {
@@ -701,6 +718,7 @@ const options: swaggerJSDoc.Options = {
                         entrenador: { type: 'boolean' },
                         admin: { type: 'boolean' },
                         usuariFamiliarId: { type: 'string', nullable: true },
+                        usuariFamiliarNom: { type: 'string', nullable: true, description: 'Nom complet del familiar.' },
                         emailPrincipal: { type: 'string' },
                         imatgePerfil: { type: 'string', nullable: true },
                         emailSecundari: { type: 'string', nullable: true },
@@ -733,6 +751,7 @@ const options: swaggerJSDoc.Options = {
                         idMandat: { type: 'string', nullable: true },
                         dataSignaturaMandat: { type: 'string', format: 'date-time', nullable: true },
                         categoriaId: { type: 'string', nullable: true },
+                        categoriaTipus: { type: 'string', nullable: true, description: 'Tipus de la categoria (per exemple, SUB_20).' },
                         pagamentIds: { type: 'array', items: { type: 'string' } },
                         pagamentsPendents: { type: 'integer', description: 'Nombre de pagaments en estat PENDENT.' },
                         createdAt: { type: 'string', format: 'date-time' },
@@ -747,6 +766,7 @@ const options: swaggerJSDoc.Options = {
                         cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o número de soci).' },
                         entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
                         senseCategoria: { type: 'boolean', description: 'true només retorna usuaris sense categoria.' },
+                        admin: { type: 'string', enum: ['true', 'false', 'all'], description: 'Filtre d\'administradors: true només els administradors, false només els que no ho són i all tots. Per defecte, false.' },
                         dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
                         dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
                         dataBaixaInici: { type: 'string', format: 'date', nullable: true },
