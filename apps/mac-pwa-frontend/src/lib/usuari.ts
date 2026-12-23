@@ -137,11 +137,27 @@ export function getPromoteAdminBlockedReason(usuari: UsuariResponseDTO): string 
   if (!usuari.firebaseUid) {
     return 'L’usuari no ha iniciat sessió mai amb Google: no té compte de Firebase.';
   }
+  if (usuari.admin) {
+    return 'L’usuari ja és administrador.';
+  }
   if (usuari.pagamentIds.length > 0) {
     return 'L’usuari té pagaments i no es pot promoure a administrador.';
   }
   if (usuari.categoriaId) {
     return 'L’usuari té categoria i no es pot promoure a administrador.';
+  }
+  return null;
+}
+
+// Motius pels quals un usuari no es pot degradar d'administrador. La degradació
+// no té restriccions al backend (només cal que l'usuari existeixi), però sense
+// compte de Firebase no hi ha cap «claim» que treure.
+export function getDemoteAdminBlockedReason(usuari: UsuariResponseDTO): string | null {
+  if (!usuari.firebaseUid) {
+    return 'L’usuari no ha iniciat sessió mai amb Google: no té compte de Firebase.';
+  }
+  if (!usuari.admin) {
+    return 'L’usuari no és administrador.';
   }
   return null;
 }

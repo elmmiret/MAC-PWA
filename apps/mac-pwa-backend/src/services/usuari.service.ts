@@ -36,13 +36,18 @@ export class UsuariService implements IUsuariService {
 
     // Exposa només els camps permesos per l'API i evita retornar directament
     // el model Prisma, que pot contenir informació sensible o interna de la base de dades.
-    private mapToUsuariResponseDTO(usuari: UsuariWithPayments): UsuariResponseDTO {
+    // L'estat d'administrador viu al claim de Firebase: el servei el resol amb
+    // la cache d'AdminClaimsService i el passa al mapa del DTO.
+    private mapToUsuariResponseDTO(
+        usuari: UsuariWithPayments,
+        adminUids?: Set<string>,
+    ): UsuariResponseDTO {
         return {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
             numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
-            admin: false,
+            admin: Boolean(usuari.firebaseUid) && Boolean(adminUids?.has(usuari.firebaseUid as string)),
             usuariFamiliarId: usuari.usuariFamiliarId,
             // Nom del familiar: l'administrador necessita el nom, no l'identificador.
             usuariFamiliarNom: usuari.usuariFamiliar
@@ -552,6 +557,27 @@ export class UsuariService implements IUsuariService {
         };
     }
 
+    // Construeix el filtre que només deixa passar els administradors.
+    private buildWhereOnlyAdmins(adminUids: Set<string>): Prisma.UsuariWhereInput {
+        if (adminUids.size === 0) {
+            // No hi ha cap administrador: la llista seria buida.
+            return { id: '__sense_administradors__' };
+        }
+
+        return { firebaseUid: { in: [...adminUids] } };
+    }
+
+    // El filtre d'administradors segons el paràmetre «admin»: true només els
+    // administradors, false (per defecte) només els que no ho són i 'all' tots.
+    private buildWhereByAdmin(
+        adminUids: Set<string>,
+        filter: boolean | 'all' | undefined,
+    ): Prisma.UsuariWhereInput {
+        if (filter === 'all') return {};
+        if (filter === true) return this.buildWhereOnlyAdmins(adminUids);
+        return this.buildWhereExcludingAdmins(adminUids);
+    }
+
     async obtenirTotsElsUsuaris(): Promise<UsuariResponseDTO[]> {
         const adminUids = await this.adminClaimsService.getAdminUids();
 
@@ -572,7 +598,7 @@ export class UsuariService implements IUsuariService {
         // no es poden fusionar amb un spread perquè el filtre d'administradors és un OR.
         const where: Prisma.UsuariWhereInput = {
             AND: [
-                this.buildWhereExcludingAdmins(adminUids),
+                this.buildWhereByAdmin(adminUids, params.filters.admin),
                 buildUsuariWhere(params.filters),
             ],
         };
@@ -592,7 +618,7 @@ export class UsuariService implements IUsuariService {
         const total = await this.repository.count(where);
 
         return {
-            data: items.map((usuari) => this.mapToUsuariResponseDTO(usuari)),
+            data: items.map((usuari) => this.mapToUsuariResponseDTO(usuari, adminUids)),
             nextCursor,
             total,
         };

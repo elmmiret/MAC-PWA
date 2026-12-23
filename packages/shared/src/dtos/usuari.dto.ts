@@ -37,6 +37,9 @@ export interface GoogleLoginDTO {
 
 export interface SetAdminDTO {
     firebaseUid: string;
+    // true (per defecte) promoveix l'usuari a administrador; false el degrada
+    // (li treu el claim «admin» de Firebase).
+    admin?: boolean;
 }
 
 export interface OperacioUsuariResponseDTO {
@@ -193,6 +196,9 @@ export interface UsuarisPaginatsFiltersDTO {
     entrenador?: boolean;
     // Només usuaris sense categoria (categoriaId = null).
     senseCategoria?: boolean;
+    // Administradors: true només els administradors, false només els que no ho
+    // són i 'all' tots. Si s'omet, es comporta com false.
+    admin?: boolean | 'all';
     // Text buscat al correu principal (coincidència parcial).
     email?: string;
     // Mètode de pagament per defecte de l'usuari (SEPA, efectiu, Bizum o transferència).

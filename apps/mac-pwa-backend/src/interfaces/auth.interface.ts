@@ -8,5 +8,5 @@ import type {
 export interface IAuthService {
     iniciarSessioGoogle(dto: GoogleLoginDTO): Promise<UsuariResponseDTO>;
     tancarSessio(firebaseUid: string): Promise<OperacioUsuariResponseDTO>;
-    setAdmin(dto: SetAdminDTO): Promise<void>;
+    setAdmin(dto: SetAdminDTO): Promise<string>;
 }

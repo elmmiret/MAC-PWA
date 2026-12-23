@@ -24,6 +24,8 @@ import { PaymentsIconButton } from '../components/ui/PaymentsIconButton';
 import { PaymentsPageIconButton } from '../components/ui/PaymentsPageIconButton';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { PromoteAdminButton } from '../components/usuaris/PromoteAdminButton';
+import { DemoteAdminButton } from '../components/usuaris/DemoteAdminButton';
+import { UsuarisAdminSelector } from '../components/usuaris/UsuarisAdminSelector';
 import { UsuariDialog } from '../components/usuaris/UsuariDialog';
 import { UsuariPagamentsDialog } from '../components/usuaris/UsuariPagamentsDialog';
 import { UsuariRegisterDialog } from '../components/usuaris/UsuariRegisterDialog';
@@ -77,6 +79,8 @@ export function UsuarisPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [pendingPromote, setPendingPromote] = useState<UsuariResponseDTO | null>(null);
   const [promoteError, setPromoteError] = useState<string | null>(null);
+  const [pendingDemote, setPendingDemote] = useState<UsuariResponseDTO | null>(null);
+  const [demoteError, setDemoteError] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseUsuarisFilters(searchParams), [searchParams]);
@@ -460,6 +464,39 @@ export function UsuarisPage() {
     setPendingPromote(usuari);
   }
 
+  // Degrada un administrador: li treu el rol i torna a la llista d'usuaris com
+  // un soci més. El backend no hi posa restriccions.
+  const demoteMutation = useMutation({
+    mutationFn: async (usuari: UsuariResponseDTO) => {
+      if (!usuari.firebaseUid) {
+        throw new ApiError('L’usuari no té compte de Firebase.', 400);
+      }
+      return await apiPost<{ message: string }>('/auth/set-admin', {
+        firebaseUid: usuari.firebaseUid,
+        admin: false,
+      });
+    },
+    onSuccess: async (resultat) => {
+      setPendingDemote(null);
+      setDemoteError(null);
+      setSelected(null);
+      setActionMessage(resultat.message);
+      // L'usuari deixa de ser administrador: torna a la llista d'usuaris i
+      // canvien els comptadors de les categories.
+      await invalidateUsuarisDependents();
+    },
+    onError: (error: unknown) => {
+      setDemoteError(
+        error instanceof ApiError ? error.message : 'No s’ha pogut degradar l’administrador.',
+      );
+    },
+  });
+
+  function requestDemote(usuari: UsuariResponseDTO) {
+    setDemoteError(null);
+    setPendingDemote(usuari);
+  }
+
   const isLoading = usuarisQuery.isLoading || categoriesQuery.isLoading;
   const isEmpty = usuarisQuery.isSuccess && usuaris.length === 0;
   const usuarisErrorMessage = usuarisQuery.error instanceof ApiError
@@ -568,6 +605,15 @@ export function UsuarisPage() {
         </div>
       ) : null}
 
+      {/* Selector principal d'administradors: per defecte, només els usuaris que
+          no ho són (els administradors es filtren al backend). */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <UsuarisAdminSelector
+          value={filters.admin}
+          onChange={(admin) => handleFiltersChange({ ...filters, admin })}
+        />
+      </div>
+
       <UsuarisFilters
         filters={filters}
         cercaInput={filters.cerca}
@@ -647,7 +693,7 @@ export function UsuarisPage() {
                   <th scope="col" className="px-5 py-3">Usuari</th>
                   <th scope="col" className="px-5 py-3 text-right">Pagaments</th>
                   <th scope="col" className="w-12 px-2 py-3">
-                    <span className="sr-only">Promou a administrador</span>
+                    <span className="sr-only">Rol d’administrador</span>
                   </th>
                   <th scope="col" className="w-12 px-2 py-3">
                     <span className="sr-only">Elimina</span>
@@ -701,7 +747,11 @@ export function UsuarisPage() {
                         </div>
                       </td>
                       <td className="w-12 px-2 py-4 align-middle">
-                        <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                        {usuari.admin ? (
+                          <DemoteAdminButton usuari={usuari} onClick={() => requestDemote(usuari)} />
+                        ) : (
+                          <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                        )}
                       </td>
                       <td className="w-12 px-2 py-4 align-middle">
                         <DeleteIconButton
@@ -753,7 +803,11 @@ export function UsuarisPage() {
                       label={`Vés als pagaments de ${displayName} a la pàgina de pagaments`}
                       onClick={() => goToPagamentsPage(usuari)}
                     />
-                    <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                    {usuari.admin ? (
+                      <DemoteAdminButton usuari={usuari} onClick={() => requestDemote(usuari)} />
+                    ) : (
+                      <PromoteAdminButton usuari={usuari} onClick={() => requestPromote(usuari)} />
+                    )}
                   </div>
                   <div className="mt-2 flex items-center justify-end border-t border-muted pt-2">
                     <DeleteIconButton
@@ -837,6 +891,42 @@ export function UsuarisPage() {
           onCancel={() => {
             setPendingPromote(null);
             setPromoteError(null);
+          }}
+        />
+      ) : null}
+
+      {pendingDemote ? (
+        <ConfirmDialog
+          title="Degradar l’administrador"
+          message={
+            <>
+              <p>
+                Vols deixar de ser administrador{' '}
+                <strong className="text-text">
+                  {pendingDemote.numeroSoci ?? pendingDemote.emailPrincipal}
+                </strong>
+                {pendingDemote.nom ? ` (${getUsuariDisplayName(pendingDemote)})` : ''}?
+              </p>
+              <ul className="mt-2 list-disc pl-5">
+                <li>Tornarà a aparèixer a la llista d’usuaris i es podrà facturar.</li>
+                <li>Es podrà tornar a promoure a administrador quan vulguis.</li>
+              </ul>
+              {demoteError ? (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-900"
+                >
+                  {demoteError}
+                </p>
+              ) : null}
+            </>
+          }
+          confirmLabel="Degrada l’administrador"
+          isPending={demoteMutation.isPending}
+          onConfirm={() => demoteMutation.mutate(pendingDemote)}
+          onCancel={() => {
+            setPendingDemote(null);
+            setDemoteError(null);
           }}
         />
       ) : null}
@@ -933,6 +1023,7 @@ export function UsuarisPage() {
           }}
           onUpdated={handleUpdated}
           onRequestPromote={requestPromote}
+          onRequestDemote={requestDemote}
         />
       ) : null}
     </div>

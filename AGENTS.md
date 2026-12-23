@@ -216,19 +216,19 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - `AdminClaimsService` (`src/services/adminClaims.service.ts`) caches the admin UIDs in memory for 5 minutes so listing users does not enumerate all Firebase users on every request. The cache lives at **module level** (not in the instance) and the module exports the shared instance `adminClaimsService`: all the services (`categoria`, `usuari`, `pagament`) use it, so there is **one** enumeration per 5 minutes and the invalidation reaches every list.
   - Because `Usuari.firebaseUid` is nullable, the database filter must be `OR: [{ firebaseUid: null }, { firebaseUid: { notIn: [...] } }]`: a plain `notIn` drops users that have never logged in with Google (SQL `NULL NOT IN (...)` is `NULL`).
 
-## Promoting a user to administrator
+## Changing the administrator role (promotion and demotion)
 
 - `POST /api/auth/set-admin` (`adminOnly`) sets the Firebase `admin` claim of a user and **validates the final state** (`AuthService.setAdmin()`):
   - The user must **exist in the database** (`UsuariRepository.findByFirebaseUid()`): the claim lives in Firebase but the row is what the app uses. Otherwise HTTP 400 (`No s'ha trobat cap usuari amb aquest identificador de Firebase.`).
-  - The user must **not have payments** (`Un usuari amb pagaments no es pot convertir en administrador.`): an admin is never billed, so its receipts would be orphaned.
-  - The user must **not have a category** (`Un usuari amb categoria no es pot convertir en administrador.`): admins do not appear in the lists, so the category would be lost.
   - The validation runs **before** touching Firebase, so a rejected promotion never calls `setCustomUserClaims`.
-  - After a successful promotion the service calls `adminClaimsService.invalidate()`: the lists filter the admins with that cache, and without the invalidation the change would not be seen until the 5 minutes expire.
+  - After a successful change the service calls `adminClaimsService.invalidate()`: the lists filter the admins with that cache, and without the invalidation the change would not be seen until the 5 minutes expire.
+- The body is `SetAdminDTO` (`{ firebaseUid, admin? }`): `admin: true` (or omitted) **promotes**, `admin: false` **demotes** (it removes the claim).
+  - **Promotion** has two extra rules: the user must **not have payments** (`Un usuari amb pagaments no es pot convertir en administrador.`): an admin is never billed, so its receipts would be orphaned; and it must **not have a category** (`Un usuari amb categoria no es pot convertir en administrador.`): admins do not appear in the lists, so the category would be lost.
+  - **Demotion has no restrictions**: the user simply stops being an admin and goes back to the users list as a regular member (with its receipts and its category, if it has them).
 - The claim only reaches the **promoted user's** token when it is refreshed (the Firebase SDK caches the ID token for about an hour, or until the user signs in again). It is not a problem for the admin who promotes: the promoted user is somebody else.
-- The endpoint only **promotes**; there is no endpoint to revoke the claim.
-- `tests/integration/auth.test.ts` covers the three rejections and the successful promotion (with Firebase mocked), and checks that the cache is invalidated.
+- `tests/integration/auth.test.ts` covers the three rejections, the successful promotion and the demotion (with Firebase mocked), and checks that the cache is invalidated.
 
-## The button that promotes a user to administrator
+## The buttons that change the administrator role
 
 - The button lives in the **users table** (a narrow column between the payments and the delete ones) and in the **header of the user dialog** (`UsuariDialog`).
 - The rules are **duplicated in the frontend** (`getPromoteAdminBlockedReason()` in `src/lib/usuari.ts`) so the button can be disabled with an explanation, without a round trip. The backend applies the same rules (`AuthService.setAdmin()`), so the frontend never blocks a valid promotion.
@@ -271,6 +271,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - `numeroSoci` — the **exact** member number (the same split as in the payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
+  - `admin` — `true` returns only the **administrators**, `false` (the default, also when it is omitted) only the users that are **not** administrators, and `all` everybody. The admin status lives only in the Firebase `admin` claim, so the service resolves it with `AdminClaimsService.getAdminUids()` (the cached UIDs) and never with a column of the database.
   - `dataInscripcioInici`/`dataInscripcioFi`, `dataBaixaInici`/`dataBaixaFi`, `dataAltaProvaInici`/`dataAltaProvaFi`, `dataNaixementInici`/`dataNaixementFi` — inclusive `YYYY-MM-DD` ranges. Both bounds are optional and independent; an empty bound is not applied. `Inici` must be `<= Fi` and `Fi` must not be in the future (violations return HTTP 400).
     - Users whose date field is `null` are excluded as soon as a filter on that field is active.
 - Date boundaries are computed in **`Europe/Madrid`** (`src/config/timezone.ts`, `src/utils/zoned-date.ts`): `Inici` is 00:00:00.000 and `Fi` is 23:59:59.999 of that day, so a record stored at 23:30 UTC belongs to the next local day.
@@ -326,7 +327,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
   - The **seasons** → each one is a chip with a ✕ that calls `PATCH /api/quotaConfigs/removeTemporades/{id}`, and a form with the two years adds one with `PATCH /api/quotaConfigs/addTemporades/{id}`. The year inputs reuse `sanitizeYear()`.
 - The name is unique: a duplicate returns HTTP 400 with `Ja existeix una quota amb el nom «X».` (the service translates the Prisma `P2002` error), and an unknown id returns `QuotaConfig no trobada.` (Prisma `P2025`).
 - `removeTemporades` answers `{ quotaConfig, removed, notFound, message }`: seasons that were not applied are reported in `notFound` instead of failing.
-- After any change the frontend invalidates the base query key, so the list is refetched.
+- After any change the frontend invalidates the base query key, so the list is refetched. It **also invalidates `['pagaments']`** (with `refetchType: 'all'`): the payments list shows the **name of the quota**, so a renamed quota would keep showing the old name.
 
 ## Deleting quota configs
 
@@ -382,6 +383,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 ## The users table
 
+- Above the filters panel there is the **admin selector** (`UsuarisAdminSelector`, a thin wrapper over the shared `EstatSelector`): *No administradors* (the default, the same list as before), *Administradors* and *Tots*. It is written to the URL as `admin=true|false|all` (the default is not written).
 - The **trainer** flag is **not** a column of the table: it is edited only from the user dialog. `UsuariEditForm` has it as its **first field**, a `checkbox` ("Entrenador") with the `RunnerIcon` (`src/components/icons.tsx`) next to the label, using the same aligned pattern as the "Vençuts" filter (`flex min-h-11 items-center gap-3`).
   - The form sends `entrenador` in the `PATCH /api/usuaris/update/{id}` body (`UpdateUsuariDTO.entrenador`), so ticking it makes the user a trainer and unticking it removes the flag (there is no `null`).
   - The `ToggleSwitch` component keeps only its original look (green/red with the white knob), used by the quota configs.
@@ -395,6 +397,7 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - The secondary line of each row (desktop and mobile card) is **`numeroSoci` · `Categoria`** (`getSecondaryLine()` in `UsuarisPage`), so the club member number is always visible in the list.
 - At the **far right** of the row there are two shared icon buttons: the receipt (`src/components/ui/PaymentsIconButton.tsx`), which opens the user's payments dialog, and the chevron (`src/components/ui/PaymentsPageIconButton.tsx`), which goes to `/pagaments?numeroSoci=<numeroSoci>`.
 - The **promote to administrator** button is a shield with a check (`ShieldCheckIcon` in `src/components/icons.tsx`, the button in `src/components/ui/PromoteAdminIconButton.tsx` and the domain wrapper in `src/components/usuaris/PromoteAdminButton.tsx`). It sits in a narrow column **between the payments and the delete** ones, and it is also in the **header of the user dialog** (`UsuariDialog`), next to the close button.
+- The **demote** button is the same column with a shield with a cross (`ShieldXIcon`, `src/components/ui/DemoteAdminIconButton.tsx` and `src/components/usuaris/DemoteAdminButton.tsx`): it is shown **instead of** the promotion button when the user is an admin (`usuari.admin`). It is disabled (with the reason in the `title`) when the user has no Firebase account (there is no claim to remove).
   - It is **disabled** (with the reason in the `title`) when the user cannot be promoted: `getPromoteAdminBlockedReason()` in `src/lib/usuari.ts` replicates the backend rules (no Firebase account, has payments, has a category).
   - The **confirmation dialog is in the page** (`UsuarisPage`), not nested inside the user dialog: the page owns the mutation, the `ConfirmDialog` and the error message. Two sibling modal dialogs are the safe pattern (a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer).
   - On success the page closes the user dialog, shows the message and calls `invalidateUsuarisDependents()`: a promoted user **disappears from the lists** (the admins are not shown) and the category counters change.

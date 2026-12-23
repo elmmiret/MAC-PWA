@@ -548,6 +548,48 @@ describe('Llista paginada d’usuaris', { skip: hiHaBaseDeDadesDeProves ? false 
         }
     });
 
+    it('filtra per administradors', async () => {
+        const original = AdminClaimsService.prototype.getAdminUids;
+        AdminClaimsService.prototype.getAdminUids = async () => new Set<string>(['firebase-usr-lista-1']);
+
+        try {
+            // L'usuari administrador té compte de Google: cal assignar-li'n.
+            await prisma.usuari.update({
+                where: { id: 'usr-lista-1' },
+                data: { firebaseUid: 'firebase-usr-lista-1' },
+            });
+
+            // Per defecte, només els usuaris que no són administradors.
+            const perDefecte = await service.obtenirUsuarisPaginats({ limit: 10, filters: {} });
+            assert.equal(perDefecte.total, 2);
+            assert.ok(!perDefecte.data.some((usuari) => usuari.id === 'usr-lista-1'));
+
+            // Només els administradors.
+            const nomésAdmins = await service.obtenirUsuarisPaginats({
+                limit: 10,
+                filters: { admin: true },
+            });
+            assert.equal(nomésAdmins.total, 1);
+            assert.equal(nomésAdmins.data[0]?.id, 'usr-lista-1');
+            // El DTO informa de l'estat real d'administrador.
+            assert.equal(nomésAdmins.data[0]?.admin, true);
+
+            // Tots els usuaris, amb i sense ser administradors.
+            const tots = await service.obtenirUsuarisPaginats({
+                limit: 10,
+                filters: { admin: 'all' },
+            });
+            assert.equal(tots.total, 3);
+            assert.equal(tots.data.filter((usuari) => usuari.admin).length, 1);
+        } finally {
+            AdminClaimsService.prototype.getAdminUids = original;
+            await prisma.usuari.update({
+                where: { id: 'usr-lista-1' },
+                data: { firebaseUid: null },
+            });
+        }
+    });
+
     it('rebutja un cursor que no existeix', async () => {
         await assert.rejects(
             () => service.obtenirUsuarisPaginats({ limit: 10, cursor: '9999', filters: {} }),

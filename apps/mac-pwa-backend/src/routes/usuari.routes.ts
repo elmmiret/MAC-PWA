@@ -168,6 +168,15 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *         description: >
  *           true només retorna usuaris sense categoria. Si s'omet o és false no es filtra per aquest camp.
  *       - in: query
+ *         name: admin
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: ['true', 'false', 'all']
+ *         description: >
+ *           Filtre d'administradors: «true» només els administradors, «false» només
+ *           els que no ho són (per defecte) i «all» tots.
+ *       - in: query
  *         name: dataInscripcioInici
  *         required: false
  *         schema:

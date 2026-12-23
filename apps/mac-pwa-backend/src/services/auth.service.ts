@@ -117,7 +117,9 @@ export class AuthService implements IAuthService {
         return this.mapToOperacioUsuariResponseDTO('Sessió tancada correctament.');
     }
 
-    async setAdmin(dto: SetAdminDTO): Promise<void> {
+    // Promou un usuari a administrador (admin = true, per defecte) o li treu el
+    // claim (admin = false). Retorna el missatge per a la resposta.
+    async setAdmin(dto: SetAdminDTO): Promise<string> {
         if (!dto.firebaseUid) {
             throw new Error('El firebaseUid és obligatori.');
         }
@@ -127,6 +129,19 @@ export class AuthService implements IAuthService {
         const usuari = await this.repository.findByFirebaseUid(dto.firebaseUid);
         if (!usuari) {
             throw new Error('No s\'ha trobat cap usuari amb aquest identificador de Firebase.');
+        }
+
+        // Degradar un administrador no té restriccions: deixa de ser-ho i torna a
+        // la llista d'usuaris com unsoci més (amb els seus rebuts i la seva
+        // categoria, si en té).
+        if (dto.admin === false) {
+            await firebaseAdmin.auth().setCustomUserClaims(dto.firebaseUid, { admin: false });
+
+            // Les llistes filtren els administradors amb aquesta cache: sense
+            // invalidar-la, el canvi no es veu fins que passi el temps de vida.
+            this.adminClaimsService.invalidate();
+
+            return 'L\'usuari ja no és administrador.';
         }
 
         // Un administrador no cobra rebuts ni té categoria: es queda fora de les
@@ -144,5 +159,7 @@ export class AuthService implements IAuthService {
         // Les llistes filtren els administradors amb aquesta cache: sense
         // invalidar-la, el canvi no es veu fins que passi el temps de vida.
         this.adminClaimsService.invalidate();
+
+        return 'L\'usuari s\'ha convertit en administrador.';
     }
 }

@@ -5,6 +5,7 @@ import { UsuariAvatar } from './UsuariAvatar';
 import { UsuariDetails } from './UsuariDetails';
 import { UsuariEditForm } from './UsuariEditForm';
 import { PromoteAdminButton } from './PromoteAdminButton';
+import { DemoteAdminButton } from './DemoteAdminButton';
 
 interface UsuariDialogProps {
   usuari: UsuariResponseDTO;
@@ -16,9 +17,11 @@ interface UsuariDialogProps {
   onUpdated: (usuari: UsuariResponseDTO) => void;
   // Se pide la promoción a administrador (la página muestra la confirmación).
   onRequestPromote: (usuari: UsuariResponseDTO) => void;
+  // Se pide la degradación de administrador (la página muestra la confirmación).
+  onRequestDemote: (usuari: UsuariResponseDTO) => void;
 }
 
-export function UsuariDialog({ usuari, categoryName, initialMode, notice, onClose, onUpdated, onRequestPromote }: UsuariDialogProps) {
+export function UsuariDialog({ usuari, categoryName, initialMode, notice, onClose, onUpdated, onRequestPromote, onRequestDemote }: UsuariDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initialMode);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -63,7 +66,11 @@ export function UsuariDialog({ usuari, categoryName, initialMode, notice, onClos
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <PromoteAdminButton usuari={usuari} onClick={() => onRequestPromote(usuari)} />
+          {usuari.admin ? (
+            <DemoteAdminButton usuari={usuari} onClick={() => onRequestDemote(usuari)} />
+          ) : (
+            <PromoteAdminButton usuari={usuari} onClick={() => onRequestPromote(usuari)} />
+          )}
           <button
             type="button"
             aria-label="Tanca la finestra"

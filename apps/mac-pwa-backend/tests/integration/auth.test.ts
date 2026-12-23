@@ -251,6 +251,22 @@ describe('Promoció a administrador', { skip: hiHaBaseDeDadesDeProves ? false : 
         assert.equal(invalidacions, invalidadesAbans + 1);
     });
 
+    it('degrada un administrador sense restriccions', async () => {
+        const invalidadesAbans = invalidacions;
+
+        // La degradació no mira els rebuts ni la categoria: l'usuari torna a
+        // ser un soci més.
+        const message = await service.setAdmin({
+            firebaseUid: `firebase-${USUARI_AMB_PAGAMENT}`,
+            admin: false,
+        });
+
+        assert.match(message, /ja no és administrador/);
+        assert.equal(setCustomUserClaims.mock.callCount(), 1);
+        assert.deepEqual(setCustomUserClaims.mock.calls[0]?.arguments[1], { admin: false });
+        assert.equal(invalidacions, invalidadesAbans + 1);
+    });
+
     it('exigeix el firebaseUid', async () => {
         await assert.rejects(
             () => service.setAdmin({ firebaseUid: '' }),

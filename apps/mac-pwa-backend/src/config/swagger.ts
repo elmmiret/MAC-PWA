@@ -40,7 +40,11 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         firebaseUid: {
                             type: 'string',
-                            description: 'Firebase UID de l\'usuari que es vol promoure a administrador.',
+                            description: 'Firebase UID de l\'usuari que es vol promoure (o degradar) a administrador.',
+                        },
+                        admin: {
+                            type: 'boolean',
+                            description: 'true (per defecte) promou l\'usuari; false li treu el rol d\'administrador.',
                         },
                     },
                 },
@@ -762,6 +766,7 @@ const options: swaggerJSDoc.Options = {
                         cerca: { type: 'string', maxLength: 100, description: 'Text lliure (nom, cognoms o número de soci).' },
                         entrenador: { type: 'boolean', description: 'true només retorna entrenadors.' },
                         senseCategoria: { type: 'boolean', description: 'true només retorna usuaris sense categoria.' },
+                        admin: { type: 'string', enum: ['true', 'false', 'all'], description: 'Filtre d\'administradors: true només els administradors, false només els que no ho són i all tots. Per defecte, false.' },
                         dataInscripcioInici: { type: 'string', format: 'date', nullable: true },
                         dataInscripcioFi: { type: 'string', format: 'date', nullable: true },
                         dataBaixaInici: { type: 'string', format: 'date', nullable: true },

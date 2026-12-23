@@ -176,6 +176,10 @@ export function QuotesConfigPage() {
 
     // La llista es torna a demanar perquè el nom i les temporades canvien el contingut.
     void queryClient.invalidateQueries({ queryKey: quotaConfigsBaseQueryKey });
+
+    // Els pagaments mostren el nom de la quota: si canvia de nom, la llista de
+    // pagaments ha de mostrar el nou (també el detall d'un rebut).
+    void queryClient.invalidateQueries({ queryKey: ['pagaments'], refetchType: 'all' });
   }
 
   function handleShowInactives() {
