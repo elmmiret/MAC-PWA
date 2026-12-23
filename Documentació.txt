@@ -40,20 +40,18 @@
 
 -------------------------------------------- COSES PER FER: ------------------------------------------------
 
-- Fer FRONTEND per a registrar (administradors) i iniciar sessio (usuaris). Des d'on s'haurà de gestionar el pop up de Google. Fer servir patrò bLoc.
+- DONE ---> Fer FRONTEND per a registrar (administradors) i iniciar sessio (usuaris). Des d'on s'haurà de gestionar el pop up de Google.
  ---El frontend debe iniciar sesión con Google mediante Firebase Client SDK y enviar el firebaseToken a /api/auth/google.
 
-- Fer que un admin pugui editar TOT el perfil d'un Usuari, menys ids i el correu principal.
+- DONE ---> Fer que un admin pugui editar TOT el perfil d'un Usuari, menys ids i el correu principal.
 
 - Implementar imatge de perfil, imatges de noticies, etc. amb Firebase Storage. (falta la lógica de pujada/lectura y les regles de seguretat de Storage)
-- Probar d'implementar la recuperació de la contrassenya, però si només es pot accedir amb Google, em sembla que no caldrà). eliminar /register vamos, demanar al chat
+- NOT TO BE DONE ---> Probar d'implementar la recuperació de la contrassenya, però si només es pot accedir amb Google, em sembla que no caldrà). eliminar /register vamos, demanar al chat
 
 - Afegir atribut 'descompteAplicat' a Pagament ?????
 - Si l'USUARI del PAGAMENT d'una quota tipus SOCI es menor (estrictament) de 18 anys, se li descompta el 50% del preuBase (si te data dataNaixement assignada, sino no se li aplica res)
 
-- ERROR: [0] The `fromJSON` method is deprecated. Please use the `JWT` constructor instead. For more details, see https://cloud.google.com/docs/authentication/external/externally-sourced-credentials.
-
-- Afegir endpoint POST /api/usuaris/:id/promoure-admin, per a fer administrador a un Usuari acabat de registrar.
+- DONE ---> Afegir endpoint POST /api/usuaris/:id/promoure-admin, per a fer administrador a un Usuari acabat de registrar.
 - DONE ---> Atribut de QuotaConfig temporadesAplicada ha d'estar en ordre descendent, tenint com a referència el primer any.
 
 - DONE ---> Aplicar PAGINACIÓ als endpoints que poden retornar moltes dades (fet per a Usuaris, queda per a Pagaments de cada Usuari, Pagaments en total per a l'admin, QuotesConfig, Rankings (potser), etc.)
@@ -70,7 +68,7 @@
 
 - QuotaConfig li falta implementar:
     - DONE ---> FILTER: treure el filtre 'Data de creació' i afegir filtre 'Nom' (filtrar per nom)
-    - DELETE de més d'una QuotaConfig sense pagaments associats
+    - DONE ---> DELETE de més d'una QuotaConfig sense pagaments associats
     - DONE ---> ADD temporades
     - DONE ---> REMOVE temporades                 ---> panell EDIT de la QuotaConfig
     - DONE ---> EDIT el nom de la QuotaConfig
@@ -97,7 +95,7 @@
     - DONE ---> Posar filtre per nom i numeroSoci al conciliar una Remesa, per no haber de baixar a tot (la llista ha de ser paginada, que no se si ho es)
     - DONE ---> Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
     - DONE ---> (Segons indicacions del club, no ha d'haber res per a gestionar aquests Usuaris 'extra') Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
-    - Implementació de la generació dels archius XML. Abans caldrà:
+    - DONE ---> Implementació de la generació dels archius XML. Abans caldrà:
         - DONE ---> Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
         - DONE ---> Al editar un Usuari, si es menor, les 4 o 5 dades del tutor no poden quedar buides (van en pack) i, si no es menor, l'IBAN mai pot ser buit
 
@@ -118,15 +116,18 @@
     - DONE ---> Arreglar DNI/NIF del schema, perque es el mateix.
     - DONE ---> Boto per a fer a un Usuari admin (ha de ser un Usuari sense Pagaments y sense Categoria assignada, es a dir, sense dades)
     - DONE ---> Arreglar filtres
+    -DONE ---> Al dialog amb la informació d'un Pagament, que la estructura sigui la mateixa pero vull que els atributs relacionats tinguin un titol per a saber de que son.
 
-    -Afegir tests unitaris
+    -Afegir tests d'integració per a totes les classes de l'aplicació (menys per a Prova, AtletaRanking i Ranking, perque encara no esta ben implementat) i tots els seus casos d'us.
     -Al registrar un Usuari, just al fer click al boto de registrar, que en comptes de redirigir a la pagina principal o al que actualment redirigeixi, que aparegui el dialog per a editar l'Usuari primer (per a editar algun camp de l'Usuari que no s'ha pogut omplir amb el registre). Quan es tanqui o es guardi l'edició d'aquest dialog d'edició de l'Usuari just despres de registrarlo, que redirigeixi a la pagina d'Usuaris, que es a la que anteriorment estaba l'Usuari (crec que es el comportament actual)
-    -DONE ---> Al dialog amb la informació d'un Pagament, que la estructura sigui la mateixa pero vull que els atributs relacionats tinguin un titol per a saber de que son. Per exemple, amb l'estrcutra actual, vull tots els atributs relacionats amb el Pagament juntes i amb una fila al damunt seu amb el text 'Pagament', el mateix amb la seva Categoria, etc. Ja que estas, vull que apliquis el mateix per al dialog d'informació dels Usuaris, que agrupis els atributs i posis un titol a la seccio. També vull que eliminis els ids del dialog de informació del Pagament, no vull que apareguin.
-    - Mirar quins atributs treure dels dialog d'informacio de Usuaris i Pagaments.
-    - Llista de Pagaments quan s'ha iniciat sessio sense ser admin NO TE PAGINACIO, /api/pagaments/me ha de tenir paginació, fer un nou endpoint /api/pagaments/me/paginated per a obtenirlos. Aquest nou endpoint l'ha de poguer executar l'Usuari que ha iniciat sessió i també ha de poder filtrar els Pagaments de l'Usuari.
-
+    - Treure o editar els seguents atributs del dialog d'informacio d'Usuaris:
+        - Usuaris: eliminar identificador, eliminar UID de firebase, Usuari familiar id (renombrarlo a 'Usuari familiar' i que aparegui el nom complet de l'Usuari familiar), eliminar imatge de perfil URL, Categoria ID (que passi a dir-se 'Categoria' i que aparegui el nom de la Categoria (SUB_20, SUB_8, etc.)), eliminar Pagaments IDs.
+    - Llista de Pagaments quan s'ha iniciat sessio sense ser admin NO TE PAGINACIO, /api/pagaments/me ha de tenir paginació, fer un nou endpoint /api/pagaments/me/paginated per a obtenirlos. Aquest nou endpoint l'ha de poguer executar l'Usuari que ha iniciat sessió i també ha de poder filtrar els Pagaments del propi Usuari. Vull que es pugui filtrar per: filtres de damunt dels filtres (Tots, Pendent, En remesa, Pagat, Retornat, Anul·lat; amb Tots seleccionat per defecte), ara els filtres desplegables: tipus de quota, metode de pagament, període facturat, venciment (només els vençuts), i les tres dates amb inici i fi (data venciment, data creació, data pagament). Estructura els filtres per seccions, com els filtres de les taules d'Usuaris i de Pagaments.
+    - Quan s'edita alguna fila d'alguna taula de l'aplicació, que es faci refresh de les dades de les taules, perque sino s'ha de fer refresh a ma per a que els filtres tinguin en compte les noves dades. A a taula de Pagaments ja s'actualitza la taula quan s'edita una dada, per a la taula d'Usuaris no (aixi que per aixo, quan un filtre esta aplicat i s'edita un cap d'un Usuari que afecta a aquest filtre, si fa que l'Usuari ja no apareixi a la taula (hauria de fer-ho), aquest segueix apareixent perque les dades no s'han refrescat)
+    - Als filtres de la taula d'Usuaris, a la seccio 'Categoria' i entre 'mètode de pagament' i 'nomes entrenadors', vull un altre cuadrat selector com el de 'nomes entrenadors', que tingui el text 'administradors' i que si no esta seleccionat mostra la taula d'Usuaris normal, pero si està seleccionat NOMÉS mostra els Usuaris administradors. Aixi els admins poden veure quins Usuaris admin hi ha i gestionarlos. En les files quan aquest filtre esta actiu, com nomes es mostren admins, aquests no poden tenir Pagaments, pel que vull que els dos botons de la columna Pagaments estiguin desactivats (en Categoria que posi 'Sense Categoria', que crec que es el que ha passa). Tambe vull que on hi ha ara el boto per a promoure a administrador, sigui el mateix pero per a fer que un admin deixi de ser administrador (pots cambiar la icona per a que sigui diferent a la de promoure administrador). La resta de la fila que sigui igual a la d'un Usuari normal.
     - Arreglar el responsiveness de tota l'aplicació (taules no es visualitzen correctament, la estructura a vegades no es correcta o es demonta molt...)
-    - Service Workers per a la PWA.
+    - Service Workers per a la PWA. Comentam que es el que esta fet, el que falta per implementar i quin es el pla a seguir per a tenir la PWA totalment funcional.
+
     - Implementar Rankings i Noticies (i Prova):
         - Nous atributs
         - Paginació per a obtenir tots els rankings i noticies
