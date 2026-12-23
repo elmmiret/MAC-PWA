@@ -7,6 +7,10 @@ const userInclude = {
     // Es porta l'estat dels pagaments per poder comptar els pendents (veure
     // UsuariResponseDTO.pagamentsPendents) sense fer una consulta per usuari.
     pagaments: { select: { id: true, estat: true } },
+    // El tipus de la categoria (SUB_20…) i el nom del familiar: l'administrador
+    // necessita la informació llegible, no els identificadors.
+    categoria: { select: { tipus: true } },
+    usuariFamiliar: { select: { nom: true, cognom1: true, cognom2: true, numeroSoci: true } },
 } satisfies Prisma.UsuariInclude;
 
 export type UsuariWithPayments = Prisma.UsuariGetPayload<{

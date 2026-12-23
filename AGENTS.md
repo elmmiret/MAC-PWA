@@ -373,7 +373,11 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
-- The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
+- The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Contacte*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
+- **The technical identifiers are not shown** in the user dialog: `id`, `firebaseUid`, `usuariFamiliarId`, `imatgePerfil`, `categoriaId` and `pagamentIds` are not in any group, and neither is `admin` (in the users list it is always false, because the administrators are filtered out). They stay in the DTO (and in `USUARI_FIELD_LABELS`), but they are not displayed.
+  - The two readable counterparts come from the DTO: `categoriaTipus` (e.g. `SUB_20`) and `usuariFamiliarNom` (the full name of the family member). Both are mapped by `UsuariService` and `AuthService`, and the repository includes them (`categoria: { select: { tipus: true } }` and `usuariFamiliar: { select: { nom, cognom1, cognom2, numeroSoci } }`).
+  - `buildUsuariNom()` (`src/utils/nom-usuari.ts`) builds the full name of a user (the parts that are not empty are joined with a space) and returns `null` when there is no name at all.
+  - `UsuarisPage.getCategoryName()` uses `categoriaTipus` and only falls back to the map of categories if the type is missing.
 - Both dialogs (the user and the payment) render their fields with the **shared component** `src/components/ui/DetallGroups.tsx`: each group is a section with its title (`DetallSectionTitle`) and its fields are rows (`grid gap-1 px-5 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]`) inside a `<dl className="divide-y divide-muted">`.
 
 ## The users table

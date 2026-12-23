@@ -92,7 +92,7 @@ export function UsuariDialog({ usuari, categoryName, initialMode, notice, onClos
           <UsuariEditForm usuari={usuari} onSaved={handleSaved} onCancel={() => setMode('view')} />
         ) : (
           <>
-            <UsuariDetails usuari={usuari} categoryName={categoryName} />
+            <UsuariDetails usuari={usuari} />
             <div className="flex justify-end border-t border-muted p-5 sm:px-6">
               <button
                 type="button"

@@ -87,6 +87,11 @@ describe('Registre d’usuaris', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU
         assert.equal(usuari.firebaseUid, null);
         // La categoria oficial li toca per any de naixement.
         assert.equal(usuari.categoriaId, CATEGORIA_AUTO);
+        // El tipus de la categoria és el que es mostra a l'administrador.
+        assert.equal(usuari.categoriaTipus, 'SUB_20');
+        // Encara no té familiar.
+        assert.equal(usuari.usuariFamiliarId, null);
+        assert.equal(usuari.usuariFamiliarNom, null);
         // L'usuari encara no té rebuts.
         assert.deepEqual(usuari.pagamentIds, []);
         assert.equal(usuari.pagamentsPendents, 0);
@@ -566,7 +571,7 @@ describe('Altres operacions sobre els usuaris', { skip: hiHaBaseDeDadesDeProves 
     });
 
     it('assigna un usuari familiar a Various', async () => {
-        await creaUsuari(prisma, { id: 'usr-reg-1', numeroSoci: '4002' });
+        await creaUsuari(prisma, { id: 'usr-reg-1', numeroSoci: '4002', nom: 'Marta', cognom1: 'Puig', cognom2: 'Roca' });
         await creaUsuari(prisma, { id: 'usr-reg-2', numeroSoci: '4003' });
 
         const resultat = await service.setFamiliar('usr-reg-1', { usuariIds: ['usr-reg-2'] });
@@ -576,6 +581,11 @@ describe('Altres operacions sobre els usuaris', { skip: hiHaBaseDeDadesDeProves 
 
         const familiar = await prisma.usuari.findUnique({ where: { id: 'usr-reg-2' } });
         assert.equal(familiar?.usuariFamiliarId, 'usr-reg-1');
+
+        // El DTO porta el nom del familiar (no només l'identificador).
+        const actualitzat = await service.obtenirUsuariPerId('usr-reg-2');
+        assert.equal(actualitzat.usuariFamiliarId, 'usr-reg-1');
+        assert.equal(actualitzat.usuariFamiliarNom, 'Marta Puig Roca');
     });
 
     it('rebutja una relació familiar circular o cap a un mateix', async () => {

@@ -94,6 +94,8 @@ export interface UsuariResponseDTO {
     entrenador: boolean;
     admin: boolean;
     usuariFamiliarId: string | null;
+    // Nom complet del familiar (llegible, en lloc de l'identificador).
+    usuariFamiliarNom: string | null;
     emailPrincipal: string;
     imatgePerfil: string | null;
     emailSecundari: string | null;
@@ -131,6 +133,8 @@ export interface UsuariResponseDTO {
     // Data de signatura del mandat de domiciliació.
     dataSignaturaMandat: string | null;
     categoriaId: string | null;
+    // Tipus de la categoria (llegible, per exemple SUB_20).
+    categoriaTipus: string | null;
     pagamentIds: string[];
     // Nombre de pagaments en estat PENDENT de l'usuari.
     pagamentsPendents: number;

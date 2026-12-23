@@ -3,20 +3,20 @@ import { formatDate, formatDateTime } from './format';
 
 // Els camps de l'usuari, agrupats en seccions. Cada secció té el seu títol al
 // diàleg d'informació. L'ordre dels camps dins d'un grup és el del DTO.
+//
+// Els identificadors tècnics (id, firebaseUid, usuariFamiliarId, imatgePerfil,
+// categoriaId i pagamentIds) **no es mostren**: no serveixen a l'administrador.
+// On el seu lloc hi ha la versió llegible (categoriaTipus i usuariFamiliarNom).
+// El camp `admin` tampoc: a la llista d'usuaris sempre és fals, perquè els
+// administradors no hi apareixen.
 export const USUARI_DETALL_GROUPS = [
   {
     title: 'Identificació',
-    fields: [
-      'numeroSoci',
-      'id',
-      'firebaseUid',
-      'usuariFamiliarId',
-      'emailPrincipal',
-      'emailSecundari',
-      'imatgePerfil',
-      'telefonPrincipal',
-      'telefonSecundari',
-    ],
+    fields: ['numeroSoci', 'usuariFamiliarNom'],
+  },
+  {
+    title: 'Contacte',
+    fields: ['emailPrincipal', 'emailSecundari', 'telefonPrincipal', 'telefonSecundari'],
   },
   {
     title: 'Dades personals',
@@ -36,7 +36,7 @@ export const USUARI_DETALL_GROUPS = [
   },
   {
     title: 'Club i inscripció',
-    fields: ['categoriaId', 'entrenador', 'admin', 'dataInscripcio', 'dataBaixa', 'dataAltaProva'],
+    fields: ['categoriaTipus', 'entrenador', 'dataInscripcio', 'dataBaixa', 'dataAltaProva'],
   },
   {
     title: 'Dades bancàries',
@@ -51,7 +51,7 @@ export const USUARI_DETALL_GROUPS = [
   },
   {
     title: 'Pagaments',
-    fields: ['pagamentsPendents', 'pagamentIds'],
+    fields: ['pagamentsPendents'],
   },
   {
     title: 'Registre',
@@ -66,6 +66,7 @@ export const USUARI_FIELD_LABELS = {
   entrenador: 'Entrenador',
   admin: 'Administrador',
   usuariFamiliarId: 'Usuari familiar (ID)',
+  usuariFamiliarNom: 'Usuari familiar',
   emailPrincipal: 'Correu principal',
   imatgePerfil: 'Imatge de perfil (URL)',
   emailSecundari: 'Correu secundari',
@@ -98,6 +99,7 @@ export const USUARI_FIELD_LABELS = {
   idMandat: 'Número de mandat',
   dataSignaturaMandat: 'Data de signatura del mandat',
   categoriaId: 'Categoria (ID)',
+  categoriaTipus: 'Categoria',
   pagamentIds: 'Pagaments (IDs)',
   pagamentsPendents: 'Pagaments pendents',
   createdAt: 'Data de creació',

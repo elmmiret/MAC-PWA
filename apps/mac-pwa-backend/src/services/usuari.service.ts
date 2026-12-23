@@ -6,6 +6,7 @@ import { buildUsuariWhere } from './usuariFilters.service.js';
 import { InvalidCursorError } from '../utils/errors.js';
 import { isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
 import { isMinor } from '../utils/age.js';
+import { buildUsuariNom } from '../utils/nom-usuari.js';
 import { firebaseAdmin } from '../config/firebase.js';
 import { MAX_DNI_LENGTH, MAX_IBAN_LENGTH, MAX_NOM_LENGTH, MAX_SEPA_ID_LENGTH } from '../config/sepa.js';
 import { normalizeIban, validarIban } from '../utils/sepa/iban.js';
@@ -43,6 +44,10 @@ export class UsuariService implements IUsuariService {
             entrenador: usuari.entrenador,
             admin: false,
             usuariFamiliarId: usuari.usuariFamiliarId,
+            // Nom del familiar: l'administrador necessita el nom, no l'identificador.
+            usuariFamiliarNom: usuari.usuariFamiliar
+                ? buildUsuariNom(usuari.usuariFamiliar) ?? usuari.usuariFamiliar.numeroSoci
+                : null,
             emailPrincipal: usuari.emailPrincipal,
             imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
@@ -76,6 +81,8 @@ export class UsuariService implements IUsuariService {
             idMandat: usuari.idMandat,
             dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
+            // Tipus de la categoria (SUB_20…): és el que es mostra a l'administrador.
+            categoriaTipus: usuari.categoria?.tipus ?? null,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
             pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
             createdAt: usuari.createdAt.toISOString(),

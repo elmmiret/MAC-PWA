@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
 import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
+import { buildUsuariNom } from '../utils/nom-usuari.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
@@ -28,6 +29,10 @@ export class AuthService implements IAuthService {
             entrenador: usuari.entrenador,
             admin,
             usuariFamiliarId: usuari.usuariFamiliarId,
+            // Nom del familiar: l'administrador necessita el nom, no l'identificador.
+            usuariFamiliarNom: usuari.usuariFamiliar
+                ? buildUsuariNom(usuari.usuariFamiliar) ?? usuari.usuariFamiliar.numeroSoci
+                : null,
             emailPrincipal: usuari.emailPrincipal,
             imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
@@ -61,6 +66,8 @@ export class AuthService implements IAuthService {
             idMandat: usuari.idMandat,
             dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
+            // Tipus de la categoria (SUB_20…): és el que es mostra a l'administrador.
+            categoriaTipus: usuari.categoria?.tipus ?? null,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
             pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
             createdAt: usuari.createdAt.toISOString(),

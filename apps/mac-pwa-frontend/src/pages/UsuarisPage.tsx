@@ -160,6 +160,9 @@ export function UsuarisPage() {
   );
 
   function getCategoryName(usuari: UsuariResponseDTO): string {
+    // El tipus de la categoria ve al propi DTO (categoriaTipus); el mapa de
+    // categories és el respaldo (per exemple, si la categoria no s'ha carregat).
+    if (usuari.categoriaTipus) return usuari.categoriaTipus;
     if (!usuari.categoriaId) return 'Sense categoria';
     return categoriesById.get(usuari.categoriaId) ?? 'Categoria no disponible';
   }
