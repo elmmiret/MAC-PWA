@@ -701,10 +701,9 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 
 ## Frontend specifics
 
-- The frontend is a Progressive Web App (PWA) configured with `vite-plugin-pwa`.
+- The frontend is a Progressive Web App (PWA) configured with `vite-plugin-pwa` (see "The Service Worker (PWA)" below).
   - Manifest is defined in `vite.config.ts`.
   - Icons live in `public/` (`icon-192x192.png`, `icon-512x512.png`, `icon-...-maskable.png`).
-  - The service worker is registered in `src/main.tsx` via `virtual:pwa-register`.
 - Styling uses Tailwind CSS v4 with a CSS-first configuration in `src/index.css`.
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
@@ -727,6 +726,18 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The **card of a user** (the mobile list of `/usuaris`) puts the **action buttons on their own row**: the checkbox, the avatar and the name share the first row, and the five icon buttons (edit, payments, chevron, admin, delete) go in a second row that wraps (`flex-wrap justify-end`).
 - The **tables inside the dialogs** keep a `min-w` only when the columns really need it: the athletes dialog (`min-w-[20rem]`), the user's payments dialog (`min-w-[22rem]`) and the remittance detail (`min-w-[30rem]`).
 - The **two fields of a range** (the two dates of `DateRangeGroup` and the two years of the season) are **stacked below `sm`**: on a phone the native date picker does not fit in half the width.
+
+## The Service Worker (PWA)
+
+- The frontend is a PWA built with `vite-plugin-pwa` (Workbox, `generateSW`). The configuration is in `apps/mac-pwa-frontend/vite.config.ts`.
+- **State**: the assets (JS, CSS, HTML, icons, manifest) are **precached** (42 entries), with `cleanupOutdatedCaches: true`, `clientsClaim: true` and `navigateFallback: 'index.html'`: the deep routes (`/usuaris`, `/remeses`…) also open without connection.
+- **Registration**: `registerType: 'prompt'` and `injectRegister: false`. The registration is done by the hook `useRegisterSW` of the component `src/components/pwa/PwaBanners.tsx` (mounted in the layout, `src/components/layout/AppLayout.tsx`), which is the one that shows the notices. The manual `registerSW()` of `main.tsx` was **removed**: it registered the Service Worker twice.
+- The notices are **in the flow** (they push the content down) and the component returns `null` when there is nothing to say, so they never cover the title of the page.
+- **Versions**: the new Service Worker **waits**: the banner «Hi ha una versió nova disponible» offers *Actualitza ara* (it sends `SKIP_WAITING` and the page is reloaded) or *Ara no*. It never changes under the user's feet.
+- **Without connection**: the banner «No tens connexió» (the hook `src/hooks/useOnlineStatus.ts`, with the `online`/`offline` events) and `apiFetch` (`src/lib/api.ts`) translate a network failure into an `ApiError` («No s'ha pogut connectar amb el servidor…») instead of letting a raw `TypeError: Failed to fetch` escape.
+- **The API is not cached**: `runtimeCaching: []`. The data of the members (names, IBAN, documents) must not stay in the browser's cache; offline the application opens and asks the server for everything.
+- **The manifest**: `id`, `shortcuts` (Usuaris, Pagaments), `categories`, `display_override` and `orientation: 'any'` (it used to force the portrait, but an administrator works with a tablet in landscape).
+- **To try it**: `npm run build && npm run preview` (in `npm run dev` there is no Service Worker and the hook is a no-op). The *Application* tab of the browser shows the registered Service Worker and its cache.
 
 ## Regenerating PWA icons
 

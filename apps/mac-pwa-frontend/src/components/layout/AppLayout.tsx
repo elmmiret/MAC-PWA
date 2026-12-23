@@ -2,6 +2,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMemo } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { BottomNav } from './BottomNav';
+import { PwaBanners } from '../pwa/PwaBanners';
 import { Sidebar } from './Sidebar';
 import {
   BankIcon,
@@ -63,6 +64,10 @@ export function AppLayout() {
       >
         Ves a contingut
       </a>
+
+      {/* Avisos del Service Worker (versió nova, sense connexió). Van en el
+          flux: no tapen el contingut de la pàgina. */}
+      <PwaBanners />
 
       <main id="main-content" tabIndex={-1} className="min-h-screen p-4 md:p-6 lg:p-8">
         <div className="mx-auto max-w-6xl">
