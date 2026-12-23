@@ -250,6 +250,123 @@ router.get('/me', ...authenticated, (req, res) => controller.getCurrent(req, res
 
 /**
  * @swagger
+ * /api/pagaments/me/paginated:
+ *   get:
+ *     summary: Obté els pagaments de l'usuari autenticat de manera paginada i filtrada
+ *     description: >
+ *       Retorna una pàgina dels rebuts de l'usuari autenticat per carregar-los
+ *       progressivament amb scroll. Els filtres són els mateixos que accepta el
+ *       llistat administratiu, però el resultat sempre es limita als rebuts del
+ *       propi usuari.
+ *     tags: [Pagaments]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre màxim de pagaments per pàgina
+ *       - in: query
+ *         name: cursor
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+ *       - in: query
+ *         name: estat
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [PENDENT, EN_REMESA, PAGAT, RETORNAT, ANULLAT]
+ *         description: Només pagaments amb l'estat indicat
+ *       - in: query
+ *         name: tipus
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [LLICENCIA, ACTIVITAT, COMPETICIO, SOCI]
+ *         description: Només pagaments del tipus de quota indicat
+ *       - in: query
+ *         name: metodePagament
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [SEPA, EFECTIU, BIZUM, TRANSFERENCIA]
+ *         description: Només pagaments amb el mètode de pagament indicat
+ *       - in: query
+ *         name: periodeFacturacio
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12"
+ *         description: Només pagaments del període facturat indicat (AAAA-MM)
+ *       - in: query
+ *         name: preuMinim
+ *         required: false
+ *         schema:
+ *           type: number
+ *         description: Només pagaments amb preu igual o superior
+ *       - in: query
+ *         name: preuMaxim
+ *         required: false
+ *         schema:
+ *           type: number
+ *         description: Només pagaments amb preu igual o inferior
+ *       - in: query
+ *         name: vencuts
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *           example: "true"
+ *         description: Només pagaments el venciment dels quals ja ha passat.
+ *       - in: query
+ *         name: dataLimitInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-01"
+ *         description: Només pagaments que vencen a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataLimitFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només pagaments que vencen fins aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataPagamentInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-01-01"
+ *         description: Només pagaments pagats a partir d'aquesta data (AAAA-MM-DD)
+ *       - in: query
+ *         name: dataPagamentFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           example: "2026-12-31"
+ *         description: Només pagaments pagats fins aquesta data (AAAA-MM-DD)
+ *     responses:
+ *       200:
+ *         description: Pàgina de pagaments en format PaginatedMePagamentsResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PaginatedMePagamentsResponseDTO'
+ *       400:
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
+ *       401:
+ *         description: Usuari no autenticat
+ */
+router.get('/me/paginated', ...authenticated, (req, res) => controller.getCurrentPaginated(req, res));
+
+/**
+ * @swagger
  * /api/pagaments/paginated:
  *   get:
  *     summary: Obté els pagaments de manera paginada i filtrada

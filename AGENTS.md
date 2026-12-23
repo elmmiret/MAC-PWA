@@ -544,7 +544,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 
 ## Payments page for admins
 
-- `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and keeps the previous `/pagaments/me` list for the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
+- `PagamentsPage` (`/pagaments`) shows the **global** paginated list to admins and the **member's own** paginated list to the rest of the users (the admin-only banner "El llistat global de pagaments encara no està disponible" is gone).
 - The **main filter is the status selector** (`Tots` · `Pendent` · `En remesa` · `Pagat` · `Retornat` · `Anul·lat`), rendered above the filters panel as a group of buttons with `aria-pressed`. The default is `Tots`, which is **not** written to the URL (omitting it means `Tots`). The selector is the shared component `src/components/pagaments/PagamentsEstatSelector.tsx` (also used by the user's payments dialog).
 - The status selector shares its row with the **bulk actions on the selection** (*Marca com a pagats* · *Marca com a cancel·lats*), which sit on the right of the same row (the height of the filters). The **header** holds the *Crea pagaments* button and, to its right, the **trash icon** that deletes the selection.
 - The rest of the filters live in `src/components/pagaments/PagamentsFilters.tsx` (collapsible panel): the **three text searches** (*Nom complet*, *Número de soci* and *Referència SEPA*), the **remittance name** (*Nom de la remesa*), category (the category of the payment's `QuotaConfig`), quota type, the **Vençuts** checkbox, minimum and maximum price, and two date ranges (creation and payment date).
@@ -555,6 +555,18 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The free-text search is debounced (300 ms) like in `UsuarisPage`, so the input shows the text right away but the request uses the debounced value.
 - The list is loaded with the shared hook `src/components/pagaments/usePagamentsList.ts` (a `useInfiniteQuery` on `/pagaments/paginated` plus the `IntersectionObserver` sentinel and the "Carrega més pagaments" button of `src/components/pagaments/PagamentsPagination.tsx`); `staleTime` 5 min, `gcTime` 30 min, `refetchOnMount: false`. The **same hook** is used by the user's payments dialog and by the two dialogs of a remittance, so there is only one implementation of the pagination.
 - `src/components/filters/DateRangeGroup.tsx` is the shared date-range fieldset (used by the users, payments and remittances filters) and `src/lib/date.ts` holds `todayInAppTimeZone()`.
+
+## The member's own payments
+
+- `GET /api/pagaments/me/paginated` (authenticated, **not** admin only) returns the **member's own** receipts, paginated and filtered: `PaginatedMePagamentsResponseDTO` (`{ data, nextCursor, total }` with `MePagamentResponseDTO` rows).
+  - The condition of the user is **always** added to the filters (`PagamentService.buildWhere(filters, { usuari: { firebaseUid } })`): a member can only ever see their own receipts, whatever the filters say.
+  - It reuses the **same filter parser** as the admin list (`parsePagamentFilters`), so the status, the quota type, the payment method, the billing period, the price range, the overdue flag and the date ranges work exactly the same.
+  - The old `GET /api/pagaments/me` (the whole list, without pagination) still exists, but the app no longer uses it.
+- `MePagamentResponseDTO` has the `id` of the receipt (the rows need a stable key) and no admin data: the member does not need the quota config, the remittance or the other users' data.
+- The page (`MyPagaments` in `src/pages/PagamentsPage.tsx`) uses the **same hook** as the admin list (`usePagamentsList` with the `endpoint` option, the `scope` `'me'` and the generic `MePagamentResponseDTO`), the same status selector, the same filters panel and the same pagination component: there is only one implementation of the list.
+  - The filters panel hides the ones that make no sense for a member (`showCerca={false}`, `showCategoria={false}` and `showRemesaNom={false}`): the free text searches, the category and the remittance name are admin concepts.
+  - The list **refetches when the page is opened again** (`staleTime` 30 s and `refetchOnMount: true`, unlike the admin list): the receipt can have been paid by the administrator at any moment and the member has to see its real state.
+  - The columns are *Concepte*, *Període*, *Venciment*, *Pagat el*, *Import* and *Estat* (the creation date gives way to the payment date, which is what the member is looking for).
 
 ## The detail of a payment
 

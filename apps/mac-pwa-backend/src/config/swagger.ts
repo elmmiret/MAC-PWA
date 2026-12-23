@@ -362,6 +362,7 @@ const options: swaggerJSDoc.Options = {
                 MePagamentResponseDTO: {
                     type: 'object',
                     properties: {
+                        id: { type: 'string' },
                         preu: { type: 'number', format: 'float' },
                         estat: { type: 'string', enum: ['PENDENT', 'EN_REMESA', 'PAGAT', 'RETORNAT', 'ANULLAT'] },
                         dataPagament: { type: 'string', format: 'date-time', nullable: true },
@@ -486,6 +487,18 @@ const options: swaggerJSDoc.Options = {
                         },
                         nextCursor: { type: 'string', nullable: true },
                         total: { type: 'integer' },
+                    },
+                },
+                PaginatedMePagamentsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/MePagamentResponseDTO' },
+                        },
+                        nextCursor: { type: 'string', nullable: true },
+                        total: { type: 'integer', description: 'Total de rebuts de l\'usuari que compleixen el filtre.' },
                     },
                 },
                 RemesaResponseDTO: {

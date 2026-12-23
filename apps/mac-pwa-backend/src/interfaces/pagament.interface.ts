@@ -7,6 +7,7 @@ import type {
     PagamentListResponseDTO,
     PagamentsPaginatsFiltersDTO,
     PagamentsPreviewResponseDTO,
+    PaginatedMePagamentsResponseDTO,
     PaginatedPagamentsResponseDTO,
     PagamentResponseDTO,
     ReintentarPagamentDTO,
@@ -30,4 +31,10 @@ export interface IPagamentService {
         cursor?: string | undefined;
         filters: PagamentsPaginatsFiltersDTO;
     }): Promise<PaginatedPagamentsResponseDTO>;
+    obtenirMePagamentsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: PagamentsPaginatsFiltersDTO;
+        firebaseUid: string;
+    }): Promise<PaginatedMePagamentsResponseDTO>;
 }

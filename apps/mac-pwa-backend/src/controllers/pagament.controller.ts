@@ -143,6 +143,39 @@ export class PagamentController {
         }
     }
 
+    // Els pagaments de l'usuari autenticat, paginats i filtrats.
+    async getCurrentPaginated(req: AuthenticatedRequest, res: Response): Promise<void> {
+        try {
+            const firebaseUid = req.user?.uid;
+
+            if (!firebaseUid) {
+                res.status(401).json({ message: 'Usuari no autenticat.' });
+                return;
+            }
+
+            const limit = parseLimitQuery(getQueryParam(req.query.limit));
+            const cursor = parseCursorQuery(getQueryParam(req.query.cursor));
+            const filters = parsePagamentFilters(req.query as Record<string, unknown>);
+
+            res.status(200).json(await this.service.obtenirMePagamentsPaginats({
+                limit,
+                cursor,
+                filters,
+                firebaseUid,
+            }));
+        } catch (error: unknown) {
+            if (error instanceof InvalidCursorError || error instanceof InvalidFilterError) {
+                res.status(400).json({ message: error.message });
+                return;
+            }
+
+            const message = error instanceof Error
+                ? error.message
+                : "S'ha produït un error en obtenir els pagaments.";
+            res.status(500).json({ message });
+        }
+    }
+
     async getAllPaginated(req: Request, res: Response): Promise<void> {
         try {
             const limit = parseLimitQuery(getQueryParam(req.query.limit));

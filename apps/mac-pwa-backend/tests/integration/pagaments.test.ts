@@ -767,3 +767,76 @@ describe('Llista paginada de pagaments', { skip: hiHaBaseDeDadesDeProves ? false
         );
     });
 });
+
+describe('Els meus pagaments (llista paginada)', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(prepara);
+    after(neteja);
+
+    it('retorna només els rebuts de l’usuari i pagina amb cursor', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        // L'usuari 1 només ha de veure els seus rebuts, encara que n'hi hagi
+        // d'un altre usuari al club.
+        const primera = await service.obtenirMePagamentsPaginats({
+            limit: 1,
+            filters: {},
+            firebaseUid: 'firebase-usr-int-1',
+        });
+
+        assert.equal(primera.data.length, 1);
+        assert.equal(primera.total, 1);
+        assert.equal(primera.nextCursor, null);
+
+        // L'altre usuari té el seu propi rebut.
+        const altre = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: {},
+            firebaseUid: 'firebase-usr-int-2',
+        });
+        assert.equal(altre.total, 1);
+        assert.notEqual(altre.data[0]?.id, primera.data[0]?.id);
+    });
+
+    it('aplica els filtres als rebuts de l’usuari', async () => {
+        await service.createByCategories('LLICENCIA', {
+            categoriaIds: [CATEGORIA],
+            periodeFacturacio: PERIODE,
+        });
+
+        const perPeriode = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: { periodeFacturacio: PERIODE },
+            firebaseUid: 'firebase-usr-int-1',
+        });
+        assert.equal(perPeriode.total, 1);
+
+        const perPeriodeInexistent = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: { periodeFacturacio: '2020-01' },
+            firebaseUid: 'firebase-usr-int-1',
+        });
+        assert.equal(perPeriodeInexistent.total, 0);
+
+        const perEstat = await service.obtenirMePagamentsPaginats({
+            limit: 10,
+            filters: { estat: 'PAGAT' },
+            firebaseUid: 'firebase-usr-int-1',
+        });
+        assert.equal(perEstat.total, 0);
+    });
+
+    it('rebutja un cursor que no existeix', async () => {
+        await assert.rejects(
+            () => service.obtenirMePagamentsPaginats({
+                limit: 10,
+                cursor: 'cursor-inventat',
+                filters: {},
+                firebaseUid: 'firebase-usr-int-1',
+            }),
+            /cursor ja no és vàlid/i,
+        );
+    });
+});
