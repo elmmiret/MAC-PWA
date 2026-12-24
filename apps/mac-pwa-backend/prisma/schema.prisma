@@ -87,6 +87,16 @@ enum TSexe {
   F
 }
 
+// Tipus de prova d'atletisme. Determina com es desa i com s'ordena la marca
+// (centisegundos, centímetres o punts).
+enum TProva {
+  CURSES_PISTA
+  CURSES_FORA_PISTA
+  SALTS
+  LLANÇAMENTS
+  COMBINADES
+}
+
 // ============================================
 // MODELS
 // ============================================
@@ -298,8 +308,10 @@ model ConfiguracioClub {
 }
 
 model Prova {
-  id  String @id @default(uuid())
-  nom String @unique
+  id    String @id @default(uuid())
+  nom   String @unique
+  // Tipus de la prova: el Ranking que la utilitza el hereta.
+  tipus TProva
 
   // Relacio amb Ranking
   rankings Ranking[]
@@ -309,9 +321,12 @@ model Prova {
 }
 
 model Ranking {
-  id   String @id @default(uuid())
-  nom  String @unique
-  sexe TSexe
+  id    String @id @default(uuid())
+  nom   String @unique
+  sexe  TSexe
+  // Tipus de la prova del ranking: es copia de la Prova en crear-lo (no es
+  // editable). Determina com s'ordena la marca dels seus AtletaRanking.
+  tipus TProva
 
   // FK amb Prova
   provaId String
@@ -326,13 +341,20 @@ model Ranking {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Com a molt un ranking per (prova, categoria, sexe): una prova i una
+  // categoria poden tenir com a molt dos rankings, un per cada sexe.
+  @@unique([provaId, categoriaId, sexe])
 }
 
 model AtletaRanking {
   id             String   @id @default(uuid())
   localitatMarca String
-  dataMarca      DateTime
-  marca          String
+  dataMarca      DateTime @db.Date
+  // Marca en valor canònic segons el tipus de la prova del ranking:
+  // centisegundos (curses), centímetres (salts i llançaments) o punts
+  // (combinades).
+  marca          Int
 
   // FK amb Usuari
   usuariId String
@@ -340,7 +362,8 @@ model AtletaRanking {
 
   // FK amb Ranking
   rankingId String
-  ranking   Ranking  @relation(fields: [rankingId], references: [id])
+  // Si s'esborra el ranking, s'esborren també els seus atletes.
+  ranking   Ranking  @relation(fields: [rankingId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

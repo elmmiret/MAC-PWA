@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import type { PaginatedRemesesResponseDTO, RemesaResponseDTO } from 'shared';
-import { ApiError, apiFetch, apiGet, apiPatch, apiPost } from '../lib/api';
+import type { RemesaResponseDTO } from 'shared';
+import { ApiError, apiFetch, apiPatch, apiPost } from '../lib/api';
 import { invalidateRemesesDependents } from '../lib/queryClient';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { PAGE_SIZE, useInfiniteList } from '../hooks/useInfiniteList';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { TableHeader } from '../components/ui/TableHeader';
@@ -27,14 +27,7 @@ import { RemesaCreateDialog } from '../components/remeses/RemesaCreateDialog';
 import { RemesaDetallDialog } from '../components/remeses/RemesaDetallDialog';
 import { RemesaConciliarDialog } from '../components/remeses/RemesaConciliarDialog';
 import { ConfiguracioClubDialog } from '../components/remeses/ConfiguracioClubDialog';
-
-// Nombre de remeses que es demanen per pàgina.
-const REMESES_PAGE_SIZE = 10;
-
-// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
-// quan l'usuari torna a fer scroll cap amunt.
-const REMESES_STALE_TIME_MS = 5 * 60 * 1000;
-const REMESES_GC_TIME_MS = 30 * 60 * 1000;
+import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
 
 const actionButtonClasses =
   'min-h-11 rounded-xl border border-brand-200 bg-surface px-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-50';
@@ -67,27 +60,15 @@ export function RemesesPage() {
   // que invalidarlas todas (no solo la que está abierta). Lo hace el helper
   // invalidateRemesesDependents(), que invalida por prefijo ['remesas'].
 
-  const remesesQuery = useInfiniteQuery({
+  const remesesQuery = useInfiniteList<RemesaResponseDTO>({
     queryKey: remesesQueryKey,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedRemesesResponseDTO>(
-        `/remeses/paginated${buildRemesesApiQuery(queryFilters, REMESES_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    endpoint: '/remeses/paginated',
+    params: buildRemesesApiQuery(queryFilters, PAGE_SIZE),
     enabled: user?.admin === true,
-    staleTime: REMESES_STALE_TIME_MS,
-    gcTime: REMESES_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
   });
 
-  const remeses = useMemo(
-    () => remesesQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [remesesQuery.data],
-  );
-  const total = remesesQuery.data?.pages[0]?.total ?? 0;
+  const remeses = remesesQuery.items;
+  const total = remesesQuery.total;
 
   function handleFiltersChange(next: RemesesFiltersState) {
     setSearchParams(mergeRemesesFilters(searchParams, next), { preventScrollReset: true });
@@ -177,27 +158,7 @@ export function RemesesPage() {
     }
   }
 
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = remesesQuery;
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, sentinelRef } = remesesQuery;
 
   const isEmpty = remesesQuery.isSuccess && remeses.length === 0;
   const errorMessage =
@@ -406,41 +367,14 @@ export function RemesesPage() {
             ))}
           </ul>
 
-          <div className="space-y-3">
-            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
-            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-            <p role="status" aria-live="polite" className="sr-only">
-              {isFetchingNextPage ? 'S’estan carregant més remeses…' : ''}
-            </p>
-
-            {isFetchingNextPage ? (
-              <LoadingSkeleton rows={2} label="Carregant més remeses…" />
-            ) : null}
-
-            {remesesQuery.isFetchNextPageError ? (
-              <QueryError
-                message="No s’han pogut carregar més remeses. Torna-ho a provar per continuar la llista."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !remesesQuery.isFetchNextPageError ? (
-              <button
-                type="button"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isFetchingNextPage ? 'Carregant…' : 'Carrega més remeses'}
-              </button>
-            ) : null}
-
-            {!hasNextPage ? (
-              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-            ) : null}
-          </div>
+          <InfiniteListPagination
+            sentinelRef={sentinelRef}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={remesesQuery.isFetchNextPageError}
+            onLoadMore={() => void fetchNextPage()}
+            entity="remeses"
+          />
         </>
       ) : null}
 

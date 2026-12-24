@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { PAGE_SIZE, useInfiniteList } from '../hooks/useInfiniteList';
 import { getUsuariDisplayName } from '../lib/usuari';
 import { invalidateUsuarisDependents } from '../lib/queryClient';
 import {
@@ -38,14 +39,7 @@ import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-
-// Nombre d'usuaris que es demanen per pàgina.
-const USUARIS_PAGE_SIZE = 10;
-
-// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
-// quan l'usuari torna a fer scroll cap amunt.
-const USUARIS_STALE_TIME_MS = 5 * 60 * 1000;
-const USUARIS_GC_TIME_MS = 30 * 60 * 1000;
+import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
 
 interface SelectedUsuari {
   usuari: UsuariResponseDTO;
@@ -104,20 +98,11 @@ export function UsuarisPage() {
 
   const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
 
-  const usuarisQuery = useInfiniteQuery({
+  const usuarisQuery = useInfiniteList<UsuariResponseDTO>({
     queryKey: usuarisQueryKey,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated${buildUsuarisApiQuery(queryFilters, USUARIS_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    endpoint: '/usuaris/allUsuaris/paginated',
+    params: buildUsuarisApiQuery(queryFilters, PAGE_SIZE),
     enabled: user?.admin === true,
-    staleTime: USUARIS_STALE_TIME_MS,
-    gcTime: USUARIS_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
   });
 
   const categoriesQuery = useQuery({
@@ -126,11 +111,8 @@ export function UsuarisPage() {
     enabled: user?.admin === true,
   });
 
-  const usuaris = useMemo(
-    () => usuarisQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [usuarisQuery.data],
-  );
-  const total = usuarisQuery.data?.pages[0]?.total ?? 0;
+  const usuaris = usuarisQuery.items;
+  const total = usuarisQuery.total;
 
   // L'usuari acabat de registrar pot no ser a les pàgines carregades: la llista
   // es pagina pel número de soci (ordre ascendent) i els filtres poden
@@ -225,27 +207,7 @@ export function UsuarisPage() {
     });
   }
 
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = usuarisQuery;
-
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, sentinelRef } = usuarisQuery;
 
   // Elimina un usuari. La fila desaparece de la lista al instante (actualización
   // optimista) y después se vuelve a pedir al servidor para confirmar el cambio.
@@ -822,41 +784,14 @@ export function UsuarisPage() {
             })}
           </ul>
 
-          <div className="space-y-3">
-            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
-            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-            <p role="status" aria-live="polite" className="sr-only">
-              {isFetchingNextPage ? 'S’estan carregant més usuaris…' : ''}
-            </p>
-
-            {isFetchingNextPage ? (
-              <LoadingSkeleton rows={2} label="Carregant més usuaris…" />
-            ) : null}
-
-            {usuarisQuery.isFetchNextPageError ? (
-              <QueryError
-                message="No s’han pogut carregar més usuaris. Torna-ho a provar per continuar la llista."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !usuarisQuery.isFetchNextPageError ? (
-              <button
-                type="button"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isFetchingNextPage ? 'Carregant…' : 'Carrega més usuaris'}
-              </button>
-            ) : null}
-
-            {!hasNextPage ? (
-              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-            ) : null}
-          </div>
+          <InfiniteListPagination
+            sentinelRef={sentinelRef}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={usuarisQuery.isFetchNextPageError}
+            onLoadMore={() => void fetchNextPage()}
+            entity="usuaris"
+          />
         </>
       ) : null}
 

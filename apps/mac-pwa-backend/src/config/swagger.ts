@@ -880,9 +880,10 @@ const options: swaggerJSDoc.Options = {
                 },
                 CreateProvaDTO: {
                     type: 'object',
-                    required: ['nom'],
+                    required: ['nom', 'tipus'],
                     properties: {
                         nom: { type: 'string' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
                     },
                 },
                 DeleteProvasDTO: {
@@ -897,8 +898,46 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         id: { type: 'string' },
                         nom: { type: 'string' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                ProvasPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: "Filtres aplicables al llistat paginat de proves.",
+                    properties: {
+                        nom: { type: 'string', nullable: true, description: 'Text buscat dins del nom de la prova.' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
+                    },
+                },
+                ProvaListResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        nom: { type: 'string' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
+                        numRankings: { type: 'integer', description: 'Nombre de rankings que utilitzen la prova.' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                PaginatedProvasResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/ProvaListResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total de proves que compleixen el filtre.",
+                        },
                     },
                 },
                 CreateRankingDTO: {
@@ -923,11 +962,58 @@ const options: swaggerJSDoc.Options = {
                         id: { type: 'string' },
                         nom: { type: 'string' },
                         sexe: { type: 'string', enum: ['M', 'F'] },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
                         categoriaId: { type: 'string' },
+                        categoriaTipus: { type: 'string' },
                         provaId: { type: 'string' },
+                        provaNom: { type: 'string' },
                         atletaRankingIds: { type: 'array', items: { type: 'string' } },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                RankingsPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: "Filtres aplicables al llistat paginat de rankings.",
+                    properties: {
+                        nom: { type: 'string', nullable: true, description: 'Text buscat dins del nom del ranking.' },
+                        categoriaId: { type: 'string', format: 'uuid', description: 'Només rankings de la categoria indicada.' },
+                        sexe: { type: 'string', enum: ['M', 'F'], description: 'Només rankings del sexe indicat.' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
+                    },
+                },
+                RankingListResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        nom: { type: 'string' },
+                        sexe: { type: 'string', enum: ['M', 'F'] },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
+                        categoriaId: { type: 'string' },
+                        categoriaTipus: { type: 'string' },
+                        provaId: { type: 'string' },
+                        provaNom: { type: 'string' },
+                        numAtletes: { type: 'integer', description: 'Nombre d\'atletes (AtletaRanking) del ranking.' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                PaginatedRankingsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/RankingListResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total de rankings que compleixen el filtre.",
+                        },
                     },
                 },
                 CreateAtletaRankingDTO: {
@@ -937,16 +1023,24 @@ const options: swaggerJSDoc.Options = {
                         usuariId: { type: 'string' },
                         rankingId: { type: 'string' },
                         localitatMarca: { type: 'string' },
-                        dataMarca: { type: 'string', format: 'date-time' },
-                        marca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: {
+                            type: 'string',
+                            description:
+                                'La marca amb el format del tipus de la prova del ranking: temps (1\'23"45), distància (2,35) o punts (3500).',
+                        },
                     },
                 },
                 UpdateAtletaRankingDTO: {
                     type: 'object',
                     properties: {
                         localitatMarca: { type: 'string' },
-                        dataMarca: { type: 'string', format: 'date-time' },
-                        marca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: {
+                            type: 'string',
+                            description:
+                                'La marca amb el format del tipus de la prova del ranking: temps (1\'23"45), distància (2,35) o punts (3500).',
+                        },
                     },
                 },
                 AtletaRankingResponseDTO: {
@@ -954,12 +1048,66 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         id: { type: 'string' },
                         localitatMarca: { type: 'string' },
-                        dataMarca: { type: 'string', format: 'date-time' },
-                        marca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: {
+                            type: 'number',
+                            description:
+                                'El valor canònic de la marca segons el tipus de la prova: centisegundos (curses), centímetres (salts i llançaments) o punts (combinades).',
+                        },
+                        marcaFormatada: {
+                            type: 'string',
+                            description: 'La marca amb el format del tipus de la prova, per mostrar-la.',
+                        },
                         usuariId: { type: 'string' },
                         rankingId: { type: 'string' },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                AtletaRankingsPaginatsFiltersDTO: {
+                    type: 'object',
+                    description: "Filtres aplicables al llistat paginat d'atletes.",
+                    properties: {
+                        rankingId: { type: 'string', format: 'uuid', description: 'Ranking dels atletes (obligatori).' },
+                        cerca: { type: 'string', maxLength: 100, nullable: true, description: 'Text buscat al nom complet de l\'atleta.' },
+                        localitat: { type: 'string', nullable: true, description: 'Text buscat dins de la localitat de la marca.' },
+                        dataMarcaInici: { type: 'string', format: 'date', nullable: true },
+                        dataMarcaFi: { type: 'string', format: 'date', nullable: true },
+                    },
+                },
+                AtletaRankingListResponseDTO: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        usuariId: { type: 'string' },
+                        numeroSoci: { type: 'string', nullable: true },
+                        nom: { type: 'string', nullable: true },
+                        cognom1: { type: 'string', nullable: true },
+                        cognom2: { type: 'string', nullable: true },
+                        localitatMarca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: { type: 'number', description: 'El valor canònic de la marca segons el tipus de la prova.' },
+                        marcaFormatada: { type: 'string', description: 'La marca amb el format del tipus de la prova.' },
+                        rankingId: { type: 'string' },
+                    },
+                },
+                PaginatedAtletaRankingsResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/AtletaRankingListResponseDTO' },
+                        },
+                        nextCursor: {
+                            type: 'string',
+                            nullable: true,
+                            description: "Cursor per demanar la pàgina següent; null si no hi ha més resultats.",
+                        },
+                        total: {
+                            type: 'integer',
+                            description: "Total d'atletes que compleixen el filtre.",
+                        },
                     },
                 },
             },

@@ -76,6 +76,83 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
 
+## The rankings model (Prova, Ranking and AtletaRanking)
+
+- **`TProva`** (`prisma/schema.prisma`) is the new enum of the athletics test types: `CURSES_PISTA`, `CURSES_FORA_PISTA`, `SALTS`, `LLANÇAMENTS` and `COMBINADES`.
+  - `Prova.tipus` is **required** when a probe is created: it is what decides how its marks are stored and ordered.
+  - `Ranking.tipus` is **inherited from its `Prova`** (the client never sends it and it is not editable): `RankingService.validateCreate()` returns the probe's type and the service copies it.
+- **`AtletaRanking.marca` is a number** (`Int`), not free text. The **canonical unit depends on the type of the ranking's probe**:
+  - `CURSES_PISTA` / `CURSES_FORA_PISTA` → **centiseconds** (1'23"45 = 8345).
+  - `SALTS` / `LLANÇAMENTS` → **centimetres** (2,35 m = 235).
+  - `COMBINADES` → **points** (3500).
+  - This is what makes the ordering possible in SQL: the lower time goes first in the races (`asc`) and the bigger distance or score goes first in the rest (`desc`).
+- **`AtletaRanking.dataMarca` is a date without time** (`@db.Date`), so it can be compared with "today" without the time of the day interfering.
+- **`Ranking` has `@@unique([provaId, categoriaId, sexe])`**: a probe and a category can have **at most two rankings**, one per sex. The old rule ("a category cannot have more rankings than the number of probes") was **removed**: it contradicted this one.
+- **Deleting a `Ranking` deletes its `AtletaRanking`** (`onDelete: Cascade`), which is what the Swagger already promised.
+- The rules of an athlete (`AtletaRankingService.validateCreate()`) are **kept**: the athlete must be in a competitive category (RT3), his sex must be **the same** as the ranking's (RT4) and his category must be **the same or higher** than the ranking's (RT5: a `SENIOR` can be in a `SUB_16` ranking because he did the mark a while ago, but a `SUB_12` cannot).
+- The **date of the mark** (`dataMarca`) is a date without time and it **cannot be later than today** (`todayInAppTimeZone()`): neither when the athlete is created nor when it is edited.
+- A **`Prova` with rankings cannot be deleted**: the service answers with `No es pot eliminar la prova «X» perquè té N ranking(s) associats. Cal eliminar-los primer.` (the foreign key of `Ranking.provaId` is restrictive).
+
+## The kernel of the marks (backend)
+
+The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/marca.ts` and are covered by `tests/unit/marca.test.ts`:
+
+- `parseMarca(tipus, valor)` translates the mark **written by the user** into the canonical value of the type, and throws an error with the expected format when it is wrong:
+  - **Times** (`CURSES_PISTA`, `CURSES_FORA_PISTA`): `1'23"45` (minutes, seconds and hundredths). The colon is accepted as the minutes separator (`1:23.45`) and the dot or the comma as the hundredths separator. A time without minutes is `23"45`.
+  - **Distances** (`SALTS`, `LLANÇAMENTS`): metres with at most two decimals (`2,35` → 235 cm). The unit (`2,35 m`) is accepted.
+  - **Points** (`COMBINADES`): a whole number (`3500`).
+- `formatMarca(tipus, marca)` is the reverse: the canonical value is written with the format of the type (`1'23"45`, `2,35`, `3500`). It is what `AtletaRankingResponseDTO.marcaFormatada` returns.
+- `direccioOrden(tipus)` returns the order of the athletes: `asc` in the races (the best time is the smallest) and `desc` in the rest (the best result is the biggest).
+- `unitatMarca(tipus)` and `formatEsperat(tipus)` give the unit (`m`, `p`) and an example of the expected format (for the error messages and the help of the form).
+- The **canonical value is an integer**, which is what makes the order possible in SQL: `AtletaRanking.marca` is an `Int` and the athletes of a ranking are ordered by it.
+- The labels of the types live in `apps/mac-pwa-backend/src/config/prova-tipos.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`): the `shared` package only exports types.
+
+## The paginated rankings endpoints
+
+- `GET /api/rankings/paginated` (**authenticated**, it is declared **before** `GET /:id`): the rankings of the page, paginated and filtered. It returns `PaginatedRankingsResponseDTO` (`{ data, nextCursor, total }`) with `RankingListResponseDTO` rows (the name, the sex, the type, the category, the probe and `numAtletes`, the number of athletes).
+  - The filters are `nom` (partial, case-insensitive), `categoriaId` (UUID), `sexe` (`M`/`F`) and `tipus` (`TProva`).
+  - The cursor is the `Ranking.nom` (unique) and the order is by `nom`: the same pattern as the quota configs.
+- `GET /api/atletaRankings/paginated` (**authenticated**): the athletes of a ranking, paginated and filtered. It returns `PaginatedAtletaRankingsResponseDTO` with `AtletaRankingListResponseDTO` rows (the athlete's number, name and surnames, the locality, the date, the mark and its formatted version).
+  - The `rankingId` is **mandatory**: without it there is no way to know the order of the marks (`AtletaRankingService.obtenirAtletaRankingsPaginats()` answers «Cal indicar el ranking dels atletes.»).
+  - The filters are `cerca` (the full name of the athlete: every word has to appear in the name or the surnames), `localitat` (partial) and the `dataMarcaInici`/`dataMarcaFi` range.
+  - The cursor is **composite** (`marca` + `id`, in base64url: `encodeAtletaCursor()`): the mark is not unique and the order depends on the type of the probe (`asc` in the races, `desc` in the rest).
+- `GET /api/provas/paginated` (**admin only**): the probes of the page. It returns `PaginatedProvasResponseDTO` with `ProvaListResponseDTO` rows (the name, the type and `numRankings`). The filters are `nom` (partial) and `tipus`; the cursor is the `Prova.nom`.
+- The filter parsers live in `src/services/rankingFilters.service.ts`, `src/services/atletaRankingFilters.service.ts` and `src/services/provaFilters.service.ts`: the same shape as the other filter services (`SIMPLE_FILTERS` + `buildXxxWhere()`).
+- An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
+
+## The rankings page
+
+- `RankingsPage` (`/rankings`, **accessible to admins and non-admins**) lists the rankings with the **generic pagination hook** (`src/hooks/useInfiniteList.ts`) on `GET /api/rankings/paginated`.
+  - The filters live in the URL (`/rankings?nom=Salt&sexe=M&tipus=SALTS&categoriaId=…`): the text search is debounced (300 ms) and the filters are part of the query key, so changing them resets the pagination.
+  - The panel has three groups (*Cerca*, *Categoria i sexe* and *Prova*): the name, the category and the sex, and the type of the probe.
+  - The **category filter is only shown to admins**: `GET /api/categories` is an admin endpoint, so a non-admin cannot list the categories. The list itself shows the category in a readable way (`categoriaTipus`) to everybody.
+  - The table shows the ranking, the category, the probe, the type, the sex and the number of athletes (`numAtletes`, centred); below `xl` it becomes a card list.
+  - The **athletes are opened with a button in the first column of the row** (the shared `AtletesIconButton`, a group of people), not with the name: the name is plain text. For admins, the edit pencil sits **to the left** of that button.
+- `RankingAtletesDialog` (`src/components/rankings/RankingAtletesDialog.tsx`) shows the athletes of a ranking: the same generic hook on `GET /api/atletaRankings/paginated` (with the mandatory `rankingId`), the filters are **local state of the dialog** (the name of the athlete, the locality and the range of dates of the mark) and the rows show the **athlete** (the column is called *Atleta*), the **formatted mark** (`marcaFormatada`), the date and the locality.
+  - The column is called **«Atleta»**, not «Número de soci». The admins see the member number (with the full name below) and the rest of the members **only see the full name**: the backend does not even send the `numeroSoci` to a non-admin (`obtenirAtletaRankingsPaginats({ isAdmin })` → `numeroSoci: null`).
+  - The order is the one of the backend: the best mark first (`asc` in the races, `desc` in the rest).
+- The labels of the types live in `src/lib/rankings-filters.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`, `RANKING_SEXE_LABELS`): the `shared` package only exports types, and the backend has its own copy in `src/config/prova-tipos.ts`.
+- The filter state of the athletes is in `src/lib/atleta-rankings-filters.ts` (`buildAtletaRankingsApiQuery`, `countActiveAtletaRankingsFilters`).
+
+## The administration of the rankings
+
+- The **admin buttons** of the rankings page are the *Proves* dialog and *Nou ranking* (in the header), and the pencil and the trash (in every row of the table and of the mobile card). The non-admins only see the list and the athletes.
+- `RankingDialog` (`src/components/rankings/RankingDialog.tsx`) creates and edits a ranking:
+  - **Create**: the name, the sex, the category and the probe. Only the **competitive** categories are offered (the `CATEGORIES_OFICIALS` of `src/lib/categorias.ts`): the backend rejects the rest.
+  - **Edit**: only the **name** can be changed: the category, the probe and the sex are the identity of the ranking and the backend only accepts the name (`PATCH /api/rankings/{id}`).
+  - The **type** of the ranking is never sent: the backend copies it from the probe.
+- `AtletaRankingDialog` (`src/components/rankings/AtletaRankingDialog.tsx`) adds and edits a mark:
+  - The athlete is searched **only by the member number** (`GET /api/usuaris/allUsuaris/paginated?numeroSociCerca=…&limit=100`, a partial match: `1` finds the `1`, the `11` and the `201`, and never a user that only has a `1` in their name) and the results show the number, the name, the category and the sex: the admin can check the rules (RT3, RT4) before choosing.
+  - The **mark is written in the format of the type** (`1'23"45`, `2,35`, `3500`): the frontend validates it (`isValidMarca()` in `src/lib/rankings-filters.ts`, a copy of the backend's `parseMarca()`) and the backend translates it to the canonical value.
+  - The date of the mark cannot be later than today (the frontend and the backend check it).
+- `ProvesDialog` (`src/components/rankings/ProvesDialog.tsx`) manages the probes: the paginated list (the name, the type and the number of rankings), the creation (the name and the type) and the deletion.
+  - The **name of a probe is unique**: a duplicate answers HTTP 400 with `Ja existeix una prova amb el nom «X».` (the service translates the Prisma `P2002` error, like the quota configs do).
+  - The trash of a probe with rankings is **disabled**, with the reason in its accessible name: the backend rejects the deletion (`No es pot eliminar la prova «X» perquè té N ranking(s) associats.`).
+  - A probe cannot be edited: the backend has no `PATCH` for it (as with the categories, its `tipus` is part of its identity).
+- The **delete of a ranking** also deletes its athletes (the `ON DELETE CASCADE` of the schema), so the confirmation says how many marks are lost.
+- The `ConfirmDialog` of the delete of an athlete is a **sibling** of the athletes dialog (not a child): a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer.
+- The mutations of the rankings invalidate `invalidateRankingsDependents()` (`src/lib/queryClient.ts`): it invalidates `['rankings']`, `['atletaRankings']` and `['provas']` with `refetchType: 'all'`. The athletes list also depends on the users, so `invalidateUsuarisDependents()` invalidates `['atletaRankings']` too.
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
@@ -170,7 +247,9 @@ The backend has **one test file per class** (`node:test` + `node:assert/strict`,
   - `pagaments.test.ts` — `PagamentService`: the generation, the preview, the edition, the return, the retry, the bulk actions (all or nothing), the paginated list and the detail.
   - `remeses.test.ts` — `RemesaService`: the preview, the creation, the XML, the sending, the reconciliation, the cancellation and the paginated list.
   - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
-  - **`Prova`, `Ranking` and `AtletaRanking` are not covered**: their implementation is still pending. They are only used as fixtures (a ranking blocks the deletion of its category).
+  - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name, the deletion (with its athletes) and the paginated list (the filters and the cursor).
+  - `provas.test.ts` — `ProvaService`: the creation with its type, the invalid types, the deletion (blocked by the rankings) and the paginated list.
+  - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes, the edition and the paginated list (the filters and the composite cursor).
 - `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
 - `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
 
@@ -268,7 +347,8 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
   - `email` — **partial** search on `emailPrincipal` (case-insensitive, the SQL wildcards are escaped). It is a text field, so the frontend **debounces it** (300 ms) like `cerca` and `numeroSoci`.
   - `metodePagamentDefecte` — `SEPA` | `EFECTIU` | `BIZUM` | `TRANSFERENCIA`: the payment method the user's receipts are created with by default.
-  - `numeroSoci` — the **exact** member number (the same split as in the payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
+  - `numeroSoci` — the **exact** member number (the same split as in payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
+  - `numeroSociCerca` — a **partial** search on the member number (`contains`, case-insensitive): `1` finds the `1`, the `11` and the `201`. It is **only** used by the admin's athlete picker (the `AtletaRankingDialog`), where the member number is the only thing the admin types.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
   - `admin` — `true` returns only the **administrators**, `false` (the default, also when it is omitted) only the users that are **not** administrators, and `all` everybody. The admin status lives only in the Firebase `admin` claim, so the service resolves it with `AdminClaimsService.getAdminUids()` (the cached UIDs) and never with a column of the database.
@@ -708,7 +788,9 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
-- The **paginated list of payments** has a single implementation: the hook `src/components/pagaments/usePagamentsList.ts` (the `useInfiniteQuery` + cursor + `IntersectionObserver`) and the pagination component `src/components/pagaments/PagamentsPagination.tsx` (the sentinel and the "Carrega més pagaments" button). The payments page, the user's payments dialog and the two dialogs of a remittance all use them; **do not** re-implement the infinite scroll in a new list.
+- **All the paginated lists share a single implementation**: the hook `src/hooks/useInfiniteList.ts` (the `useInfiniteQuery` + cursor + `IntersectionObserver`) and the component `src/components/ui/InfiniteListPagination.tsx` (the sentinel and the "Carrega més …" button). The payments page, the user's payments dialog and the two dialogs of a remittance use them through the wrappers `src/components/pagaments/usePagamentsList.ts` and `src/components/pagaments/PagamentsPagination.tsx`; the users page, the quotes page, the remittances page and the athletes dialog of a category use the generic hook and component directly. **Do not** re-implement the infinite scroll in a new list: use `useInfiniteList` + `InfiniteListPagination`.
+  - The hook takes the `queryKey` (each combination of filters is a separate cache entry), the `endpoint` and the `params` (the query string that the `buildXxxApiQuery` helpers return, with the leading `?`). It returns `items` (the rows of all the loaded pages), `total`, `sentinelRef` and the state of the query.
+  - The shared constants are `PAGE_SIZE` (10), `LIST_STALE_TIME_MS` (5 min) and `LIST_GC_TIME_MS` (30 min): they are the standard of the app. The "els meus pagaments" list is the exception: it uses a stale time of 30 s and `refetchOnMount: true`, because the receipt can have been paid at any moment.
 - **Every table header uses the shared `src/components/ui/TableHeader.tsx` component** (`bg-brand-500 text-base font-semibold text-white`: dark blue background, white 16 px titles). The seven tables that use it are `PagamentsPage` (the admin list and *Els meus pagaments*), `CategoriesPage`, `QuotesConfigPage`, `UsuarisPage`, `RankingsPage` and `CategoriaAtletesDialog`. New tables must use it too; do not write a bare `<thead>` with its own classes.
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
@@ -725,6 +807,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The **bottom padding of the layout** is `pb-[calc(5rem+env(safe-area-inset-bottom,0px))]`: the bottom bar is 64 px tall and, on iOS, the home indicator adds the safe area, which used to cover the last rows of the list.
 - The **card of a user** (the mobile list of `/usuaris`) puts the **action buttons on their own row**: the checkbox, the avatar and the name share the first row, and the five icon buttons (edit, payments, chevron, admin, delete) go in a second row that wraps (`flex-wrap justify-end`).
 - The **tables inside the dialogs** keep a `min-w` only when the columns really need it: the athletes dialog (`min-w-[20rem]`), the user's payments dialog (`min-w-[22rem]`) and the remittance detail (`min-w-[30rem]`).
+- The **dialogs with a wide table also have a card list**: below `xl` the table is hidden (`hidden … xl:block`) and the same data is shown as cards (`xl:hidden`), so nothing is lost on a phone. It is the case of the dialog of the probes (`ProvesDialog`) and the dialog of the athletes of a ranking (`RankingAtletesDialog`): the card keeps the number of soci and the name next to the mark, and the date and the locality in two columns.
 - The **two fields of a range** (the two dates of `DateRangeGroup` and the two years of the season) are **stacked below `sm`**: on a phone the native date picker does not fit in half the width.
 
 ## The Service Worker (PWA)

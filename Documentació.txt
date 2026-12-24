@@ -281,11 +281,3 @@ IMPLEMENTACIÓ GENERACIÓ ARXIUS XML SEPA: full de ruta
 
 
 
-
-
-
-
-
-
-
-

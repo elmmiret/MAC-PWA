@@ -4,6 +4,7 @@ import { isAdmin, verifyFirebaseToken } from '../middlewares/auth.middleware.js'
 
 const router = Router();
 const controller = new AtletaRankingController();
+const authenticated: RequestHandler[] = [verifyFirebaseToken];
 const adminOnly: RequestHandler[] = [verifyFirebaseToken, isAdmin];
 
 /**
@@ -30,6 +31,84 @@ const adminOnly: RequestHandler[] = [verifyFirebaseToken, isAdmin];
  *       400: { description: Dades invàlides }
  */
 router.post('/', ...adminOnly, (req, res) => controller.create(req, res));
+
+/**
+ * @swagger
+ * /api/atletaRankings/paginated:
+ *   get:
+ *     summary: Obté els atletes d'un ranking de manera paginada i filtrada
+ *     description: >
+ *       Retorna una pàgina d'atletes d'un ranking per carregar-los progressivament
+ *       amb scroll. L'ordre depèn del tipus de la prova del ranking: a les curses
+ *       el millor temps és el primer i a la resta el millor resultat.
+ *       El número de soci de l'atleta només s'envia als administradors: la resta
+ *       d'usuaris del club només hi veuen el nom complet.
+ *     tags: [AtletaRankings]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: rankingId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Ranking dels atletes
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre màxim d'atletes per pàgina
+ *       - in: query
+ *         name: cursor
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+ *           Si s'omet, es retorna la primera pàgina.
+ *       - in: query
+ *         name: cerca
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Text buscat al nom complet de l'atleta. Totes les paraules han
+ *           d'aparèixer al nom o als cognoms.
+ *       - in: query
+ *         name: localitat
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: Text buscat dins de la localitat de la marca
+ *       - in: query
+ *         name: dataMarcaInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Només atletes amb la marca a partir d'aquesta data
+ *       - in: query
+ *         name: dataMarcaFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Només atletes amb la marca fins a aquesta data
+ *     responses:
+ *       200:
+ *         description: Pàgina d'atletes en format PaginatedAtletaRankingsResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PaginatedAtletaRankingsResponseDTO'
+ *       400:
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
+ */
+router.get('/paginated', ...authenticated, (req, res) => controller.getAllPaginated(req, res));
 
 /**
  * @swagger

@@ -10,7 +10,15 @@
 // d'ajustar abans (vegeu la preparació de la base de dades de proves més
 // avall).
 import type { prisma } from '../../src/config/prisma.js';
-import type { DiesSetmana, Prisma, TCategoria, TEstat, TMetodePagament, TQuota } from '@prisma/client';
+import type {
+    DiesSetmana,
+    Prisma,
+    TCategoria,
+    TEstat,
+    TMetodePagament,
+    TProva,
+    TQuota,
+} from '@prisma/client';
 
 export type PrismaDeProves = typeof prisma;
 
@@ -203,6 +211,72 @@ export async function creaUsuari(prisma: PrismaDeProves, dades: DadesUsuari) {
     });
 }
 
+export interface DadesProva {
+    id: string;
+    nom: string;
+    tipus?: TProva;
+}
+
+// Crea una prova. Per defecte és una prova de curses de pista.
+export async function creaProva(prisma: PrismaDeProves, dades: DadesProva) {
+    return prisma.prova.create({
+        data: {
+            id: dades.id,
+            nom: dades.nom,
+            tipus: dades.tipus ?? 'CURSES_PISTA',
+        },
+    });
+}
+
+export interface DadesRanking {
+    id: string;
+    nom: string;
+    sexe?: 'M' | 'F';
+    tipus?: TProva;
+    provaId: string;
+    categoriaId: string;
+}
+
+// Crea un ranking. El tipus, per defecte, és el de la prova.
+export async function creaRanking(prisma: PrismaDeProves, dades: DadesRanking) {
+    const tipus = dades.tipus ?? (await prisma.prova.findUnique({ where: { id: dades.provaId } }))?.tipus;
+
+    return prisma.ranking.create({
+        data: {
+            id: dades.id,
+            nom: dades.nom,
+            sexe: dades.sexe ?? 'M',
+            tipus: tipus ?? 'CURSES_PISTA',
+            provaId: dades.provaId,
+            categoriaId: dades.categoriaId,
+        },
+    });
+}
+
+export interface DadesAtletaRanking {
+    id: string;
+    usuariId: string;
+    rankingId: string;
+    localitatMarca?: string;
+    dataMarca?: string;
+    // Marca en valor canònic (centisegundos, centímetres o punts).
+    marca?: number;
+}
+
+// Crea un AtletaRanking. Per defecte és una marca de 1'23"45 (8345).
+export async function creaAtletaRanking(prisma: PrismaDeProves, dades: DadesAtletaRanking) {
+    return prisma.atletaRanking.create({
+        data: {
+            id: dades.id,
+            usuariId: dades.usuariId,
+            rankingId: dades.rankingId,
+            localitatMarca: dades.localitatMarca ?? 'Girona',
+            dataMarca: new Date(dades.dataMarca ?? '2026-11-15'),
+            marca: dades.marca ?? 8345,
+        },
+    });
+}
+
 export interface DadesPagament {
     id: string;
     usuariId: string;
@@ -266,6 +340,11 @@ export interface RegistresANetejar {
     tipusCategoria?: string[];
     // Ids de les proves que s'han d'esborrar.
     proves?: string[];
+    // Noms de les proves que s'han d'esborrar. Serveix per netejar les proves
+    // que crea el propi servei, que no tenen un id conegut.
+    nomsProva?: string[];
+    // Ids dels AtletaRanking que s'han d'esborrar.
+    atletaRankings?: string[];
     // Si és cert, s'esborra la configuració SEPA del club (n'hi ha només una).
     configuracioClub?: boolean;
 }
@@ -342,9 +421,19 @@ export async function neteja(prisma: PrismaDeProves, registres: RegistresANeteja
         await prisma.quotaConfig.deleteMany({ where: { id: { in: registres.quotes } } });
     }
 
+    // Els atletes dels rankings s'esborren en cascada amb el ranking, però
+    // també es poden netejar pel seu id.
+    if (registres.atletaRankings && registres.atletaRankings.length > 0) {
+        await prisma.atletaRanking.deleteMany({ where: { id: { in: registres.atletaRankings } } });
+    }
+
     // Les proves depenen dels rankings: s'esborren després.
     if (registres.proves && registres.proves.length > 0) {
         await prisma.prova.deleteMany({ where: { id: { in: registres.proves } } });
+    }
+
+    if (registres.nomsProva && registres.nomsProva.length > 0) {
+        await prisma.prova.deleteMany({ where: { nom: { in: registres.nomsProva } } });
     }
 
     if (condicionsCategoria.length > 0) {

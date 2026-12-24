@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
-import { ApiError, apiGet } from '../../lib/api';
+import type { CategoriaResponseDTO, UsuariResponseDTO } from 'shared';
+import { ApiError } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
+import { PAGE_SIZE, useInfiniteList } from '../../hooks/useInfiniteList';
 import { getUsuariDisplayName } from '../../lib/usuari';
 import { EMPTY_USUARIS_FILTERS, buildUsuarisApiQuery } from '../../lib/usuaris-filters';
 import { EmptyState, LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { TableHeader } from '../ui/TableHeader';
 import { PaymentsIconButton } from '../ui/PaymentsIconButton';
-
-// Mismos valores que UsuarisPage para que el modal se comporte igual que la página.
-const ATLETES_PAGE_SIZE = 10;
-const ATLETES_STALE_TIME_MS = 5 * 60 * 1000;
-const ATLETES_GC_TIME_MS = 30 * 60 * 1000;
+import { InfiniteListPagination } from '../ui/InfiniteListPagination';
 
 interface CategoriaAtletesDialogProps {
   categoria: CategoriaResponseDTO;
@@ -64,32 +60,19 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
   const { user } = useAuth();
   const navigate = useNavigate();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // El modal solo muestra los atletas de esta categoría: el resto de filtros van vacíos.
   const filters = useMemo(() => ({ ...EMPTY_USUARIS_FILTERS, categoriaId: categoria.id }), [categoria.id]);
 
-  const atletesQuery = useInfiniteQuery({
-    queryKey: ['usuaris', 'infinite', user?.id, filters] as const,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated${buildUsuarisApiQuery(filters, ATLETES_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  const atletesQuery = useInfiniteList<UsuariResponseDTO>({
+    queryKey: ['usuaris', 'infinite', user?.id, filters],
+    endpoint: '/usuaris/allUsuaris/paginated',
+    params: buildUsuarisApiQuery(filters, PAGE_SIZE),
     enabled: user?.admin === true,
-    staleTime: ATLETES_STALE_TIME_MS,
-    gcTime: ATLETES_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
   });
 
-  const atletes = useMemo(
-    () => atletesQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [atletesQuery.data],
-  );
-  const total = atletesQuery.data?.pages[0]?.total ?? 0;
+  const atletes = atletesQuery.items;
+  const total = atletesQuery.total;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -98,26 +81,7 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
     return () => dialog.close();
   }, []);
 
-  // Carga la página siguiente cuando el sentinel entra en la zona visible.
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = atletesQuery;
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, sentinelRef } = atletesQuery;
 
   // Cierra el modal y va a otra página con el filtro de búsqueda aplicado.
   // El identificador de la búsqueda es el número de soci (si el usuario no lo tiene,
@@ -245,39 +209,14 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
               </table>
             </div>
 
-            <div className="space-y-3">
-              {/* Sentinel: marca el final de la lista para cargar la página siguiente. */}
-              <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-              <p role="status" aria-live="polite" className="sr-only">
-                {isFetchingNextPage ? 'S’estan carregant més atletes…' : ''}
-              </p>
-
-              {isFetchingNextPage ? <LoadingSkeleton rows={2} label="Carregant més atletes…" /> : null}
-
-              {atletesQuery.isFetchNextPageError ? (
-                <QueryError
-                  message="No s’han pogut carregar més atletes. Torna-ho a provar per continuar la llista."
-                  onRetry={() => void fetchNextPage()}
-                  isRetrying={isFetchingNextPage}
-                />
-              ) : null}
-
-              {hasNextPage && !atletesQuery.isFetchNextPageError ? (
-                <button
-                  type="button"
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-                >
-                  {isFetchingNextPage ? 'Carregant…' : 'Carrega més atletes'}
-                </button>
-              ) : null}
-
-              {!hasNextPage ? (
-                <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-              ) : null}
-            </div>
+            <InfiniteListPagination
+              sentinelRef={sentinelRef}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              isFetchNextPageError={atletesQuery.isFetchNextPageError}
+              onLoadMore={() => void fetchNextPage()}
+              entity="atletes"
+            />
           </>
         ) : null}
       </div>

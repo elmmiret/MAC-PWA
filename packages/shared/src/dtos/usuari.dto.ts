@@ -192,6 +192,9 @@ export interface UsuarisPaginatsFiltersDTO {
     // Número de soci exacte: tota la cadena ha de coincidir amb el número,
     // de manera que «2» no correspon al «12» ni al «22».
     numeroSoci?: string;
+    // Cerca parcial al número de soci: la cadena només ha d'aparèixer dins
+    // del número («1» troba el «1», el «11» i el «201»).
+    numeroSociCerca?: string;
     // Només entrenadors. Si s'omet (o és false) no es filtra per aquest camp.
     entrenador?: boolean;
     // Només usuaris sense categoria (categoriaId = null).
