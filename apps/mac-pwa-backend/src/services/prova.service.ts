@@ -41,7 +41,21 @@ export class ProvaService implements IProvaService {
         const tipus = this.parseTipus(dto.tipus);
 
         const input: Prisma.ProvaCreateInput = { nom: dto.nom.trim(), tipus };
-        return this.mapToDTO(await this.repository.create(input));
+
+        try {
+            return this.mapToDTO(await this.repository.create(input));
+        } catch (error: unknown) {
+            // P2002: el nom de la prova ja existeix (és únic a la base de dades).
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix una prova amb el nom «${dto.nom.trim()}».`);
+            }
+            throw error;
+        }
+    }
+
+    // Comprova si l'error és un error de Prisma amb el codi indicat (P2002: unicitat).
+    private isPrismaError(error: unknown, code: string): boolean {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
     }
 
     private parseTipus(value: string): TProva {

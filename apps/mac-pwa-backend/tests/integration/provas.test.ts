@@ -53,6 +53,15 @@ describe('Proves', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () =>
         await assert.rejects(() => service.create({ nom: '  ', tipus: 'SALTS' }), /El nom de la prova és obligatori/);
     });
 
+    it('rebutja una prova amb un nom que ja existeix', async () => {
+        await creaProva(prisma, { id: PROVA, nom: 'Prova de cursa', tipus: 'CURSES_PISTA' });
+
+        await assert.rejects(
+            () => service.create({ nom: 'Prova de cursa', tipus: 'SALTS' }),
+            /Ja existeix una prova amb el nom «Prova de cursa»\./,
+        );
+    });
+
     it('no esborra una prova que té rankings associats', async () => {
         await creaCategoria(prisma, { id: CATEGORIA, tipus: 'SUB_20' });
         await creaProva(prisma, { id: PROVA, nom: 'Prova de cursa', tipus: 'CURSES_PISTA' });

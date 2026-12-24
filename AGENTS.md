@@ -126,11 +126,31 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
   - The filters live in the URL (`/rankings?nom=Salt&sexe=M&tipus=SALTS&categoriaId=…`): the text search is debounced (300 ms) and the filters are part of the query key, so changing them resets the pagination.
   - The panel has three groups (*Cerca*, *Categoria i sexe* and *Prova*): the name, the category and the sex, and the type of the probe.
   - The **category filter is only shown to admins**: `GET /api/categories` is an admin endpoint, so a non-admin cannot list the categories. The list itself shows the category in a readable way (`categoriaTipus`) to everybody.
-  - The table shows the ranking (a button that opens the athletes), the category, the probe, the type, the sex and the number of athletes (`numAtletes`); below `xl` it becomes a card list.
+  - The table shows the ranking, the category, the probe, the type, the sex and the number of athletes (`numAtletes`, centred); below `xl` it becomes a card list.
+  - The **athletes are opened with a button in the first column of the row** (the shared `AtletesIconButton`, a group of people), not with the name: the name is plain text. For admins, the edit pencil sits **to the left** of that button.
 - `RankingAtletesDialog` (`src/components/rankings/RankingAtletesDialog.tsx`) shows the athletes of a ranking: the same generic hook on `GET /api/atletaRankings/paginated` (with the mandatory `rankingId`), the filters are **local state of the dialog** (the name of the athlete, the locality and the range of dates of the mark) and the rows show the member number (with the full name below), the **formatted mark** (`marcaFormatada`), the date and the locality.
   - The order is the one of the backend: the best mark first (`asc` in the races, `desc` in the rest).
 - The labels of the types live in `src/lib/rankings-filters.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`, `RANKING_SEXE_LABELS`): the `shared` package only exports types, and the backend has its own copy in `src/config/prova-tipos.ts`.
 - The filter state of the athletes is in `src/lib/atleta-rankings-filters.ts` (`buildAtletaRankingsApiQuery`, `countActiveAtletaRankingsFilters`).
+
+## The administration of the rankings
+
+- The **admin buttons** of the rankings page are the *Proves* dialog and *Nou ranking* (in the header), and the pencil and the trash (in every row of the table and of the mobile card). The non-admins only see the list and the athletes.
+- `RankingDialog` (`src/components/rankings/RankingDialog.tsx`) creates and edits a ranking:
+  - **Create**: the name, the sex, the category and the probe. Only the **competitive** categories are offered (the `CATEGORIES_OFICIALS` of `src/lib/categorias.ts`): the backend rejects the rest.
+  - **Edit**: only the **name** can be changed: the category, the probe and the sex are the identity of the ranking and the backend only accepts the name (`PATCH /api/rankings/{id}`).
+  - The **type** of the ranking is never sent: the backend copies it from the probe.
+- `AtletaRankingDialog` (`src/components/rankings/AtletaRankingDialog.tsx`) adds and edits a mark:
+  - The athlete is searched by number or name (`GET /api/usuaris/allUsuaris/paginated?cerca=…&limit=100`) and the results show the number, the name, the category and the sex: the admin can check the rules (RT3, RT4) before choosing.
+  - The **mark is written in the format of the type** (`1'23"45`, `2,35`, `3500`): the frontend validates it (`isValidMarca()` in `src/lib/rankings-filters.ts`, a copy of the backend's `parseMarca()`) and the backend translates it to the canonical value.
+  - The date of the mark cannot be later than today (the frontend and the backend check it).
+- `ProvesDialog` (`src/components/rankings/ProvesDialog.tsx`) manages the probes: the paginated list (the name, the type and the number of rankings), the creation (the name and the type) and the deletion.
+  - The **name of a probe is unique**: a duplicate answers HTTP 400 with `Ja existeix una prova amb el nom «X».` (the service translates the Prisma `P2002` error, like the quota configs do).
+  - The trash of a probe with rankings is **disabled**, with the reason in its accessible name: the backend rejects the deletion (`No es pot eliminar la prova «X» perquè té N ranking(s) associats.`).
+  - A probe cannot be edited: the backend has no `PATCH` for it (as with the categories, its `tipus` is part of its identity).
+- The **delete of a ranking** also deletes its athletes (the `ON DELETE CASCADE` of the schema), so the confirmation says how many marks are lost.
+- The `ConfirmDialog` of the delete of an athlete is a **sibling** of the athletes dialog (not a child): a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer.
+- The mutations of the rankings invalidate `invalidateRankingsDependents()` (`src/lib/queryClient.ts`): it invalidates `['rankings']`, `['atletaRankings']` and `['provas']` with `refetchType: 'all'`. The athletes list also depends on the users, so `invalidateUsuarisDependents()` invalidates `['atletaRankings']` too.
 
 ## The document type of the members (DNI / NIE)
 

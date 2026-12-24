@@ -20,10 +20,19 @@ import { filterInputClasses } from '../filters/filterStyles';
 import { EmptyState, LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 import { InfiniteListPagination } from '../ui/InfiniteListPagination';
 import { TableHeader } from '../ui/TableHeader';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { EditIconButton } from '../ui/EditIconButton';
+import { DeleteIconButton } from '../ui/DeleteIconButton';
+import { AtletaRankingDialog } from './AtletaRankingDialog';
+import { invalidateRankingsDependents } from '../../lib/queryClient';
+import { ApiError, apiDelete } from '../../lib/api';
 
 interface RankingAtletesDialogProps {
   ranking: RankingListResponseDTO;
+  // Només l'administrador pot afegir, editar i treure atletes.
+  isAdmin: boolean;
   onClose: () => void;
+  onChanged: (message: string) => void;
 }
 
 // Nom complet de l'atleta (les parts que no són buides, unides per un espai).
@@ -38,10 +47,22 @@ function buildNom(atleta: AtletaRankingListResponseDTO): string {
  * pel millor resultat (el backend ho fa segons el tipus de la prova) i filtrada
  * pel nom de l'atleta, la localitat i la data de la marca.
  */
-export function RankingAtletesDialog({ ranking, onClose }: RankingAtletesDialogProps) {
+export function RankingAtletesDialog({ ranking, isAdmin, onClose, onChanged }: RankingAtletesDialogProps) {
   const { user } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [filters, setFilters] = useState<AtletaRankingsFiltersState>(EMPTY_ATLETA_RANKINGS_FILTERS);
+  const [editing, setEditing] = useState<AtletaRankingListResponseDTO | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<AtletaRankingListResponseDTO | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  // El missatge es mostra dins del diàleg (la pàgina el rep per a quan es tanqui).
+  function handleChanged(text: string) {
+    setMessage(text);
+    onChanged(text);
+  }
 
   // La cerca s'envia al backend amb retard per no fer una petició per cada tecla.
   const [cercaInput, setCercaInput] = useState('');
@@ -73,8 +94,9 @@ export function RankingAtletesDialog({ ranking, onClose }: RankingAtletesDialogP
   const activeFilterCount = countActiveAtletaRankingsFilters(filters);
 
   return (
-    <dialog
-      ref={dialogRef}
+    <>
+      <dialog
+        ref={dialogRef}
       aria-labelledby="ranking-atletes-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -94,17 +116,34 @@ export function RankingAtletesDialog({ ranking, onClose }: RankingAtletesDialogP
             {ranking.categoriaTipus} · {ranking.provaNom} · {tipusLabel} · {sexeLabel}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Tanca el diàleg"
-          className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
-        >
-          Tanca
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              className="min-h-11 rounded-xl bg-brand-500 px-3 text-sm font-semibold text-white transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+            >
+              Afegeix un atleta
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tanca el diàleg"
+            className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            Tanca
+          </button>
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+        {message ? (
+          <p role="status" className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
+            {message}
+          </p>
+        ) : null}
+
         <CollapsibleFiltersPanel
           title="Filtres"
           activeCount={activeFilterCount}
@@ -183,6 +222,7 @@ export function RankingAtletesDialog({ ranking, onClose }: RankingAtletesDialogP
                     <th scope="col" className="px-5 py-3">Marca</th>
                     <th scope="col" className="px-5 py-3">Data</th>
                     <th scope="col" className="px-5 py-3">Localitat</th>
+                    {isAdmin ? <th scope="col" className="px-5 py-3"><span className="sr-only">Accions</span></th> : null}
                   </tr>
                 </TableHeader>
                 <tbody className="divide-y divide-muted">
@@ -199,6 +239,20 @@ export function RankingAtletesDialog({ ranking, onClose }: RankingAtletesDialogP
                       </td>
                       <td className="px-5 py-4 text-text-secondary">{formatDate(atleta.dataMarca)}</td>
                       <td className="px-5 py-4 text-text-secondary">{atleta.localitatMarca || '—'}</td>
+                      {isAdmin ? (
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-end gap-1">
+                            <EditIconButton
+                              label={`Edita la marca de ${(atleta.numeroSoci ?? buildNom(atleta)) || 'l’atleta'}`}
+                              onClick={() => setEditing(atleta)}
+                            />
+                            <DeleteIconButton
+                              label={`Treu ${(atleta.numeroSoci ?? buildNom(atleta)) || 'l’atleta'} del ranking`}
+                              onClick={() => setPendingDelete(atleta)}
+                            />
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -216,6 +270,80 @@ export function RankingAtletesDialog({ ranking, onClose }: RankingAtletesDialogP
           </>
         ) : null}
       </div>
-    </dialog>
+
+      </dialog>
+
+      {isAdding ? (
+        <AtletaRankingDialog
+          mode="create"
+          ranking={ranking}
+          onClose={() => setIsAdding(false)}
+          onSaved={(text) => {
+            setIsAdding(false);
+            handleChanged(text);
+            void invalidateRankingsDependents();
+          }}
+        />
+      ) : null}
+
+      {editing ? (
+        <AtletaRankingDialog
+          mode="edit"
+          ranking={ranking}
+          atleta={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(text) => {
+            setEditing(null);
+            handleChanged(text);
+            void invalidateRankingsDependents();
+          }}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Treu l'atleta del ranking"
+          message={
+            <>
+              <p>
+                Vols treure{' '}
+                <strong className="text-text">
+                  {(pendingDelete.numeroSoci ?? buildNom(pendingDelete)) || 'l’atleta'}
+                </strong>{' '}
+                del ranking <strong className="text-text">{ranking.nom}</strong>?
+              </p>
+              <p className="mt-2">La marca es borrarà i no es podrà recuperar.</p>
+              {deleteError ? (
+                <p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-900">
+                  {deleteError}
+                </p>
+              ) : null}
+            </>
+          }
+          confirmLabel="Treu’l del ranking"
+          isPending={isDeleting}
+          onConfirm={() => {
+            setIsDeleting(true);
+            setDeleteError(null);
+            void apiDelete(`/atletaRankings/${pendingDelete.id}`)
+              .then(async () => {
+                setPendingDelete(null);
+                handleChanged('S’ha tret l’atleta del ranking.');
+                await invalidateRankingsDependents();
+              })
+              .catch((reason) => {
+                setDeleteError(
+                  reason instanceof ApiError ? reason.message : 'No s’ha pogut treure l’atleta del ranking.',
+                );
+              })
+              .finally(() => setIsDeleting(false));
+          }}
+          onCancel={() => {
+            setPendingDelete(null);
+            setDeleteError(null);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

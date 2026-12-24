@@ -108,3 +108,49 @@ export function countActiveRankingsFilters(filters: RankingsFiltersState): numbe
 export function hasActiveRankingsFilters(filters: RankingsFiltersState): boolean {
   return countActiveRankingsFilters(filters) > 0;
 }
+
+// Format esperat de la marca segons el tipus de la prova (el backend té la seva
+// còpia a src/utils/ranking/marca.ts).
+export function formatEsperatMarca(tipus: ProvaTipus): string {
+  if (tipus === 'CURSES_PISTA' || tipus === 'CURSES_FORA_PISTA') return `1'23"45`;
+  if (tipus === 'SALTS' || tipus === 'LLANÇAMENTS') return '2,35';
+  return '3500';
+}
+
+// Unitat de la marca (buida en els temps).
+export function unitatMarca(tipus: ProvaTipus): string {
+  if (tipus === 'CURSES_PISTA' || tipus === 'CURSES_FORA_PISTA') return '';
+  if (tipus === 'SALTS' || tipus === 'LLANÇAMENTS') return 'm';
+  return 'p';
+}
+
+// Temps: minuts (') segons (") i centèsimes. També s'accepten el dos punts
+// com a separador de minuts i el punt o la coma com a separador de centèsimes.
+const RE_CURSES = /^(?:(\d{1,3})\s*['′:]\s*)?(\d{1,2})\s*(?:["″’]\s*(\d{1,2})|[.,](\d{1,2}))?$/;
+
+// Distància: metres amb a molt dos decimals (2,35 -> 235 cm).
+const RE_DISTANCIA = /^(\d{1,3})(?:[.,](\d{1,2}))?$/;
+
+// Punts: nombre enter (3500 -> 3500 punts).
+const RE_PUNTS = /^\d{1,6}$/;
+
+// Valida el format de la marca escrita per l'administrador. El backend ho
+// comprova també, però així l'error apareix sense anar al servidor.
+export function isValidMarca(tipus: ProvaTipus, valor: string): boolean {
+  const net = valor.trim();
+  if (!net) return false;
+
+  if (tipus === 'CURSES_PISTA' || tipus === 'CURSES_FORA_PISTA') {
+    const coincideix = RE_CURSES.exec(net);
+    if (!coincideix) return false;
+    const segons = Number(coincideix[2]);
+    const centesimes = Number(coincideix[3] ?? coincideix[4] ?? 0);
+    return segons <= 59 && centesimes <= 99;
+  }
+
+  if (tipus === 'SALTS' || tipus === 'LLANÇAMENTS') {
+    return RE_DISTANCIA.test(net.replace(/\s*m(etres)?\.?$/i, '').trim());
+  }
+
+  return RE_PUNTS.test(net);
+}
