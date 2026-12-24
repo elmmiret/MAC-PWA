@@ -3,7 +3,8 @@ import { prisma } from '../config/prisma.js';
 
 const atletaRankingInclude = {
     usuari: { select: { id: true } },
-    ranking: { select: { id: true } },
+    // El tipus de la prova del ranking és el que determina el format de la marca.
+    ranking: { select: { id: true, tipus: true } },
 } satisfies Prisma.AtletaRankingInclude;
 
 export type AtletaRankingWithRelations = Prisma.AtletaRankingGetPayload<{
@@ -19,10 +20,13 @@ export class AtletaRankingRepository {
         return prisma.atletaRanking.findUnique({ where: { id }, include: atletaRankingInclude });
     }
 
-    async findByRankingId(rankingId: string): Promise<AtletaRankingWithRelations[]> {
+    async findByRankingId(
+        rankingId: string,
+        direccio: 'asc' | 'desc' = 'asc',
+    ): Promise<AtletaRankingWithRelations[]> {
         return prisma.atletaRanking.findMany({
             where: { rankingId },
-            orderBy: { marca: 'asc' },
+            orderBy: { marca: direccio },
             include: atletaRankingInclude,
         });
     }

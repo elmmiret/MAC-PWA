@@ -55,6 +55,16 @@ export class ProvaService implements IProvaService {
             throw new Error('Cal indicar almenys un id.');
         }
 
+        // Una prova amb rankings associats no es pot esborrar: la clau forana
+        // és restrictiva, així que cal esborrar primer els rankings.
+        const proves = await this.repository.findAll();
+        const bloquejada = proves.find((prova) => ids.includes(prova.id) && prova.rankings.length > 0);
+        if (bloquejada) {
+            throw new Error(
+                `No es pot eliminar la prova «${bloquejada.nom}» perquè té ${bloquejada.rankings.length} ranking(s) associats. Cal eliminar-los primer.`,
+            );
+        }
+
         await this.repository.deleteMany(ids);
     }
 }

@@ -943,7 +943,11 @@ const options: swaggerJSDoc.Options = {
                         rankingId: { type: 'string' },
                         localitatMarca: { type: 'string' },
                         dataMarca: { type: 'string', format: 'date' },
-                        marca: { type: 'number' },
+                        marca: {
+                            type: 'string',
+                            description:
+                                'La marca amb el format del tipus de la prova del ranking: temps (1\'23"45), distància (2,35) o punts (3500).',
+                        },
                     },
                 },
                 UpdateAtletaRankingDTO: {
@@ -951,7 +955,11 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         localitatMarca: { type: 'string' },
                         dataMarca: { type: 'string', format: 'date' },
-                        marca: { type: 'number' },
+                        marca: {
+                            type: 'string',
+                            description:
+                                'La marca amb el format del tipus de la prova del ranking: temps (1\'23"45), distància (2,35) o punts (3500).',
+                        },
                     },
                 },
                 AtletaRankingResponseDTO: {
@@ -960,7 +968,15 @@ const options: swaggerJSDoc.Options = {
                         id: { type: 'string' },
                         localitatMarca: { type: 'string' },
                         dataMarca: { type: 'string', format: 'date' },
-                        marca: { type: 'number' },
+                        marca: {
+                            type: 'number',
+                            description:
+                                'El valor canònic de la marca segons el tipus de la prova: centisegundos (curses), centímetres (salts i llançaments) o punts (combinades).',
+                        },
+                        marcaFormatada: {
+                            type: 'string',
+                            description: 'La marca amb el format del tipus de la prova, per mostrar-la.',
+                        },
                         usuariId: { type: 'string' },
                         rankingId: { type: 'string' },
                         createdAt: { type: 'string', format: 'date-time' },

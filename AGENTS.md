@@ -90,6 +90,22 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`Ranking` has `@@unique([provaId, categoriaId, sexe])`**: a probe and a category can have **at most two rankings**, one per sex. The old rule ("a category cannot have more rankings than the number of probes") was **removed**: it contradicted this one.
 - **Deleting a `Ranking` deletes its `AtletaRanking`** (`onDelete: Cascade`), which is what the Swagger already promised.
 - The rules of an athlete (`AtletaRankingService.validateCreate()`) are **kept**: the athlete must be in a competitive category (RT3), his sex must be **the same** as the ranking's (RT4) and his category must be **the same or higher** than the ranking's (RT5: a `SENIOR` can be in a `SUB_16` ranking because he did the mark a while ago, but a `SUB_12` cannot).
+- The **date of the mark** (`dataMarca`) is a date without time and it **cannot be later than today** (`todayInAppTimeZone()`): neither when the athlete is created nor when it is edited.
+- A **`Prova` with rankings cannot be deleted**: the service answers with `No es pot eliminar la prova «X» perquè té N ranking(s) associats. Cal eliminar-los primer.` (the foreign key of `Ranking.provaId` is restrictive).
+
+## The kernel of the marks (backend)
+
+The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/marca.ts` and are covered by `tests/unit/marca.test.ts`:
+
+- `parseMarca(tipus, valor)` translates the mark **written by the user** into the canonical value of the type, and throws an error with the expected format when it is wrong:
+  - **Times** (`CURSES_PISTA`, `CURSES_FORA_PISTA`): `1'23"45` (minutes, seconds and hundredths). The colon is accepted as the minutes separator (`1:23.45`) and the dot or the comma as the hundredths separator. A time without minutes is `23"45`.
+  - **Distances** (`SALTS`, `LLANÇAMENTS`): metres with at most two decimals (`2,35` → 235 cm). The unit (`2,35 m`) is accepted.
+  - **Points** (`COMBINADES`): a whole number (`3500`).
+- `formatMarca(tipus, marca)` is the reverse: the canonical value is written with the format of the type (`1'23"45`, `2,35`, `3500`). It is what `AtletaRankingResponseDTO.marcaFormatada` returns.
+- `direccioOrden(tipus)` returns the order of the athletes: `asc` in the races (the best time is the smallest) and `desc` in the rest (the best result is the biggest).
+- `unitatMarca(tipus)` and `formatEsperat(tipus)` give the unit (`m`, `p`) and an example of the expected format (for the error messages and the help of the form).
+- The **canonical value is an integer**, which is what makes the order possible in SQL: `AtletaRanking.marca` is an `Int` and the athletes of a ranking are ordered by it.
+- The labels of the types live in `apps/mac-pwa-backend/src/config/prova-tipos.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`): the `shared` package only exports types.
 
 ## The document type of the members (DNI / NIE)
 
@@ -185,7 +201,8 @@ The backend has **one test file per class** (`node:test` + `node:assert/strict`,
   - `pagaments.test.ts` — `PagamentService`: the generation, the preview, the edition, the return, the retry, the bulk actions (all or nothing), the paginated list and the detail.
   - `remeses.test.ts` — `RemesaService`: the preview, the creation, the XML, the sending, the reconciliation, the cancellation and the paginated list.
   - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
-  - **`Prova`, `Ranking` and `AtletaRanking` are not covered**: their implementation is still pending. They are only used as fixtures (a ranking blocks the deletion of its category).
+  - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name and the deletion (with its athletes).
+  - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes and the edition.
 - `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
 - `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
 
