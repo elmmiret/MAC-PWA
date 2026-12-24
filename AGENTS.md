@@ -76,6 +76,21 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
 
+## The rankings model (Prova, Ranking and AtletaRanking)
+
+- **`TProva`** (`prisma/schema.prisma`) is the new enum of the athletics test types: `CURSES_PISTA`, `CURSES_FORA_PISTA`, `SALTS`, `LLANÇAMENTS` and `COMBINADES`.
+  - `Prova.tipus` is **required** when a probe is created: it is what decides how its marks are stored and ordered.
+  - `Ranking.tipus` is **inherited from its `Prova`** (the client never sends it and it is not editable): `RankingService.validateCreate()` returns the probe's type and the service copies it.
+- **`AtletaRanking.marca` is a number** (`Int`), not free text. The **canonical unit depends on the type of the ranking's probe**:
+  - `CURSES_PISTA` / `CURSES_FORA_PISTA` → **centiseconds** (1'23"45 = 8345).
+  - `SALTS` / `LLANÇAMENTS` → **centimetres** (2,35 m = 235).
+  - `COMBINADES` → **points** (3500).
+  - This is what makes the ordering possible in SQL: the lower time goes first in the races (`asc`) and the bigger distance or score goes first in the rest (`desc`).
+- **`AtletaRanking.dataMarca` is a date without time** (`@db.Date`), so it can be compared with "today" without the time of the day interfering.
+- **`Ranking` has `@@unique([provaId, categoriaId, sexe])`**: a probe and a category can have **at most two rankings**, one per sex. The old rule ("a category cannot have more rankings than the number of probes") was **removed**: it contradicted this one.
+- **Deleting a `Ranking` deletes its `AtletaRanking`** (`onDelete: Cascade`), which is what the Swagger already promised.
+- The rules of an athlete (`AtletaRankingService.validateCreate()`) are **kept**: the athlete must be in a competitive category (RT3), his sex must be **the same** as the ranking's (RT4) and his category must be **the same or higher** than the ranking's (RT5: a `SENIOR` can be in a `SUB_16` ranking because he did the mark a while ago, but a `SUB_12` cannot).
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.

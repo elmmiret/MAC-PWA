@@ -75,8 +75,8 @@ export class AtletaRankingService implements IAtletaRankingService {
         if (!dto.dataMarca?.trim()) {
             throw new Error('La data de la marca és obligatòria.');
         }
-        if (!dto.marca?.trim()) {
-            throw new Error('La marca és obligatòria.');
+        if (!Number.isFinite(dto.marca) || dto.marca < 0) {
+            throw new Error('La marca ha de ser un número igual o superior a zero.');
         }
 
         const ranking = await this.rankingRepository.findById(dto.rankingId);
@@ -128,7 +128,7 @@ export class AtletaRankingService implements IAtletaRankingService {
         const input: Prisma.AtletaRankingCreateInput = {
             localitatMarca: dto.localitatMarca.trim(),
             dataMarca: this.parseDate(dto.dataMarca),
-            marca: dto.marca.trim(),
+            marca: dto.marca,
             usuari: { connect: { id: dto.usuariId } },
             ranking: { connect: { id: dto.rankingId } },
         };
@@ -158,10 +158,10 @@ export class AtletaRankingService implements IAtletaRankingService {
             data.dataMarca = this.parseDate(dto.dataMarca);
         }
         if (dto.marca !== undefined) {
-            if (!dto.marca.trim()) {
-                throw new Error('La marca no pot estar buida.');
+            if (!Number.isFinite(dto.marca) || dto.marca < 0) {
+                throw new Error('La marca ha de ser un número igual o superior a zero.');
             }
-            data.marca = dto.marca.trim();
+            data.marca = dto.marca;
         }
 
         return this.mapToDTO(await this.repository.update(id, data));

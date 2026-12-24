@@ -2,7 +2,7 @@ import { Prisma, TSexe } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 
 const rankingInclude = {
-    prova: { select: { id: true } },
+    prova: { select: { id: true, nom: true, tipus: true } },
     categoria: { select: { id: true, tipus: true } },
     atletaRankings: { select: { id: true } },
 } satisfies Prisma.RankingInclude;

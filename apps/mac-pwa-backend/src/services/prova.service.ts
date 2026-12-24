@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, TProva } from '@prisma/client';
 import type {
     CreateProvaDTO,
     DeleteProvasDTO,
@@ -18,6 +18,7 @@ export class ProvaService implements IProvaService {
         return {
             id: prova.id,
             nom: prova.nom,
+            tipus: prova.tipus,
             createdAt: prova.createdAt.toISOString(),
             updatedAt: prova.updatedAt.toISOString(),
         };
@@ -28,8 +29,19 @@ export class ProvaService implements IProvaService {
             throw new Error('El nom de la prova és obligatori.');
         }
 
-        const input: Prisma.ProvaCreateInput = { nom: dto.nom.trim() };
+        const tipus = this.parseTipus(dto.tipus);
+
+        const input: Prisma.ProvaCreateInput = { nom: dto.nom.trim(), tipus };
         return this.mapToDTO(await this.repository.create(input));
+    }
+
+    private parseTipus(value: string): TProva {
+        if (!value || !Object.values(TProva).includes(value as TProva)) {
+            throw new Error(
+                `Tipus de prova invàlid: ${value ?? ''}. Valors permesos: ${Object.values(TProva).join(', ')}.`,
+            );
+        }
+        return value as TProva;
     }
 
     async getAll(): Promise<ProvaResponseDTO[]> {

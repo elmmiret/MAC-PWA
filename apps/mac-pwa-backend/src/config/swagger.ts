@@ -880,9 +880,10 @@ const options: swaggerJSDoc.Options = {
                 },
                 CreateProvaDTO: {
                     type: 'object',
-                    required: ['nom'],
+                    required: ['nom', 'tipus'],
                     properties: {
                         nom: { type: 'string' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
                     },
                 },
                 DeleteProvasDTO: {
@@ -897,6 +898,7 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         id: { type: 'string' },
                         nom: { type: 'string' },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
                     },
@@ -923,8 +925,11 @@ const options: swaggerJSDoc.Options = {
                         id: { type: 'string' },
                         nom: { type: 'string' },
                         sexe: { type: 'string', enum: ['M', 'F'] },
+                        tipus: { type: 'string', enum: ['CURSES_PISTA', 'CURSES_FORA_PISTA', 'SALTS', 'LLANÇAMENTS', 'COMBINADES'] },
                         categoriaId: { type: 'string' },
+                        categoriaTipus: { type: 'string' },
                         provaId: { type: 'string' },
+                        provaNom: { type: 'string' },
                         atletaRankingIds: { type: 'array', items: { type: 'string' } },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
@@ -937,16 +942,16 @@ const options: swaggerJSDoc.Options = {
                         usuariId: { type: 'string' },
                         rankingId: { type: 'string' },
                         localitatMarca: { type: 'string' },
-                        dataMarca: { type: 'string', format: 'date-time' },
-                        marca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: { type: 'number' },
                     },
                 },
                 UpdateAtletaRankingDTO: {
                     type: 'object',
                     properties: {
                         localitatMarca: { type: 'string' },
-                        dataMarca: { type: 'string', format: 'date-time' },
-                        marca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: { type: 'number' },
                     },
                 },
                 AtletaRankingResponseDTO: {
@@ -954,8 +959,8 @@ const options: swaggerJSDoc.Options = {
                     properties: {
                         id: { type: 'string' },
                         localitatMarca: { type: 'string' },
-                        dataMarca: { type: 'string', format: 'date-time' },
-                        marca: { type: 'string' },
+                        dataMarca: { type: 'string', format: 'date' },
+                        marca: { type: 'number' },
                         usuariId: { type: 'string' },
                         rankingId: { type: 'string' },
                         createdAt: { type: 'string', format: 'date-time' },
