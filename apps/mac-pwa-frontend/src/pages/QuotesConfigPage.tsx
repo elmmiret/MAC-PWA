@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CategoriaResponseDTO, PaginatedQuotaConfigsResponseDTO, QuotaConfigResponseDTO } from 'shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CategoriaResponseDTO, QuotaConfigResponseDTO } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch } from '../lib/api';
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -22,18 +22,12 @@ import {
   type QuotaConfigFiltersState,
 } from '../lib/quota-config-filters';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { PAGE_SIZE, useInfiniteList } from '../hooks/useInfiniteList';
 import { QuotaConfigsFilters } from '../components/quotaConfigs/QuotaConfigsFilters';
 import { QuotaConfigDialog } from '../components/quotaConfigs/QuotaConfigDialog';
 import { QuotaConfigEditDialog } from '../components/quotaConfigs/QuotaConfigEditDialog';
 import { TableHeader } from '../components/ui/TableHeader';
-
-// Nombre de quotes que es demanen per pàgina.
-const QUOTA_CONFIGS_PAGE_SIZE = 10;
-
-// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
-// quan l'usuari torna a fer scroll cap amunt.
-const QUOTA_CONFIGS_STALE_TIME_MS = 5 * 60 * 1000;
-const QUOTA_CONFIGS_GC_TIME_MS = 30 * 60 * 1000;
+import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
 
 type ToggleAction = 'activate' | 'deactivate';
 
@@ -89,20 +83,11 @@ export function QuotesConfigPage() {
   // la caché, así que hay que invalidarlas todas (no solo la que está abierta).
   const quotaConfigsBaseQueryKey = ['quotaConfigs', 'infinite', user?.id] as const;
 
-  const quotaConfigsQuery = useInfiniteQuery({
+  const quotaConfigsQuery = useInfiniteList<QuotaConfigResponseDTO>({
     queryKey: quotaConfigsQueryKey,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedQuotaConfigsResponseDTO>(
-        `/quotaConfigs/paginated${buildQuotaConfigsApiQuery(queryFilters, QUOTA_CONFIGS_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    endpoint: '/quotaConfigs/paginated',
+    params: buildQuotaConfigsApiQuery(queryFilters, PAGE_SIZE),
     enabled: Boolean(user),
-    staleTime: QUOTA_CONFIGS_STALE_TIME_MS,
-    gcTime: QUOTA_CONFIGS_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
   });
 
   const categoriesQuery = useQuery({
@@ -111,11 +96,8 @@ export function QuotesConfigPage() {
     enabled: Boolean(user),
   });
 
-  const quotaConfigs = useMemo(
-    () => quotaConfigsQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [quotaConfigsQuery.data],
-  );
-  const total = quotaConfigsQuery.data?.pages[0]?.total ?? 0;
+  const quotaConfigs = quotaConfigsQuery.items;
+  const total = quotaConfigsQuery.total;
 
   // Estat de la selecció: quantes quotes hi ha seleccionades i si la casella
   // de la capçalera s'ha de mostrar a mitges.
@@ -298,27 +280,7 @@ export function QuotesConfigPage() {
     }
   }
 
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = quotaConfigsQuery;
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, sentinelRef } = quotaConfigsQuery;
 
   const isLoading = quotaConfigsQuery.isLoading || categoriesQuery.isLoading;
   const isEmpty = quotaConfigsQuery.isSuccess && quotaConfigs.length === 0;
@@ -668,41 +630,14 @@ export function QuotesConfigPage() {
             ))}
           </ul>
 
-          <div className="space-y-3">
-            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
-            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-            <p role="status" aria-live="polite" className="sr-only">
-              {isFetchingNextPage ? 'S’estan carregant més quotes…' : ''}
-            </p>
-
-            {isFetchingNextPage ? (
-              <LoadingSkeleton rows={2} label="Carregant més quotes…" />
-            ) : null}
-
-            {quotaConfigsQuery.isFetchNextPageError ? (
-              <QueryError
-                message="No s’han pogut carregar més quotes. Torna-ho a provar per continuar la llista."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !quotaConfigsQuery.isFetchNextPageError ? (
-              <button
-                type="button"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isFetchingNextPage ? 'Carregant…' : 'Carrega més quotes'}
-              </button>
-            ) : null}
-
-            {!hasNextPage ? (
-              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-            ) : null}
-          </div>
+          <InfiniteListPagination
+            sentinelRef={sentinelRef}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={quotaConfigsQuery.isFetchNextPageError}
+            onLoadMore={() => void fetchNextPage()}
+            entity="quotes"
+          />
         </>
       ) : null}
 
