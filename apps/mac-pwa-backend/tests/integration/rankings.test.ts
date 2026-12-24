@@ -16,6 +16,7 @@ import {
     creaAtletaRanking,
     creaCategoria,
     creaProva,
+    creaRanking,
     creaUsuari,
     hiHaBaseDeDadesDeProves,
     neteja,
@@ -32,6 +33,7 @@ const CATEGORIA = 'cat-rank-test';
 const CATEGORIA_NO_COMPETITIVA = 'cat-rank-test-nc';
 const PROVA = 'prova-rank-test';
 const PROVA_SALTS = 'prova-rank-test-salts';
+const RANKING = 'rank-rank-test';
 const USUARI = 'usr-rank-test';
 
 async function netejaRankings() {
@@ -183,5 +185,92 @@ describe('Rankings', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () 
 
     it('no esborra un ranking inexistent', async () => {
         await assert.rejects(() => service.delete('no-existeix'), /Ranking no trobat/);
+    });
+});
+
+describe('Llistat paginat de rankings', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(netejaRankings);
+    after(netejaRankings);
+
+    async function preparaVarios() {
+        await creaCategoria(prisma, { id: CATEGORIA, tipus: 'SUB_20' });
+        await creaCategoria(prisma, { id: CATEGORIA_NO_COMPETITIVA, tipus: 'G_A_S' });
+        await creaProva(prisma, { id: PROVA, nom: 'Prova de cursa', tipus: 'CURSES_PISTA' });
+        await creaProva(prisma, { id: PROVA_SALTS, nom: 'Prova de salt', tipus: 'SALTS' });
+
+        await creaRanking(prisma, { id: RANKING, nom: 'A cursa 100 m', provaId: PROVA, categoriaId: CATEGORIA });
+        await creaRanking(prisma, {
+            id: `${RANKING}-2`,
+            nom: 'B cursa 200 m',
+            provaId: PROVA,
+            categoriaId: CATEGORIA,
+            sexe: 'F',
+        });
+        await creaRanking(prisma, {
+            id: `${RANKING}-3`,
+            nom: 'C salt en alçada',
+            provaId: PROVA_SALTS,
+            categoriaId: CATEGORIA,
+        });
+    }
+
+    it('retorna la pàgina de rankings amb el total', async () => {
+        await preparaVarios();
+
+        const pagina = await service.obtenirRankingsPaginats({ limit: 2, filters: {} });
+
+        assert.equal(pagina.total, 3);
+        assert.equal(pagina.data.length, 2);
+        assert.deepEqual(pagina.data.map((r) => r.nom), ['A cursa 100 m', 'B cursa 200 m']);
+        assert.ok(pagina.nextCursor);
+    });
+
+    it('filtra pel nom, el sexe i el tipus', async () => {
+        await preparaVarios();
+
+        const perNom = await service.obtenirRankingsPaginats({ limit: 10, filters: { nom: 'salt' } });
+        assert.equal(perNom.total, 1);
+        assert.equal(perNom.data[0]?.nom, 'C salt en alçada');
+
+        const perSexe = await service.obtenirRankingsPaginats({ limit: 10, filters: { sexe: 'F' } });
+        assert.equal(perSexe.total, 1);
+
+        const perTipus = await service.obtenirRankingsPaginats({ limit: 10, filters: { tipus: 'SALTS' } });
+        assert.equal(perTipus.total, 1);
+    });
+
+    it('continua la llista amb el cursor', async () => {
+        await preparaVarios();
+
+        const primera = await service.obtenirRankingsPaginats({ limit: 2, filters: {} });
+        const segona = await service.obtenirRankingsPaginats({
+            limit: 2,
+            cursor: primera.nextCursor ?? undefined,
+            filters: {},
+        });
+
+        assert.equal(segona.data.length, 1);
+        assert.equal(segona.data[0]?.nom, 'C salt en alçada');
+        assert.equal(segona.nextCursor, null);
+    });
+
+    it('rebutja un cursor que ja no forma part del filtre', async () => {
+        await preparaVarios();
+
+        await assert.rejects(
+            () => service.obtenirRankingsPaginats({ limit: 2, cursor: 'no-existeix', filters: {} }),
+            /cursor/i,
+        );
+    });
+
+    it('compta els atletes de cada ranking', async () => {
+        await preparaVarios();
+        await creaUsuari(prisma, { id: USUARI, nom: 'Atleta', cognom1: 'Prova', sexe: 'M', categoriaId: CATEGORIA });
+        await creaAtletaRanking(prisma, { id: 'ar-rank-pag', usuariId: USUARI, rankingId: RANKING });
+
+        const pagina = await service.obtenirRankingsPaginats({ limit: 10, filters: {} });
+
+        const ambAtletes = pagina.data.find((r) => r.id === RANKING);
+        assert.equal(ambAtletes?.numAtletes, 1);
     });
 });

@@ -340,6 +340,9 @@ export interface RegistresANetejar {
     tipusCategoria?: string[];
     // Ids de les proves que s'han d'esborrar.
     proves?: string[];
+    // Noms de les proves que s'han d'esborrar. Serveix per netejar les proves
+    // que crea el propi servei, que no tenen un id conegut.
+    nomsProva?: string[];
     // Ids dels AtletaRanking que s'han d'esborrar.
     atletaRankings?: string[];
     // Si és cert, s'esborra la configuració SEPA del club (n'hi ha només una).
@@ -427,6 +430,10 @@ export async function neteja(prisma: PrismaDeProves, registres: RegistresANeteja
     // Les proves depenen dels rankings: s'esborren després.
     if (registres.proves && registres.proves.length > 0) {
         await prisma.prova.deleteMany({ where: { id: { in: registres.proves } } });
+    }
+
+    if (registres.nomsProva && registres.nomsProva.length > 0) {
+        await prisma.prova.deleteMany({ where: { nom: { in: registres.nomsProva } } });
     }
 
     if (condicionsCategoria.length > 0) {

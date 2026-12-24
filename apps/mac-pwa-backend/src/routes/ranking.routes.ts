@@ -52,6 +52,76 @@ router.post('/', ...adminOnly, (req, res) => controller.create(req, res));
 
 /**
  * @swagger
+ * /api/rankings/paginated:
+ *   get:
+ *     summary: Obté els rankings de manera paginada i filtrada
+ *     description: >
+ *       Retorna una pàgina de rankings per carregar-los progressivament amb scroll.
+ *       La resposta inclou el cursor de la pàgina següent per continuar la càrrega
+ *       sense tornar a demanar els rankings ja carregats.
+ *     tags: [Rankings]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre màxim de rankings per pàgina
+ *       - in: query
+ *         name: cursor
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Cursor de la pàgina anterior (nextCursor de la resposta anterior).
+ *           Si s'omet, es retorna la primera pàgina.
+ *       - in: query
+ *         name: nom
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Text buscat dins del nom del ranking. És una coincidència parcial
+ *           (no cal que coincideixi el nom sencer) i no distingeix de majúscules.
+ *       - in: query
+ *         name: categoriaId
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Només rankings de la categoria indicada
+ *       - in: query
+ *         name: sexe
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [M, F]
+ *         description: Només rankings del sexe indicat
+ *       - in: query
+ *         name: tipus
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [CURSES_PISTA, CURSES_FORA_PISTA, SALTS, LLANÇAMENTS, COMBINADES]
+ *         description: Només rankings del tipus de prova indicat
+ *     responses:
+ *       200:
+ *         description: Pàgina de rankings en format PaginatedRankingsResponseDTO
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PaginatedRankingsResponseDTO'
+ *       400:
+ *         description: El paràmetre limit, cursor o algun filtre no és vàlid
+ */
+router.get('/paginated', ...authenticated, (req, res) => controller.getAllPaginated(req, res));
+
+/**
+ * @swagger
  * /api/rankings/{id}:
  *   get:
  *     summary: Obté un ranking pel seu id

@@ -7,6 +7,9 @@ import { parseUsuariFilters, buildUsuariWhere } from '../../src/services/usuariF
 import { parsePagamentFilters, buildPagamentWhere } from '../../src/services/pagamentFilters.service.js';
 import { parseRemesaFilters, buildRemesaWhere } from '../../src/services/remesaFilters.service.js';
 import { parseQuotaConfigFilters, buildQuotaConfigWhere } from '../../src/services/quotaConfigFilters.service.js';
+import { parseRankingFilters, buildRankingWhere } from '../../src/services/rankingFilters.service.js';
+import { parseAtletaRankingFilters, buildAtletaRankingWhere } from '../../src/services/atletaRankingFilters.service.js';
+import { parseProvaFilters, buildProvaWhere } from '../../src/services/provaFilters.service.js';
 
 // Condicions de Prisma que ha generat un filtre.
 function condicionsDe(where: { AND?: unknown }): unknown[] {
@@ -312,5 +315,99 @@ describe('Filtres de les quotes configurades', () => {
             () => parseQuotaConfigFilters({ preuMinim: '-5' }),
             /El valor de preu mínim ha de ser un nombre igual o superior a zero\./,
         );
+    });
+});
+
+describe('Filtres dels rankings', () => {
+    it('accepta el nom, la categoria, el sexe i el tipus', () => {
+        const filters = parseRankingFilters({
+            nom: '100 m',
+            categoriaId: '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+            sexe: 'M',
+            tipus: 'CURSES_PISTA',
+        });
+
+        assert.equal(filters.nom, '100 m');
+        assert.equal(filters.categoriaId, '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d');
+        assert.equal(filters.sexe, 'M');
+        assert.equal(filters.tipus, 'CURSES_PISTA');
+
+        const condicions = condicionsDe(buildRankingWhere(filters));
+        assert.equal(condicions.length, 4);
+        assert.deepEqual(condicions[0], { nom: { contains: '100 m', mode: 'insensitive' } });
+        assert.deepEqual(condicions[1], { categoriaId: '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' });
+        assert.deepEqual(condicions[2], { sexe: 'M' });
+        assert.deepEqual(condicions[3], { tipus: 'CURSES_PISTA' });
+    });
+
+    it('rebutja un sexe, un tipus o una categoria invàlids', () => {
+        assert.throws(() => parseRankingFilters({ sexe: 'X' }), /Sexe invàlid/);
+        assert.throws(() => parseRankingFilters({ tipus: 'FUTBOL' }), /Tipus de prova invàlid/);
+        assert.throws(() => parseRankingFilters({ categoriaId: 'no-uuid' }), /categoria/);
+        assert.throws(() => parseRankingFilters({ nom: 'x'.repeat(101) }), /massa llarg/);
+    });
+
+    it('sense filtres no hi ha cap condició', () => {
+        assert.deepEqual(buildRankingWhere({}), {});
+    });
+});
+
+describe('Filtres dels atletes', () => {
+    it('accepta el ranking, la cerca, la localitat i el rang de dates', () => {
+        const filters = parseAtletaRankingFilters({
+            rankingId: '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+            cerca: 'Pere Puig',
+            localitat: 'Girona',
+            dataMarcaInici: '2025-01-01',
+            dataMarcaFi: '2025-12-31',
+        });
+
+        assert.equal(filters.rankingId, '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d');
+        assert.equal(filters.cerca, 'Pere Puig');
+        assert.equal(filters.localitat, 'Girona');
+        assert.equal(filters.dataMarcaInici, '2025-01-01');
+        assert.equal(filters.dataMarcaFi, '2025-12-31');
+
+        const condicions = condicionsDe(buildAtletaRankingWhere(filters));
+        assert.equal(condicions.length, 4);
+        // La cerca exigeix que totes les paraules apareguin.
+        const cerca = condicions[1] as { AND: unknown[] };
+        assert.equal(cerca.AND.length, 2);
+        assert.deepEqual(condicions[2], { localitatMarca: { contains: 'Girona', mode: 'insensitive' } });
+    });
+
+    it('rebutja un rang de dates invertit o futur', () => {
+        assert.throws(
+            () => parseAtletaRankingFilters({ dataMarcaInici: '2025-12-31', dataMarcaFi: '2025-01-01' }),
+            /no pot ser posterior al fi/,
+        );
+        assert.throws(
+            () => parseAtletaRankingFilters({ dataMarcaFi: '2099-01-01' }),
+            /no pot ser posterior a la data actual/,
+        );
+        assert.throws(() => parseAtletaRankingFilters({ dataMarcaInici: '01/01/2025' }), /format/);
+    });
+
+    it('rebutja un ranking invàlid i una cerca massa llarga', () => {
+        assert.throws(() => parseAtletaRankingFilters({ rankingId: 'no-uuid' }), /ranking/);
+        assert.throws(() => parseAtletaRankingFilters({ cerca: 'x'.repeat(101) }), /massa llarga/);
+    });
+});
+
+describe('Filtres de les proves', () => {
+    it('accepta el nom i el tipus', () => {
+        const filters = parseProvaFilters({ nom: 'Salt', tipus: 'SALTS' });
+
+        assert.equal(filters.nom, 'Salt');
+        assert.equal(filters.tipus, 'SALTS');
+
+        const condicions = condicionsDe(buildProvaWhere(filters));
+        assert.equal(condicions.length, 2);
+        assert.deepEqual(condicions[0], { nom: { contains: 'Salt', mode: 'insensitive' } });
+        assert.deepEqual(condicions[1], { tipus: 'SALTS' });
+    });
+
+    it('rebutja un tipus invàlid', () => {
+        assert.throws(() => parseProvaFilters({ tipus: 'FUTBOL' }), /Tipus de prova invàlid/);
     });
 });

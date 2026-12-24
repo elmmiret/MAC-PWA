@@ -107,6 +107,19 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - The **canonical value is an integer**, which is what makes the order possible in SQL: `AtletaRanking.marca` is an `Int` and the athletes of a ranking are ordered by it.
 - The labels of the types live in `apps/mac-pwa-backend/src/config/prova-tipos.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`): the `shared` package only exports types.
 
+## The paginated rankings endpoints
+
+- `GET /api/rankings/paginated` (**authenticated**, it is declared **before** `GET /:id`): the rankings of the page, paginated and filtered. It returns `PaginatedRankingsResponseDTO` (`{ data, nextCursor, total }`) with `RankingListResponseDTO` rows (the name, the sex, the type, the category, the probe and `numAtletes`, the number of athletes).
+  - The filters are `nom` (partial, case-insensitive), `categoriaId` (UUID), `sexe` (`M`/`F`) and `tipus` (`TProva`).
+  - The cursor is the `Ranking.nom` (unique) and the order is by `nom`: the same pattern as the quota configs.
+- `GET /api/atletaRankings/paginated` (**authenticated**): the athletes of a ranking, paginated and filtered. It returns `PaginatedAtletaRankingsResponseDTO` with `AtletaRankingListResponseDTO` rows (the athlete's number, name and surnames, the locality, the date, the mark and its formatted version).
+  - The `rankingId` is **mandatory**: without it there is no way to know the order of the marks (`AtletaRankingService.obtenirAtletaRankingsPaginats()` answers «Cal indicar el ranking dels atletes.»).
+  - The filters are `cerca` (the full name of the athlete: every word has to appear in the name or the surnames), `localitat` (partial) and the `dataMarcaInici`/`dataMarcaFi` range.
+  - The cursor is **composite** (`marca` + `id`, in base64url: `encodeAtletaCursor()`): the mark is not unique and the order depends on the type of the probe (`asc` in the races, `desc` in the rest).
+- `GET /api/provas/paginated` (**admin only**): the probes of the page. It returns `PaginatedProvasResponseDTO` with `ProvaListResponseDTO` rows (the name, the type and `numRankings`). The filters are `nom` (partial) and `tipus`; the cursor is the `Prova.nom`.
+- The filter parsers live in `src/services/rankingFilters.service.ts`, `src/services/atletaRankingFilters.service.ts` and `src/services/provaFilters.service.ts`: the same shape as the other filter services (`SIMPLE_FILTERS` + `buildXxxWhere()`).
+- An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
@@ -201,8 +214,9 @@ The backend has **one test file per class** (`node:test` + `node:assert/strict`,
   - `pagaments.test.ts` — `PagamentService`: the generation, the preview, the edition, the return, the retry, the bulk actions (all or nothing), the paginated list and the detail.
   - `remeses.test.ts` — `RemesaService`: the preview, the creation, the XML, the sending, the reconciliation, the cancellation and the paginated list.
   - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
-  - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name and the deletion (with its athletes).
-  - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes and the edition.
+  - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name, the deletion (with its athletes) and the paginated list (the filters and the cursor).
+  - `provas.test.ts` — `ProvaService`: the creation with its type, the invalid types, the deletion (blocked by the rankings) and the paginated list.
+  - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes, the edition and the paginated list (the filters and the composite cursor).
 - `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
 - `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
 

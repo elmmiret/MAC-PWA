@@ -394,3 +394,128 @@ describe('AtletaRanking', { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }
         assert.equal(atletes, 0);
     });
 });
+
+describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : MOTIU_SALT }, () => {
+    beforeEach(netejaAtletes);
+    after(netejaAtletes);
+
+    async function prepara() {
+        await creaCategoria(prisma, { id: CATEGORIA, tipus: 'SUB_20' });
+        await creaCategoria(prisma, { id: CATEGORIA_INFERIOR, tipus: 'SUB_16' });
+        await creaCategoria(prisma, { id: CATEGORIA_SUPERIOR, tipus: 'SENIOR' });
+        await creaCategoria(prisma, { id: CATEGORIA_NO_COMPETITIVA, tipus: 'G_A_S' });
+        await creaProva(prisma, { id: PROVA, nom: 'Prova de cursa', tipus: 'CURSES_PISTA' });
+        await creaProva(prisma, { id: PROVA_SALTS, nom: 'Prova de salt', tipus: 'SALTS' });
+        await creaUsuari(prisma, { id: ATLETA, nom: 'Pere', cognom1: 'Puig', cognom2: 'Soler', sexe: 'M', categoriaId: CATEGORIA });
+        await creaUsuari(prisma, { id: ATLETA_ALTRE, nom: 'Joan', cognom1: 'Puig', sexe: 'M', categoriaId: CATEGORIA });
+        await creaUsuari(prisma, { id: ATLETA_ALTRE_SEXE, nom: 'Anna', cognom1: 'Riba', sexe: 'F', categoriaId: CATEGORIA });
+        await creaUsuari(prisma, { id: ATLETA_SUPERIOR, nom: 'Marta', cognom1: 'Sala', sexe: 'M', categoriaId: CATEGORIA_SUPERIOR });
+        await creaUsuari(prisma, { id: ATLETA_INFERIOR, nom: 'Oriol', cognom1: 'Vila', sexe: 'M', categoriaId: CATEGORIA_INFERIOR });
+        await creaUsuari(prisma, { id: ATLETA_SENSE_CATEGORIA, nom: 'Sense', cognom1: 'Categoria', sexe: 'M' });
+    }
+
+    async function creaAtletes(rankingId: string) {
+        await creaRanking(prisma, { id: rankingId, nom: `Ranking ${rankingId}`, provaId: PROVA, categoriaId: CATEGORIA });
+        await service.create({
+            usuariId: ATLETA,
+            rankingId,
+            localitatMarca: 'Girona',
+            dataMarca: '2025-06-15',
+            marca: `1'25"00`,
+        });
+        await service.create({
+            usuariId: ATLETA_ALTRE,
+            rankingId,
+            localitatMarca: 'Sabadell',
+            dataMarca: '2025-07-15',
+            marca: `1'20"00`,
+        });
+    }
+
+    it('retorna els atletes del ranking ordenats pel millor resultat', async () => {
+        await prepara();
+        await creaAtletes(RANKING);
+
+        const pagina = await service.obtenirAtletaRankingsPaginats({
+            limit: 10,
+            filters: { rankingId: RANKING },
+        });
+
+        assert.equal(pagina.total, 2);
+        // A les curses el millor temps és el més petit.
+        assert.deepEqual(pagina.data.map((a) => a.marca), [8000, 8500]);
+        assert.equal(pagina.data[0]?.numeroSoci, 'usr-ar-test-2');
+        assert.equal(pagina.data[0]?.nom, 'Joan');
+    });
+
+    it("filtra pel nom de l'atleta, la localitat i el rang de dates", async () => {
+        await prepara();
+        await creaAtletes(RANKING);
+
+        const perNom = await service.obtenirAtletaRankingsPaginats({
+            limit: 10,
+            filters: { rankingId: RANKING, cerca: 'Puig' },
+        });
+        assert.equal(perNom.total, 2);
+
+        const perUnaParaula = await service.obtenirAtletaRankingsPaginats({
+            limit: 10,
+            filters: { rankingId: RANKING, cerca: 'Puig Soler' },
+        });
+        assert.equal(perUnaParaula.total, 1);
+        assert.equal(perUnaParaula.data[0]?.nom, 'Pere');
+
+        const perLocalitat = await service.obtenirAtletaRankingsPaginats({
+            limit: 10,
+            filters: { rankingId: RANKING, localitat: 'Sabadell' },
+        });
+        assert.equal(perLocalitat.total, 1);
+
+        const perDates = await service.obtenirAtletaRankingsPaginats({
+            limit: 10,
+            filters: { rankingId: RANKING, dataMarcaInici: '2025-07-01', dataMarcaFi: '2025-07-31' },
+        });
+        assert.equal(perDates.total, 1);
+        assert.equal(perDates.data[0]?.nom, 'Joan');
+    });
+
+    it('continua la llista amb el cursor', async () => {
+        await prepara();
+        await creaAtletes(RANKING);
+
+        const primera = await service.obtenirAtletaRankingsPaginats({
+            limit: 1,
+            filters: { rankingId: RANKING },
+        });
+        assert.equal(primera.data.length, 1);
+        assert.ok(primera.nextCursor);
+
+        const segona = await service.obtenirAtletaRankingsPaginats({
+            limit: 1,
+            cursor: primera.nextCursor ?? undefined,
+            filters: { rankingId: RANKING },
+        });
+
+        assert.equal(segona.data.length, 1);
+        assert.equal(segona.data[0]?.marca, 8500);
+        assert.equal(segona.nextCursor, null);
+    });
+
+    it('rebutja un cursor invàlid i un ranking inexistent', async () => {
+        await prepara();
+        await creaAtletes(RANKING);
+
+        await assert.rejects(
+            () => service.obtenirAtletaRankingsPaginats({
+                limit: 1,
+                cursor: 'no-es-un-cursor',
+                filters: { rankingId: RANKING },
+            }),
+            /cursor/i,
+        );
+        await assert.rejects(
+            () => service.obtenirAtletaRankingsPaginats({ limit: 10, filters: {} }),
+            /Cal indicar el ranking/,
+        );
+    });
+});

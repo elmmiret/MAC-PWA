@@ -1,7 +1,10 @@
 import { Prisma, TCategoria, TProva, TSexe } from '@prisma/client';
 import type {
     CreateRankingDTO,
+    PaginatedRankingsResponseDTO,
+    RankingListResponseDTO,
     RankingResponseDTO,
+    RankingsPaginatsFiltersDTO,
     UpdateRankingDTO,
 } from 'shared';
 import type { IRankingService } from '../interfaces/ranking.interface.js';
@@ -10,7 +13,13 @@ import {
     COMPETITIVE_CATEGORIES_ORDER,
 } from '../repositories/categoria.repository.js';
 import { ProvaRepository } from '../repositories/prova.repository.js';
-import { RankingRepository, type RankingWithRelations } from '../repositories/ranking.repository.js';
+import {
+    RankingRepository,
+    type RankingWithListRelations,
+    type RankingWithRelations,
+} from '../repositories/ranking.repository.js';
+import { buildRankingWhere } from './rankingFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 
 export class RankingService implements IRankingService {
     private repository: RankingRepository;
@@ -36,6 +45,21 @@ export class RankingService implements IRankingService {
             atletaRankingIds: ranking.atletaRankings.map((ar) => ar.id),
             createdAt: ranking.createdAt.toISOString(),
             updatedAt: ranking.updatedAt.toISOString(),
+        };
+    }
+
+    private mapToListDTO(ranking: RankingWithListRelations): RankingListResponseDTO {
+        return {
+            id: ranking.id,
+            nom: ranking.nom,
+            sexe: ranking.sexe,
+            tipus: ranking.tipus,
+            categoriaId: ranking.categoria.id,
+            categoriaTipus: ranking.categoria.tipus,
+            provaId: ranking.prova.id,
+            provaNom: ranking.prova.nom,
+            numAtletes: ranking._count.atletaRankings,
+            createdAt: ranking.createdAt.toISOString(),
         };
     }
 
@@ -99,6 +123,35 @@ export class RankingService implements IRankingService {
         };
 
         return this.mapToDTO(await this.repository.create(input));
+    }
+
+    // Els rankings de la pàgina, paginats i filtrats.
+    async obtenirRankingsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: RankingsPaginatsFiltersDTO;
+    }): Promise<PaginatedRankingsResponseDTO> {
+        const where = buildRankingWhere(params.filters);
+
+        // Un cursor que ja no forma part del filtre es tradueix a HTTP 400 perquè
+        // el client reiniciï la llista en lloc de truncar-la en silenci.
+        if (params.cursor && !(await this.repository.cursorExists(where, params.cursor))) {
+            throw new InvalidCursorError();
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor: params.cursor,
+            where,
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((ranking) => this.mapToListDTO(ranking)),
+            nextCursor,
+            total,
+        };
     }
 
     async getAll(): Promise<RankingResponseDTO[]> {

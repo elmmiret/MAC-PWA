@@ -1,7 +1,10 @@
 import { Prisma, TCategoria } from '@prisma/client';
 import type {
+    AtletaRankingListResponseDTO,
     AtletaRankingResponseDTO,
+    AtletaRankingsPaginatsFiltersDTO,
     CreateAtletaRankingDTO,
+    PaginatedAtletaRankingsResponseDTO,
     UpdateAtletaRankingDTO,
 } from 'shared';
 import type { IAtletaRankingService } from '../interfaces/atletaRanking.interface.js';
@@ -11,11 +14,15 @@ import {
 } from '../repositories/categoria.repository.js';
 import {
     AtletaRankingRepository,
+    decodeAtletaCursor,
+    type AtletaRankingWithListRelations,
     type AtletaRankingWithRelations,
 } from '../repositories/atletaRanking.repository.js';
 import { RankingRepository } from '../repositories/ranking.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
 import { direccioOrden, formatMarca, parseMarca } from '../utils/ranking/marca.js';
+import { buildAtletaRankingWhere } from './atletaRankingFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
 import { isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
 
 export class AtletaRankingService implements IAtletaRankingService {
@@ -47,6 +54,22 @@ export class AtletaRankingService implements IAtletaRankingService {
 
     // La data de la marca és una data sense hora (AAAA-MM-DD) i no pot ser
     // posterior a avui.
+    private mapToListDTO(atleta: AtletaRankingWithListRelations): AtletaRankingListResponseDTO {
+        return {
+            id: atleta.id,
+            usuariId: atleta.usuari.id,
+            numeroSoci: atleta.usuari.numeroSoci,
+            nom: atleta.usuari.nom,
+            cognom1: atleta.usuari.cognom1,
+            cognom2: atleta.usuari.cognom2,
+            localitatMarca: atleta.localitatMarca,
+            dataMarca: atleta.dataMarca.toISOString(),
+            marca: atleta.marca,
+            marcaFormatada: formatMarca(atleta.ranking.tipus, atleta.marca),
+            rankingId: atleta.ranking.id,
+        };
+    }
+
     private parseDataMarca(value: string): Date {
         const data = (value ?? '').trim();
         const dia = data.includes('T') ? data.slice(0, 10) : data;
@@ -147,6 +170,52 @@ export class AtletaRankingService implements IAtletaRankingService {
         };
 
         return this.mapToDTO(await this.repository.create(input));
+    }
+
+    // Els atletes d'un ranking, paginats i filtrats. L'ordre depèn del tipus de
+    // la prova del ranking.
+    async obtenirAtletaRankingsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: AtletaRankingsPaginatsFiltersDTO;
+    }): Promise<PaginatedAtletaRankingsResponseDTO> {
+        // El ranking és necessari: sense ell no es sap l'ordre de les marques.
+        if (!params.filters.rankingId) {
+            throw new Error('Cal indicar el ranking dels atletes.');
+        }
+
+        const ranking = await this.rankingRepository.findById(params.filters.rankingId);
+        if (!ranking) {
+            throw new Error('El ranking no existeix.');
+        }
+
+        const where = buildAtletaRankingWhere(params.filters);
+
+        let cursor = undefined;
+        if (params.cursor) {
+            const decoded = decodeAtletaCursor(params.cursor);
+            // Un cursor amb un format invàlid o que ja no forma part del filtre
+            // es tradueix a HTTP 400 perquè el client reiniciï la llista.
+            if (!decoded || !(await this.repository.cursorExists(where, decoded))) {
+                throw new InvalidCursorError();
+            }
+            cursor = decoded;
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor,
+            where,
+            direccio: direccioOrden(ranking.tipus),
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((atleta) => this.mapToListDTO(atleta)),
+            nextCursor,
+            total,
+        };
     }
 
     async getByRankingId(rankingId: string): Promise<AtletaRankingResponseDTO[]> {

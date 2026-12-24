@@ -29,3 +29,38 @@ export interface AtletaRankingResponseDTO {
     createdAt: string;
     updatedAt: string;
 }
+
+export interface AtletaRankingsPaginatsFiltersDTO {
+    // Id del ranking dels atletes.
+    rankingId?: string;
+    // Cerca al nom complet de l'usuari (totes les paraules han d'aparèixer).
+    cerca?: string;
+    // Text buscat dins de la localitat de la marca.
+    localitat?: string;
+    // Rang de dates de la marca (AAAA-MM-DD, inclusiu).
+    dataMarcaInici?: string;
+    dataMarcaFi?: string;
+}
+
+export interface AtletaRankingListResponseDTO {
+    id: string;
+    usuariId: string;
+    // Número de soci de l'atleta (identificador del club).
+    numeroSoci: string | null;
+    nom: string | null;
+    cognom1: string | null;
+    cognom2: string | null;
+    localitatMarca: string;
+    dataMarca: string;
+    // Marca en valor canònic segons el tipus de la prova del ranking.
+    marca: number;
+    // La mateixa marca amb el format del tipus, per mostrar-la.
+    marcaFormatada: string;
+    rankingId: string;
+}
+
+export interface PaginatedAtletaRankingsResponseDTO {
+    data: AtletaRankingListResponseDTO[];
+    nextCursor: string | null;
+    total: number;
+}
