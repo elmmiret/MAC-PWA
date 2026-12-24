@@ -120,6 +120,18 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - The filter parsers live in `src/services/rankingFilters.service.ts`, `src/services/atletaRankingFilters.service.ts` and `src/services/provaFilters.service.ts`: the same shape as the other filter services (`SIMPLE_FILTERS` + `buildXxxWhere()`).
 - An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
 
+## The rankings page
+
+- `RankingsPage` (`/rankings`, **accessible to admins and non-admins**) lists the rankings with the **generic pagination hook** (`src/hooks/useInfiniteList.ts`) on `GET /api/rankings/paginated`.
+  - The filters live in the URL (`/rankings?nom=Salt&sexe=M&tipus=SALTS&categoriaId=…`): the text search is debounced (300 ms) and the filters are part of the query key, so changing them resets the pagination.
+  - The panel has three groups (*Cerca*, *Categoria i sexe* and *Prova*): the name, the category and the sex, and the type of the probe.
+  - The **category filter is only shown to admins**: `GET /api/categories` is an admin endpoint, so a non-admin cannot list the categories. The list itself shows the category in a readable way (`categoriaTipus`) to everybody.
+  - The table shows the ranking (a button that opens the athletes), the category, the probe, the type, the sex and the number of athletes (`numAtletes`); below `xl` it becomes a card list.
+- `RankingAtletesDialog` (`src/components/rankings/RankingAtletesDialog.tsx`) shows the athletes of a ranking: the same generic hook on `GET /api/atletaRankings/paginated` (with the mandatory `rankingId`), the filters are **local state of the dialog** (the name of the athlete, the locality and the range of dates of the mark) and the rows show the member number (with the full name below), the **formatted mark** (`marcaFormatada`), the date and the locality.
+  - The order is the one of the backend: the best mark first (`asc` in the races, `desc` in the rest).
+- The labels of the types live in `src/lib/rankings-filters.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`, `RANKING_SEXE_LABELS`): the `shared` package only exports types, and the backend has its own copy in `src/config/prova-tipos.ts`.
+- The filter state of the athletes is in `src/lib/atleta-rankings-filters.ts` (`buildAtletaRankingsApiQuery`, `countActiveAtletaRankingsFilters`).
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
