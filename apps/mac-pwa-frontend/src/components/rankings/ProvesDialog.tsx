@@ -183,7 +183,8 @@ export function ProvesDialog({ onClose, onChanged }: ProvesDialogProps) {
 
         {probes.length > 0 ? (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
+            {/* Taula (escriptori). */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
               <table className="w-full min-w-[24rem] text-left text-sm">
                 <caption className="sr-only">Proves del club</caption>
                 <TableHeader>
@@ -218,6 +219,38 @@ export function ProvesDialog({ onClose, onChanged }: ProvesDialogProps) {
                 </tbody>
               </table>
             </div>
+
+            {/* Targetes (mòbil): les mateixes dades, en columnes apilades. */}
+            <ul className="space-y-3 xl:hidden">
+              {probes.map((prova) => (
+                <li key={prova.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+                  <h3 className="break-words font-semibold text-text">{prova.nom}</h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                    <div>
+                      <dt className="text-xs font-medium text-text-secondary">Tipus</dt>
+                      <dd className="mt-1 text-text">
+                        {PROVA_TIPUS_LABELS[prova.tipus as ProvaTipus] ?? prova.tipus}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium text-text-secondary">Rankings</dt>
+                      <dd className="mt-1 text-center tabular-nums text-text">{prova.numRankings}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
+                    <DeleteIconButton
+                      label={
+                        prova.numRankings > 0
+                          ? `No es pot esborrar ${prova.nom}: la prova té ${prova.numRankings} ranking(s) associats.`
+                          : `Esborra la prova ${prova.nom}`
+                      }
+                      onClick={() => void handleDelete(prova)}
+                      disabled={isDeleting || prova.numRankings > 0}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
 
             <InfiniteListPagination
               sentinelRef={provesQuery.sentinelRef}

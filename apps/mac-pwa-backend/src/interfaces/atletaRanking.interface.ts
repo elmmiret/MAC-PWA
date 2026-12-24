@@ -13,6 +13,7 @@ export interface IAtletaRankingService {
         limit: number;
         cursor?: string | undefined;
         filters: AtletaRankingsPaginatsFiltersDTO;
+        isAdmin?: boolean;
     }): Promise<PaginatedAtletaRankingsResponseDTO>;
     update(id: string, dto: UpdateAtletaRankingDTO): Promise<AtletaRankingResponseDTO>;
     delete(id: string): Promise<void>;

@@ -54,11 +54,13 @@ export class AtletaRankingService implements IAtletaRankingService {
 
     // La data de la marca és una data sense hora (AAAA-MM-DD) i no pot ser
     // posterior a avui.
-    private mapToListDTO(atleta: AtletaRankingWithListRelations): AtletaRankingListResponseDTO {
+    private mapToListDTO(atleta: AtletaRankingWithListRelations, isAdmin: boolean): AtletaRankingListResponseDTO {
         return {
             id: atleta.id,
             usuariId: atleta.usuari.id,
-            numeroSoci: atleta.usuari.numeroSoci,
+            // El número de soci només es mostra als administradors: els altres
+            // usuaris del club només veuen el nom complet de l'atleta.
+            numeroSoci: isAdmin ? atleta.usuari.numeroSoci : null,
             nom: atleta.usuari.nom,
             cognom1: atleta.usuari.cognom1,
             cognom2: atleta.usuari.cognom2,
@@ -178,6 +180,7 @@ export class AtletaRankingService implements IAtletaRankingService {
         limit: number;
         cursor?: string | undefined;
         filters: AtletaRankingsPaginatsFiltersDTO;
+        isAdmin?: boolean;
     }): Promise<PaginatedAtletaRankingsResponseDTO> {
         // El ranking és necessari: sense ell no es sap l'ordre de les marques.
         if (!params.filters.rankingId) {
@@ -212,7 +215,7 @@ export class AtletaRankingService implements IAtletaRankingService {
         const total = await this.repository.count(where);
 
         return {
-            data: items.map((atleta) => this.mapToListDTO(atleta)),
+            data: items.map((atleta) => this.mapToListDTO(atleta, params.isAdmin === true)),
             nextCursor,
             total,
         };

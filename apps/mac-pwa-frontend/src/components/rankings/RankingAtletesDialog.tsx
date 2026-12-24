@@ -107,7 +107,7 @@ export function RankingAtletesDialog({ ranking, isAdmin, onClose, onChanged }: R
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-2xl bg-surface p-0 text-text shadow-2xl backdrop:bg-brand-900/60 backdrop:backdrop-blur-sm open:flex open:flex-col"
     >
-      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-muted bg-brand-50 px-5 py-4 sm:px-6">
+      <header className="flex shrink-0 flex-wrap items-start justify-between gap-4 border-b border-muted bg-brand-50 px-5 py-4 sm:px-6">
         <div className="min-w-0">
           <h2 id="ranking-atletes-title" className="text-lg font-bold text-text">
             {ranking.nom}
@@ -213,12 +213,13 @@ export function RankingAtletesDialog({ ranking, isAdmin, onClose, onChanged }: R
 
         {atletes.length > 0 ? (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
+            {/* Taula (escriptori). */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
               <table className="w-full min-w-[22rem] text-left text-sm">
                 <caption className="sr-only">Atletes del ranking {ranking.nom}</caption>
                 <TableHeader>
                   <tr>
-                    <th scope="col" className="px-5 py-3">Número de soci</th>
+                    <th scope="col" className="px-5 py-3">Atleta</th>
                     <th scope="col" className="px-5 py-3">Marca</th>
                     <th scope="col" className="px-5 py-3">Data</th>
                     <th scope="col" className="px-5 py-3">Localitat</th>
@@ -229,10 +230,16 @@ export function RankingAtletesDialog({ ranking, isAdmin, onClose, onChanged }: R
                   {atletes.map((atleta) => (
                     <tr key={atleta.id} className="hover:bg-brand-50/60">
                       <th scope="row" className="px-5 py-4 font-semibold text-text">
-                        {atleta.numeroSoci ?? '—'}
-                        <span className="block text-xs font-normal text-text-secondary">
-                          {buildNom(atleta) || 'Sense nom'}
-                        </span>
+                        {isAdmin ? (
+                          <>
+                            {atleta.numeroSoci ?? '—'}
+                            <span className="block text-xs font-normal text-text-secondary">
+                              {buildNom(atleta) || 'Sense nom'}
+                            </span>
+                          </>
+                        ) : (
+                          buildNom(atleta) || 'Sense nom'
+                        )}
                       </th>
                       <td className="px-5 py-4 font-semibold tabular-nums text-text">
                         {atleta.marcaFormatada}
@@ -258,6 +265,49 @@ export function RankingAtletesDialog({ ranking, isAdmin, onClose, onChanged }: R
                 </tbody>
               </table>
             </div>
+
+            {/* Targetes (mòbil): les mateixes dades, en columnes apilades. */}
+            <ul className="space-y-3 xl:hidden">
+              {atletes.map((atleta) => (
+                <li key={atleta.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      {isAdmin ? (
+                        <p className="font-semibold text-text">{atleta.numeroSoci ?? '—'}</p>
+                      ) : null}
+                      <p className={isAdmin ? 'text-sm text-text-secondary' : 'font-semibold text-text'}>
+                        {buildNom(atleta) || 'Sense nom'}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-lg font-semibold tabular-nums text-text">
+                      {atleta.marcaFormatada}
+                    </p>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                    <div>
+                      <dt className="text-xs font-medium text-text-secondary">Data</dt>
+                      <dd className="mt-1 text-text">{formatDate(atleta.dataMarca)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium text-text-secondary">Localitat</dt>
+                      <dd className="mt-1 text-text">{atleta.localitatMarca || '—'}</dd>
+                    </div>
+                  </dl>
+                  {isAdmin ? (
+                    <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
+                      <EditIconButton
+                        label={`Edita la marca de ${(atleta.numeroSoci ?? buildNom(atleta)) || 'l’atleta'}`}
+                        onClick={() => setEditing(atleta)}
+                      />
+                      <DeleteIconButton
+                        label={`Treu ${(atleta.numeroSoci ?? buildNom(atleta)) || 'l’atleta'} del ranking`}
+                        onClick={() => setPendingDelete(atleta)}
+                      />
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
 
             <InfiniteListPagination
               sentinelRef={atletesQuery.sentinelRef}

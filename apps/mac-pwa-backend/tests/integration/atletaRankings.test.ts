@@ -439,6 +439,7 @@ describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : 
         const pagina = await service.obtenirAtletaRankingsPaginats({
             limit: 10,
             filters: { rankingId: RANKING },
+            isAdmin: true,
         });
 
         assert.equal(pagina.total, 2);
@@ -455,12 +456,14 @@ describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : 
         const perNom = await service.obtenirAtletaRankingsPaginats({
             limit: 10,
             filters: { rankingId: RANKING, cerca: 'Puig' },
+            isAdmin: true,
         });
         assert.equal(perNom.total, 2);
 
         const perUnaParaula = await service.obtenirAtletaRankingsPaginats({
             limit: 10,
             filters: { rankingId: RANKING, cerca: 'Puig Soler' },
+            isAdmin: true,
         });
         assert.equal(perUnaParaula.total, 1);
         assert.equal(perUnaParaula.data[0]?.nom, 'Pere');
@@ -468,15 +471,32 @@ describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : 
         const perLocalitat = await service.obtenirAtletaRankingsPaginats({
             limit: 10,
             filters: { rankingId: RANKING, localitat: 'Sabadell' },
+            isAdmin: true,
         });
         assert.equal(perLocalitat.total, 1);
 
         const perDates = await service.obtenirAtletaRankingsPaginats({
             limit: 10,
             filters: { rankingId: RANKING, dataMarcaInici: '2025-07-01', dataMarcaFi: '2025-07-31' },
+            isAdmin: true,
         });
         assert.equal(perDates.total, 1);
         assert.equal(perDates.data[0]?.nom, 'Joan');
+    });
+
+    it('no envia el número de soci als usuaris que no són administradors', async () => {
+        await prepara();
+        await creaAtletes(RANKING);
+
+        const pagina = await service.obtenirAtletaRankingsPaginats({
+            limit: 10,
+            filters: { rankingId: RANKING },
+        });
+
+        assert.equal(pagina.total, 2);
+        // Sense ser administrador, l'atleta només es veu pel nom complet.
+        assert.equal(pagina.data[0]?.numeroSoci, null);
+        assert.equal(pagina.data[0]?.nom, 'Joan');
     });
 
     it('continua la llista amb el cursor', async () => {
@@ -486,6 +506,7 @@ describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : 
         const primera = await service.obtenirAtletaRankingsPaginats({
             limit: 1,
             filters: { rankingId: RANKING },
+            isAdmin: true,
         });
         assert.equal(primera.data.length, 1);
         assert.ok(primera.nextCursor);
@@ -494,6 +515,7 @@ describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : 
             limit: 1,
             cursor: primera.nextCursor ?? undefined,
             filters: { rankingId: RANKING },
+            isAdmin: true,
         });
 
         assert.equal(segona.data.length, 1);
@@ -510,6 +532,7 @@ describe("Llistat paginat d'atletes", { skip: hiHaBaseDeDadesDeProves ? false : 
                 limit: 1,
                 cursor: 'no-es-un-cursor',
                 filters: { rankingId: RANKING },
+                isAdmin: true,
             }),
             /cursor/i,
         );

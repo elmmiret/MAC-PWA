@@ -41,6 +41,8 @@ router.post('/', ...adminOnly, (req, res) => controller.create(req, res));
  *       Retorna una pàgina d'atletes d'un ranking per carregar-los progressivament
  *       amb scroll. L'ordre depèn del tipus de la prova del ranking: a les curses
  *       el millor temps és el primer i a la resta el millor resultat.
+ *       El número de soci de l'atleta només s'envia als administradors: la resta
+ *       d'usuaris del club només hi veuen el nom complet.
  *     tags: [AtletaRankings]
  *     security: [{ bearerAuth: [] }]
  *     parameters:

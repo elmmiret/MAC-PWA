@@ -9,6 +9,7 @@ import { getQueryParam } from '../utils/query-params.js';
 import { parseLimitQuery, parseCursorQuery } from '../utils/pagination.js';
 import { parseAtletaRankingFilters } from '../services/atletaRankingFilters.service.js';
 import { InvalidCursorError, InvalidFilterError } from '../utils/errors.js';
+import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 
 export class AtletaRankingController {
     private service: AtletaRankingService;
@@ -25,13 +26,19 @@ export class AtletaRankingController {
         }
     }
 
-    async getAllPaginated(req: Request, res: Response): Promise<void> {
+    async getAllPaginated(req: AuthenticatedRequest, res: Response): Promise<void> {
         try {
             const limit = parseLimitQuery(getQueryParam(req.query.limit));
             const cursor = parseCursorQuery(getQueryParam(req.query.cursor));
             const filters = parseAtletaRankingFilters(req.query as Record<string, unknown>);
 
-            res.status(200).json(await this.service.obtenirAtletaRankingsPaginats({ limit, cursor, filters }));
+            res.status(200).json(await this.service.obtenirAtletaRankingsPaginats({
+                limit,
+                cursor,
+                filters,
+                // El número de soci de l'atleta només s'envia als administradors.
+                isAdmin: req.user?.admin === true,
+            }));
         } catch (error: unknown) {
             if (error instanceof InvalidCursorError || error instanceof InvalidFilterError) {
                 res.status(400).json({ message: error.message });

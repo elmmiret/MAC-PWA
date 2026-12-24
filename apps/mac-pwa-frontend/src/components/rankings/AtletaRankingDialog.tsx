@@ -53,14 +53,15 @@ export function AtletaRankingDialog({
     return () => dialog.close();
   }, []);
 
-  // Cerca de l'atleta: per número de soci o pel nom. La cerca és parcial, així
-  // que es filtra al client el que coincideix exactament amb el número.
+  // Cerca de l'atleta: només pel número de soci. La cerca és parcial (el
+  // filtre «numeroSociCerca»), de manera que un «1» troba el «1», el «11» i
+  // el «201», però mai un usuari que només tingui un «1» al nom.
   const cercaTrim = cerca.trim();
   const cercaQuery = useQuery({
-    queryKey: ['cercaAtleta', cercaTrim],
+    queryKey: ['cercaAtletaNumeroSoci', cercaTrim],
     queryFn: () =>
       apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated?cerca=${encodeURIComponent(cercaTrim)}&limit=100`,
+        `/usuaris/allUsuaris/paginated?numeroSociCerca=${encodeURIComponent(cercaTrim)}&limit=100`,
       ),
     enabled: mode === 'create' && cercaTrim.length > 0,
   });
@@ -176,14 +177,15 @@ export function AtletaRankingDialog({
                 value={cerca}
                 maxLength={100}
                 autoComplete="off"
-                placeholder="Número de soci o nom"
+                placeholder="Número de soci"
                 onChange={(event) => {
                   setCerca(event.target.value);
                   setError(null);
                 }}
               />
               <p className="mt-1.5 text-xs text-text-secondary">
-                L&apos;atleta ha de ser d&apos;una categoria competitiva i del mateix sexe que el ranking.
+                Escriu el número de soci de l&apos;atleta. L&apos;atleta ha de ser d&apos;una categoria
+                competitiva i del mateix sexe que el ranking.
               </p>
 
               {usuari ? (
@@ -204,7 +206,7 @@ export function AtletaRankingDialog({
                 <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">
                   {resultats.length === 0 ? (
                     <li className="rounded-xl border border-brand-100 bg-surface/60 px-3 py-2 text-sm text-text-secondary">
-                      No s&apos;ha trobat cap usuari amb «{cercaTrim}».
+                      No s&apos;ha trobat cap usuari amb el número de soci «{cercaTrim}».
                     </li>
                   ) : (
                     resultats.map((usuari) => {

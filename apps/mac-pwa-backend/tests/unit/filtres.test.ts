@@ -99,6 +99,25 @@ describe('Filtres dels usuaris', () => {
         });
     });
 
+    it('la cerca del número de soci és parcial (conté el text)', () => {
+        const filters = parseUsuariFilters({ numeroSociCerca: '1' });
+        assert.equal(filters.numeroSociCerca, '1');
+
+        const where = buildUsuariWhere(filters);
+        const condicions = condicionsDe(where);
+
+        assert.deepEqual(condicions[0], {
+            numeroSoci: { contains: '1', mode: 'insensitive' },
+        });
+    });
+
+    it('rebutja una cerca de número de soci massa llarga', () => {
+        assert.throws(
+            () => parseUsuariFilters({ numeroSociCerca: 'x'.repeat(101) }),
+            /La cerca del número de soci és massa llarga/,
+        );
+    });
+
     it('accepta els filtres d’entrenador i de sense categoria', () => {
         const filters = parseUsuariFilters({ entrenador: 'true', senseCategoria: 'false' });
 
