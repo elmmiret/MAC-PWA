@@ -13,14 +13,18 @@ import {
     type CategoriaWithRelations,
 } from '../repositories/categoria.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
+import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
+import { NotFoundError } from '../utils/errors.js';
 
 export class CategoriaService implements ICategoriaService {
     private repository: CategoriaRepository;
     private usuariRepository: UsuariRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new CategoriaRepository();
         this.usuariRepository = new UsuariRepository();
+        this.adminClaimsService = adminClaimsService;
     }
 
     // Converteix un valor Date a una cadena de temps en format HH:mm:ss,
@@ -42,9 +46,19 @@ export class CategoriaService implements ICategoriaService {
         return new Date(Date.UTC(1970, 0, 1, Number(hours), Number(minutes), seconds));
     }
 
+    // L'hora d'entrada ha de ser anterior o igual a la de sortida, sempre que hi siguin
+    // totes dues. S'aplica tant en crear com en editar.
+    private assertHoresValides(entrada: Date | null, sortida: Date | null): void {
+        if (entrada !== null && sortida !== null && entrada > sortida) {
+            throw new Error('L\'hora d\'entrada ha de ser anterior o igual a l\'hora de sortida.');
+        }
+    }
+
     // Converteix el model Prisma amb relacions en un DTO HTTP, serialitzant dates i
     // adaptant enums i relacions a identificadors.
-    private mapToDTO(category: CategoriaWithRelations): CategoriaResponseDTO {
+    // Rep la llista d'UIDs administradors per poder comptar els usuaris que no ho són:
+    // l'estat d'administrador viu al claim de Firebase, no a la base de dades.
+    private buildDTO(category: CategoriaWithRelations, adminUids: Set<string>): CategoriaResponseDTO {
         return {
             id: category.id,
             tipus: category.tipus,
@@ -54,11 +68,18 @@ export class CategoriaService implements ICategoriaService {
             horaSortida: this.toTime(category.horaSortida),
             detalls: category.detalls,
             usuaris: category.usuaris.map((user) => user.id),
+            numUsuarisNoAdmin: category.usuaris.filter(
+                (usuari) => !usuari.firebaseUid || !adminUids.has(usuari.firebaseUid),
+            ).length,
             rankings: category.rankings.map((ranking) => ranking.id),
             quotaConfigs: category.quotaConfigs.map((quota) => quota.id),
             createdAt: category.createdAt.toISOString(),
             updatedAt: category.updatedAt.toISOString(),
         };
+    }
+
+    private async mapToDTO(category: CategoriaWithRelations): Promise<CategoriaResponseDTO> {
+        return this.buildDTO(category, await this.adminClaimsService.getAdminUids());
     }
 
     private mapToMeDTO(category: CategoriaWithRelations): MeCategoriaResponseDTO {
@@ -133,11 +154,33 @@ export class CategoriaService implements ICategoriaService {
         return [...new Set(normalitzats)].sort((a, b) => valors.indexOf(a) - valors.indexOf(b));
     }
 
+    // Comprova si l'error és un error de Prisma amb el codi indicat
+    // (P2002: unicitat, P2025: registre inexistent).
+    private isPrismaError(error: unknown, code: string): boolean {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
+    }
+
+    // Valida que el tipus rebut sigui una categoria de l'enum TCategoria.
+    // Accepta espais i qualsevol capitalització, i rebutja amb un missatge clar
+    // els valors que no existeixen (fins ara arribaven a Prisma i donaven un error tècnic).
+    private validateTipus(tipus: string): TCategoria {
+        const valors = Object.values(TCategoria) as string[];
+        const valor = typeof tipus === 'string' ? tipus.trim().toUpperCase() : '';
+
+        if (!valors.includes(valor)) {
+            throw new Error(
+                `El tipus «${tipus}» no és una categoria vàlida. Els tipus vàlids són: ${valors.join(', ')}.`,
+            );
+        }
+
+        return valor as TCategoria;
+    }
+
     // Converteix el DTO rebut per HTTP en l'input Prisma de creació. 
     // Aquí s'adapten especialment enums, dates i valors nuls.
-    private mapCreateDTOToPrisma(dto: CreateCategoriaDTO): Prisma.CategoriaCreateInput {
+    private mapCreateDTOToPrisma(dto: CreateCategoriaDTO, tipus: TCategoria): Prisma.CategoriaCreateInput {
         return {
-            tipus: dto.tipus as TCategoria,
+            tipus,
             anyNaixement: [],
             diesActivitat: this.normalizeDiesActivitat(dto.diesActivitat),
             horaEntrada: this.parseTime(dto.horaEntrada),
@@ -162,36 +205,58 @@ export class CategoriaService implements ICategoriaService {
     }
 
     async create(dto: CreateCategoriaDTO): Promise<CategoriaResponseDTO> {
-        const input = this.mapCreateDTOToPrisma(dto);
-        const tipus = dto.tipus as TCategoria;
+        const tipus = this.validateTipus(dto.tipus);
+        const input = this.mapCreateDTOToPrisma(dto, tipus);
+
+        this.assertHoresValides(this.parseTime(dto.horaEntrada), this.parseTime(dto.horaSortida));
 
         if (CATEGORIES_OFICIALS.includes(tipus)) {
             input.anyNaixement = this.computeAnyNaixement(tipus);
         }
 
-        return this.mapToDTO(await this.repository.create(input));
+        try {
+            const created = await this.repository.create(input);
+            return this.mapToDTO(created);
+        } catch (error: unknown) {
+            // P2002: el tipus de la categoria ja existeix (és únic a la base de dades).
+            if (this.isPrismaError(error, 'P2002')) {
+                throw new Error(`Ja existeix una categoria amb el tipus «${tipus}».`);
+            }
+            throw error;
+        }
     }
 
     async getById(id: string): Promise<CategoriaResponseDTO> {
         const category = await this.repository.findById(id);
-        if (!category) throw new Error('Categoria no trobada.');
+        if (!category) throw new NotFoundError('Categoria no trobada.');
         return this.mapToDTO(category);
     }
 
+    // Ordena les categories segons l'ordre lògic de l'enum TCategoria
+    // (SUB_8, SUB_10, SUB_12, …). No es pot delegar a l'ORDER BY de PostgreSQL perquè
+    // l'ordre intern de l'enum a la base de dades no coincideix amb l'ordre lògic:
+    // SUB_18 s'hi va afegir al final i la base de dades la retorna la darrera.
+    private sortByTipus<T extends { tipus: TCategoria }>(categories: T[]): T[] {
+        const ordre = Object.values(TCategoria) as string[];
+        return [...categories].sort((a, b) => ordre.indexOf(a.tipus) - ordre.indexOf(b.tipus));
+    }
+
     async getAll(): Promise<CategoriaResponseDTO[]> {
+        // La llista d'administradors es Demana una sola vegada per a totes les categories.
+        const adminUids = await this.adminClaimsService.getAdminUids();
         const categories = await this.repository.findAll();
-        return categories.map((c) => this.mapToDTO(c));
+        return this.sortByTipus(categories).map((c) => this.buildDTO(c, adminUids));
     }
 
     async getByType(type: string): Promise<CategoriaResponseDTO> {
         const category = await this.repository.findByType(type as TCategoria);
-        if (!category) throw new Error('Categoria no trobada.');
+        if (!category) throw new NotFoundError('Categoria no trobada.');
         return this.mapToDTO(category);
     }
 
     async getCurrentCategoria(firebaseUid: string): Promise<MeCategoriaResponseDTO> {
         const category = await this.repository.findByFirebaseUid(firebaseUid);
-        if (!category) throw new Error('Categoria no trobada.');
+        if (!category) throw new NotFoundError('Categoria no trobada.');
         return this.mapToMeDTO(category);
     }
 
@@ -200,11 +265,11 @@ export class CategoriaService implements ICategoriaService {
         const finalEntrada = dto.horaEntrada !== undefined ? dto.horaEntrada : current.horaEntrada;
         const finalSortida = dto.horaSortida !== undefined ? dto.horaSortida : current.horaSortida;
 
-        if (finalEntrada !== null && finalSortida !== null && finalEntrada > finalSortida) {
-            throw new Error('L\'hora d\'entrada ha de ser anterior o igual a l\'hora de sortida.');
-        }
+        // Es comparen les hores ja parsejades: així el format (HH:mm o HH:mm:ss) no influeix.
+        this.assertHoresValides(this.parseTime(finalEntrada), this.parseTime(finalSortida));
 
-        return this.mapToDTO(await this.repository.update(id, this.mapUpdateDTOToPrisma(dto)));
+        const updated = await this.repository.update(id, this.mapUpdateDTOToPrisma(dto));
+        return this.mapToDTO(updated);
     }
 
     private async updateUsers(id: string, userIds: string[], set: boolean): Promise<CategoriaResponseDTO> {
@@ -237,8 +302,30 @@ export class CategoriaService implements ICategoriaService {
         return this.updateUsers(id, dto.usuariIds, false);
     }
 
+    // Elimina la categoria. Els usuaris que hi tenen assignada es queden amb
+    // categoriaId = null (la clau forana de Usuari és ON DELETE SET NULL), de manera
+    // que l'administrador els pot veure i assignar-los una categoria a mà.
+    // Les quotes configurades i els rankings, en canvi, ho impedeixen (ON DELETE RESTRICT):
+    // es comprova abans perquè l'error de la base de dades no arribi a l'usuari.
     async delete(id: string): Promise<void> {
-        await this.getById(id);
+        const category = await this.getById(id);
+
+        const dependents: string[] = [];
+        if (category.quotaConfigs.length > 0) {
+            const n = category.quotaConfigs.length;
+            dependents.push(`${n} ${n === 1 ? 'quota configurada' : 'quotes configurades'}`);
+        }
+        if (category.rankings.length > 0) {
+            const n = category.rankings.length;
+            dependents.push(`${n} ${n === 1 ? 'ranking associat' : 'rankings associats'}`);
+        }
+
+        if (dependents.length > 0) {
+            throw new Error(
+                `No es pot eliminar la categoria «${category.tipus}» perquè té ${dependents.join(' i ')}. Cal eliminar-los primer.`,
+            );
+        }
+
         await this.repository.delete(id);
     }
 
@@ -248,9 +335,14 @@ export class CategoriaService implements ICategoriaService {
             return { updated: false, message: 'No hi ha categories oficials.', categories: [] };
         }
 
-        const firstCategory = categories[0]!;
-        const firstComputed = this.computeAnyNaixement(firstCategory.tipus);
-        if (this.arraysEqual(firstCategory.anyNaixement, firstComputed)) {
+        // Només s'actualitzen les categories que realment tenen els anys desfasats.
+        // Abans es comprovava només la primera categoria de la llista: si aquella ja era
+        // correcta, l'endpoint responia que ho eren totes i no arreglava les altres.
+        const pendents = categories.filter(
+            (category) => !this.arraysEqual(category.anyNaixement, this.computeAnyNaixement(category.tipus)),
+        );
+
+        if (pendents.length === 0) {
             return {
                 updated: false,
                 message: 'Les categories ja tenen els anys de naixement correctes.',
@@ -258,7 +350,7 @@ export class CategoriaService implements ICategoriaService {
             };
         }
 
-        const updates = categories.map((category) => ({
+        const updates = pendents.map((category) => ({
             id: category.id,
             anyNaixement: this.computeAnyNaixement(category.tipus),
         }));
@@ -267,10 +359,16 @@ export class CategoriaService implements ICategoriaService {
         return {
             updated: true,
             message: 'Categories oficials actualitzades correctament.',
-            categories: updated.map((category) => this.mapToDTO(category)),
+            categories: await Promise.all(updated.map((category) => this.mapToDTO(category))),
         };
     }
 
+    // Assigna a cada usuari la categoria oficial que li correspon per edat.
+    // Els usuaris d'una categoria no oficial (G_A_S, INDIVIDUAL, NO_ATLETA) s'assignen
+    // a mà i no es toquen: ho filtra el repositori.
+    // Si cap categoria oficial coincideix amb l'any de naixement, l'usuari es queda sense
+    // categoria (categoriaId = null) perquè l'administrador el vegi i l'assigni a mà.
+    // Només s'escriuen els usuaris que realment canvien de categoria.
     async assignCategoriesToUsers(): Promise<{ updated: number }> {
         const categories = await this.repository.findOficials();
         const users = await this.usuariRepository.findUsersForCategoriaAssignment();
@@ -279,7 +377,10 @@ export class CategoriaService implements ICategoriaService {
         for (const user of users) {
             const birthYear = user.dataNaixement.getFullYear();
             const category = categories.find((c) => c.anyNaixement.includes(birthYear));
-            updates.push({ id: user.id, categoriaId: category?.id ?? null });
+            const categoriaId = category?.id ?? null;
+
+            if (categoriaId === user.categoriaId) continue;
+            updates.push({ id: user.id, categoriaId });
         }
 
         await this.usuariRepository.updateCategoriaIds(updates);

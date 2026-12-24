@@ -1,33 +1,38 @@
-import { Prisma } from '@prisma/client';
+import { TEstat } from '@prisma/client';
 import 'dotenv/config';
 import { firebaseAdmin } from '../config/firebase.js';
 import { UsuariRepository, type UsuariWithPayments } from '../repositories/usuari.repository.js';
-import { CategoriaRepository } from '../repositories/categoria.repository.js';
+import { adminClaimsService, type AdminClaimsService } from './adminClaims.service.js';
+import { buildUsuariNom } from '../utils/nom-usuari.js';
 import type { IAuthService } from '../interfaces/auth.interface.js';
 import type {
     GoogleLoginDTO,
     OperacioUsuariResponseDTO,
-    RegisterUsuariDTO,
     SetAdminDTO,
     UsuariResponseDTO,
 } from 'shared';
 
 export class AuthService implements IAuthService {
     private repository: UsuariRepository;
-    private categoriaRepository: CategoriaRepository;
+    private adminClaimsService: AdminClaimsService;
 
     constructor() {
         this.repository = new UsuariRepository();
-        this.categoriaRepository = new CategoriaRepository();
+        this.adminClaimsService = adminClaimsService;
     }
 
     private mapToUsuariResponseDTO(usuari: UsuariWithPayments, admin = false): UsuariResponseDTO {
         return {
             id: usuari.id,
             firebaseUid: usuari.firebaseUid,
+            numeroSoci: usuari.numeroSoci,
             entrenador: usuari.entrenador,
             admin,
             usuariFamiliarId: usuari.usuariFamiliarId,
+            // Nom del familiar: l'administrador necessita el nom, no l'identificador.
+            usuariFamiliarNom: usuari.usuariFamiliar
+                ? buildUsuariNom(usuari.usuariFamiliar) ?? usuari.usuariFamiliar.numeroSoci
+                : null,
             emailPrincipal: usuari.emailPrincipal,
             imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
@@ -46,6 +51,7 @@ export class AuthService implements IAuthService {
             tipusDocument: usuari.tipusDocument,
             numeroDocument: usuari.numeroDocument,
             nomTutor: usuari.nomTutor,
+            emailTutor: usuari.emailTutor,
             tipusDocumentTutor: usuari.tipusDocumentTutor,
             numeroDocumentTutor: usuari.numeroDocumentTutor,
             numAbPatronat: usuari.numAbPatronat,
@@ -53,8 +59,17 @@ export class AuthService implements IAuthService {
             dataBaixa: usuari.dataBaixa?.toISOString() ?? null,
             dataAltaProva: usuari.dataAltaProva?.toISOString() ?? null,
             iban: usuari.iban,
+            // Dades bancàries per a la domiciliació SEPA.
+            metodePagamentDefecte: usuari.metodePagamentDefecte,
+            nomTitularCompte: usuari.nomTitularCompte,
+            dniTitularCompte: usuari.dniTitularCompte,
+            idMandat: usuari.idMandat,
+            dataSignaturaMandat: usuari.dataSignaturaMandat?.toISOString() ?? null,
             categoriaId: usuari.categoriaId,
+            // Tipus de la categoria (SUB_20…): és el que es mostra a l'administrador.
+            categoriaTipus: usuari.categoria?.tipus ?? null,
             pagamentIds: usuari.pagaments.map((pagament) => pagament.id),
+            pagamentsPendents: usuari.pagaments.filter((pagament) => pagament.estat === TEstat.PENDENT).length,
             createdAt: usuari.createdAt.toISOString(),
             updatedAt: usuari.updatedAt.toISOString(),
         };
@@ -65,54 +80,6 @@ export class AuthService implements IAuthService {
             message,
             ...(usuariId === undefined ? {} : { usuariId }),
         };
-    }
-
-    private mapRegisterDTOToPrisma(dto: RegisterUsuariDTO): Prisma.UsuariCreateInput {
-        return {
-            firebaseUid: null,
-            emailPrincipal: dto.emailPrincipal,
-            dataNaixement: new Date(dto.dataNaixement),
-            nom: dto.nom,
-            cognom1: dto.cognom1,
-            cognom2: dto.cognom2,
-        };
-    }
-
-    private parseDataNaixement(value: string): Date {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) {
-            throw new Error('La data de naixement no té un format vàlid.');
-        }
-        return date;
-    }
-
-    async registrarUsuari(dto: RegisterUsuariDTO): Promise<UsuariResponseDTO> {
-        if (!dto.emailPrincipal?.trim()) {
-            throw new Error('El correu electrònic és obligatori.');
-        }
-        if (!dto.dataNaixement) {
-            throw new Error('La data de naixement és obligatòria.');
-        }
-        if (!dto.nom?.trim() || !dto.cognom1?.trim() || !dto.cognom2?.trim()) {
-            throw new Error('El nom, el primer cognom i el segon cognom són obligatoris.');
-        }
-
-        const dataNaixement = this.parseDataNaixement(dto.dataNaixement);
-        const existingUser = await this.repository.findByEmail(dto.emailPrincipal);
-        if (existingUser) {
-            throw new Error('Ja existeix un usuari amb aquest correu electrònic.');
-        }
-
-        let usuariDB = await this.repository.create(this.mapRegisterDTOToPrisma(dto));
-
-        const categoria = await this.categoriaRepository.findByBirthYear(dataNaixement.getFullYear());
-        if (categoria) {
-            usuariDB = await this.repository.updateById(usuariDB.id, {
-                categoria: { connect: { id: categoria.id } },
-            });
-        }
-
-        return this.mapToUsuariResponseDTO(usuariDB, false);
     }
 
     async iniciarSessioGoogle(dto: GoogleLoginDTO): Promise<UsuariResponseDTO> {
@@ -150,11 +117,49 @@ export class AuthService implements IAuthService {
         return this.mapToOperacioUsuariResponseDTO('Sessió tancada correctament.');
     }
 
-    async setAdmin(dto: SetAdminDTO): Promise<void> {
+    // Promou un usuari a administrador (admin = true, per defecte) o li treu el
+    // claim (admin = false). Retorna el missatge per a la resposta.
+    async setAdmin(dto: SetAdminDTO): Promise<string> {
         if (!dto.firebaseUid) {
             throw new Error('El firebaseUid és obligatori.');
         }
 
+        // El claim es posa al compte de Firebase, però el que mana a l'aplicació és
+        // la fila de la base de dades: l'usuari ha d'existir-hi.
+        const usuari = await this.repository.findByFirebaseUid(dto.firebaseUid);
+        if (!usuari) {
+            throw new Error('No s\'ha trobat cap usuari amb aquest identificador de Firebase.');
+        }
+
+        // Degradar un administrador no té restriccions: deixa de ser-ho i torna a
+        // la llista d'usuaris com unsoci més (amb els seus rebuts i la seva
+        // categoria, si en té).
+        if (dto.admin === false) {
+            await firebaseAdmin.auth().setCustomUserClaims(dto.firebaseUid, { admin: false });
+
+            // Les llistes filtren els administradors amb aquesta cache: sense
+            // invalidar-la, el canvi no es veu fins que passi el temps de vida.
+            this.adminClaimsService.invalidate();
+
+            return 'L\'usuari ja no és administrador.';
+        }
+
+        // Un administrador no cobra rebuts ni té categoria: es queda fora de les
+        // llistes i de la facturació, de manera que no pot tenir-ne cap.
+        if (usuari.pagaments.length > 0) {
+            throw new Error('Un usuari amb pagaments no es pot convertir en administrador.');
+        }
+
+        if (usuari.categoriaId) {
+            throw new Error('Un usuari amb categoria no es pot convertir en administrador.');
+        }
+
         await firebaseAdmin.auth().setCustomUserClaims(dto.firebaseUid, { admin: true });
+
+        // Les llistes filtren els administradors amb aquesta cache: sense
+        // invalidar-la, el canvi no es veu fins que passi el temps de vida.
+        this.adminClaimsService.invalidate();
+
+        return 'L\'usuari s\'ha convertit en administrador.';
     }
 }

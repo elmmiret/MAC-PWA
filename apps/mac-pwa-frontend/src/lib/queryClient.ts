@@ -9,3 +9,35 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Consultas que dependen de los usuarios: el listado de usuarios, el contador de
+// usuarios de cada categoría, los pagos y los rankings. Al crear o borrar un
+// usuario hay que invalidarlas todas; si no, la caché sigue enseñando los datos
+// anteriores (por ejemplo, los pagos de un usuario que ya no existe).
+// Se invalidan por prefijo (así se refrescan también todas las combinaciones de
+// filtros de cada lista) y con refetchType: 'all' porque algunas de estas listas
+// tienen refetchOnMount: false y, sin esta opción, quedarían obsoletas al
+// volver a abrirlas.
+export async function invalidateUsuarisDependents(): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['usuaris'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['categories'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['pagaments'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['rankings'], refetchType: 'all' }),
+  ]);
+}
+
+// Consultas que dependen de las remesas: la lista de remesas, el detalle (y la
+// conciliación) de una remesa, la vista previa de la creación y los pagos.
+// Cuando una remesa cambia de estado sus recibos también cambian (de PENDENT a
+// EN_REMESA al enviarla, a PAGAT o RETORNAT al conciliarla, y de vuelta a
+// PENDENT al anularla), así que hay que invalidar las dos listas.
+// El prefijo ['remesas'] cubre el detalle de cualquier remesa, aunque su
+// consulta no esté montada en ese momento: al invalidarla queda marcada como
+// obsoleta y se refresca en cuanto se vuelve a abrir el diálogo.
+export async function invalidateRemesesDependents(): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['remeses'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['pagaments'], refetchType: 'all' }),
+  ]);
+}

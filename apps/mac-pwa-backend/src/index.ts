@@ -7,6 +7,8 @@ import usuariRoutes from './routes/usuari.routes.js'
 import categoriaRoutes from './routes/categoria.routes.js';
 import quotaConfigRoutes from './routes/quotaConfig.routes.js';
 import pagamentRoutes from './routes/pagament.routes.js';
+import remesaRoutes from './routes/remesa.routes.js';
+import configuracioClubRoutes from './routes/configuracioClub.routes.js';
 import provaRoutes from './routes/prova.routes.js';
 import rankingRoutes from './routes/ranking.routes.js';
 import atletaRankingRoutes from './routes/atletaRanking.routes.js';
@@ -25,6 +27,8 @@ app.get('/', (_req, res) => res.redirect('/api-docs'));
 app.use('/api/categories', categoriaRoutes);
 app.use('/api/quotaConfigs', quotaConfigRoutes);
 app.use('/api/pagaments', pagamentRoutes);
+app.use('/api/remeses', remesaRoutes);
+app.use('/api/configuracioClub', configuracioClubRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/usuaris', usuariRoutes);
 app.use('/api/provas', provaRoutes);

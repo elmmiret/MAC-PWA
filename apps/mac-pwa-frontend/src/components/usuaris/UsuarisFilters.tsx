@@ -1,70 +1,37 @@
-import type { CategoriaResponseDTO } from 'shared';
+import type { CategoriaResponseDTO, MetodePagament } from 'shared';
+import { METODE_PAGAMENT_OPTIONS } from '../../lib/pagaments-filters';
 import type { UsuarisFiltersState } from '../../lib/usuaris-filters';
 import { CollapsibleFiltersPanel } from '../filters/CollapsibleFiltersPanel';
+import { DateRangeGroup } from '../filters/DateRangeGroup';
+import { FilterCheckbox } from '../filters/FilterCheckbox';
+import { FilterField } from '../filters/FilterField';
+import { FilterGroup } from '../filters/FilterGroup';
+import { filterInputClasses } from '../filters/filterStyles';
 
 interface UsuarisFiltersProps {
   filters: UsuarisFiltersState;
   cercaInput: string;
+  numeroSociInput: string;
   categories: CategoriaResponseDTO[];
   today: string;
   activeCount: number;
   onCercaInputChange: (value: string) => void;
+  onNumeroSociInputChange: (value: string) => void;
+  onEmailInputChange: (value: string) => void;
   onFiltersChange: (filters: UsuarisFiltersState) => void;
   onClear: () => void;
-}
-
-interface DateRangeGroupProps {
-  id: string;
-  legend: string;
-  start: string;
-  end: string;
-  today: string;
-  onChange: (start: string, end: string) => void;
-}
-
-const inputClasses = 'mt-1.5 min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 py-2 text-sm text-text transition-colors hover:border-brand-400 focus-visible:ring-2 focus-visible:ring-accent-500';
-const labelClasses = 'block text-sm font-medium text-text';
-
-function DateRangeGroup({ id, legend, start, end, today, onChange }: DateRangeGroupProps) {
-  return (
-    <fieldset className="rounded-xl border border-brand-100 bg-surface/60 p-3">
-      <legend className="px-1 text-sm font-semibold text-text">{legend}</legend>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={labelClasses} htmlFor={`${id}-inici`}>Inici</label>
-          <input
-            id={`${id}-inici`}
-            type="date"
-            className={inputClasses}
-            value={start}
-            max={end || today}
-            onChange={(event) => onChange(event.target.value, end)}
-          />
-        </div>
-        <div>
-          <label className={labelClasses} htmlFor={`${id}-fi`}>Fi</label>
-          <input
-            id={`${id}-fi`}
-            type="date"
-            className={inputClasses}
-            value={end}
-            min={start || undefined}
-            max={today}
-            onChange={(event) => onChange(start, event.target.value)}
-          />
-        </div>
-      </div>
-    </fieldset>
-  );
 }
 
 export function UsuarisFilters({
   filters,
   cercaInput,
+  numeroSociInput,
   categories,
   today,
   activeCount,
   onCercaInputChange,
+  onNumeroSociInputChange,
+  onEmailInputChange,
   onFiltersChange,
   onClear,
 }: UsuarisFiltersProps) {
@@ -74,30 +41,74 @@ export function UsuarisFilters({
 
   return (
     <CollapsibleFiltersPanel title="Filtres" activeCount={activeCount} onClear={onClear}>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-cerca">Nom complet / Correu</label>
+      <FilterGroup title="Cerca" columns={3}>
+        <FilterField
+          id="usuaris-filtre-numero-soci"
+          label="Número de soci"
+          hint="El número ha de coincidir sencer: «2» no correspon al «12»."
+        >
+          <input
+            id="usuaris-filtre-numero-soci"
+            type="text"
+            className={filterInputClasses}
+            value={numeroSociInput}
+            maxLength={100}
+            autoComplete="off"
+            placeholder=""
+            onChange={(event) => onNumeroSociInputChange(event.target.value)}
+          />
+        </FilterField>
+
+        <FilterField
+          id="usuaris-filtre-cerca"
+          label="Nom complet"
+          hint="Busca pel nom i pels cognoms."
+        >
           <input
             id="usuaris-filtre-cerca"
             type="search"
-            className={inputClasses}
+            className={filterInputClasses}
             value={cercaInput}
             maxLength={100}
             autoComplete="off"
             placeholder=""
             onChange={(event) => onCercaInputChange(event.target.value)}
           />
-          <p className="mt-1.5 text-xs text-text-secondary">
-            Buscar pel nom, cognoms i correu principal.
-          </p>
-        </div>
+        </FilterField>
 
-        <div>
-          <label className={labelClasses} htmlFor="usuaris-filtre-categoria">Categoria</label>
+        <FilterField
+          id="usuaris-filtre-email"
+          label="Correu"
+          hint="Busca pel correu principal de l’usuari."
+        >
+          <input
+            id="usuaris-filtre-email"
+            type="search"
+            className={filterInputClasses}
+            value={filters.email}
+            maxLength={100}
+            autoComplete="off"
+            placeholder=""
+            onChange={(event) => onEmailInputChange(event.target.value)}
+          />
+        </FilterField>
+      </FilterGroup>
+
+      <FilterGroup title="Categoria" columns={4}>
+        <FilterField
+          id="usuaris-filtre-categoria"
+          label="Categoria"
+          hint={
+            filters.senseCategoria
+              ? 'El filtre «Sense categoria» i el de categoria no es poden combinar.'
+              : undefined
+          }
+        >
           <select
             id="usuaris-filtre-categoria"
-            className={inputClasses}
+            className={`${filterInputClasses} disabled:cursor-not-allowed disabled:opacity-60`}
             value={filters.categoriaId}
+            disabled={filters.senseCategoria}
             onChange={(event) => update({ categoriaId: event.target.value })}
           >
             <option value="">Totes les categories</option>
@@ -105,23 +116,55 @@ export function UsuarisFilters({
               <option key={categoria.id} value={categoria.id}>{categoria.tipus}</option>
             ))}
           </select>
-        </div>
-      </div>
+        </FilterField>
 
-      <div className="flex items-center gap-3">
-        <input
+        <FilterField id="usuaris-filtre-metode" label="Mètode de pagament">
+          <select
+            id="usuaris-filtre-metode"
+            className={filterInputClasses}
+            value={filters.metodePagamentDefecte}
+            onChange={(event) =>
+              update({ metodePagamentDefecte: event.target.value as MetodePagament | '' })
+            }
+          >
+            <option value="">Tots els mètodes</option>
+            {METODE_PAGAMENT_OPTIONS.map((opcio) => (
+              <option key={opcio.value} value={opcio.value}>{opcio.label}</option>
+            ))}
+          </select>
+        </FilterField>
+
+        <FilterCheckbox
           id="usuaris-filtre-entrenador"
-          type="checkbox"
-          className="h-5 w-5 rounded border-brand-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          label="Només entrenadors"
           checked={filters.entrenador}
-          onChange={(event) => update({ entrenador: event.target.checked })}
+          onChange={(entrenador) => update({ entrenador })}
         />
-        <label className="min-h-11 text-sm font-medium text-text" htmlFor="usuaris-filtre-entrenador">
-          Només entrenadors
-        </label>
-      </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
+        <FilterCheckbox
+          id="usuaris-filtre-sense-categoria"
+          label="Sense categoria"
+          checked={filters.senseCategoria}
+          onChange={(senseCategoria) =>
+            update({
+              senseCategoria,
+              // Los dos filtros son contradictorios: al marcar "Sense categoria"
+              // se limpia la categoría seleccionada.
+              categoriaId: senseCategoria ? '' : filters.categoriaId,
+            })
+          }
+        />
+      </FilterGroup>
+
+      <FilterGroup title="Dates" columns={4}>
+        <DateRangeGroup
+          id="usuaris-filtre-data-naixement"
+          legend="Data de naixement"
+          start={filters.dataNaixementInici}
+          end={filters.dataNaixementFi}
+          today={today}
+          onChange={(dataNaixementInici, dataNaixementFi) => update({ dataNaixementInici, dataNaixementFi })}
+        />
         <DateRangeGroup
           id="usuaris-filtre-data-inscripcio"
           legend="Data d’inscripció"
@@ -146,7 +189,7 @@ export function UsuarisFilters({
           today={today}
           onChange={(dataAltaProvaInici, dataAltaProvaFi) => update({ dataAltaProvaInici, dataAltaProvaFi })}
         />
-      </div>
+      </FilterGroup>
     </CollapsibleFiltersPanel>
   );
 }

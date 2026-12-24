@@ -1,13 +1,34 @@
-import { countActiveFilterValues, mergeFilterParams } from './urlFilters';
+import type { MetodePagament } from 'shared';
+import { countActiveFilterValues, filterRangeValue, mergeFilterParams } from './urlFilters';
 
-// Zona horaria de l'aplicació: els dies dels filtres es consideren en aquesta zona,
-// igual que fa el backend, perquè el límit "Fi" coincideixi amb el dia civil de l'admin.
-const APP_TIME_ZONE = 'Europe/Madrid';
+export { todayInAppTimeZone } from './date';
+
+// Filtre d'administradors: només els administradors, només els que no ho són
+// o tots. L'estat d'admin viu al claim de Firebase, no a la base de dades.
+export type AdminFilter = 'false' | 'true' | 'all';
+
+export const ADMIN_FILTER_OPTIONS: { value: AdminFilter; label: string }[] = [
+  { value: 'false', label: 'No administradors' },
+  { value: 'true', label: 'Administradors' },
+  { value: 'all', label: 'Tots' },
+];
 
 export type UsuarisFiltersState = {
   categoriaId: string;
+  // Text buscat al nom i als cognoms.
   cerca: string;
+  // Número de soci exacte (coincidència de tota la cadena).
+  numeroSoci: string;
   entrenador: boolean;
+  senseCategoria: boolean;
+  // Text buscat al correu principal.
+  email: string;
+  // Administradors: només els admins, només els que no ho són o tots.
+  admin: AdminFilter;
+  // Mètode de pagament per defecte de l'usuari.
+  metodePagamentDefecte: MetodePagament | '';
+  dataNaixementInici: string;
+  dataNaixementFi: string;
   dataInscripcioInici: string;
   dataInscripcioFi: string;
   dataBaixaInici: string;
@@ -19,7 +40,14 @@ export type UsuarisFiltersState = {
 export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
   categoriaId: '',
   cerca: '',
+  numeroSoci: '',
   entrenador: false,
+  senseCategoria: false,
+  email: '',
+  admin: 'false',
+  metodePagamentDefecte: '',
+  dataNaixementInici: '',
+  dataNaixementFi: '',
   dataInscripcioInici: '',
   dataInscripcioFi: '',
   dataBaixaInici: '',
@@ -32,7 +60,14 @@ export const EMPTY_USUARIS_FILTERS: UsuarisFiltersState = {
 const FILTER_PARAM_KEYS = [
   'categoriaId',
   'cerca',
+  'numeroSoci',
   'entrenador',
+  'senseCategoria',
+  'email',
+  'admin',
+  'metodePagamentDefecte',
+  'dataNaixementInici',
+  'dataNaixementFi',
   'dataInscripcioInici',
   'dataInscripcioFi',
   'dataBaixaInici',
@@ -41,9 +76,11 @@ const FILTER_PARAM_KEYS = [
   'dataAltaProvaFi',
 ] as const;
 
-// Data d'avui (AAAA-MM-DD) en la zona horaria de l'aplicació.
-export function todayInAppTimeZone(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(new Date());
+// Llegeix el filtre d'administradors de la URL.
+function parseAdminFilter(value: string | null): AdminFilter {
+  if (value === 'true') return 'true';
+  if (value === 'all') return 'all';
+  return 'false';
 }
 
 // Converteix els paràmetres de la URL en l'estat dels filtres.
@@ -51,7 +88,14 @@ export function parseUsuarisFilters(searchParams: URLSearchParams): UsuarisFilte
   return {
     categoriaId: searchParams.get('categoriaId') ?? '',
     cerca: searchParams.get('cerca') ?? '',
+    numeroSoci: searchParams.get('numeroSoci') ?? '',
     entrenador: searchParams.get('entrenador') === 'true',
+    senseCategoria: searchParams.get('senseCategoria') === 'true',
+    email: searchParams.get('email') ?? '',
+    admin: parseAdminFilter(searchParams.get('admin')),
+    metodePagamentDefecte: (searchParams.get('metodePagamentDefecte') ?? '') as MetodePagament | '',
+    dataNaixementInici: searchParams.get('dataNaixementInici') ?? '',
+    dataNaixementFi: searchParams.get('dataNaixementFi') ?? '',
     dataInscripcioInici: searchParams.get('dataInscripcioInici') ?? '',
     dataInscripcioFi: searchParams.get('dataInscripcioFi') ?? '',
     dataBaixaInici: searchParams.get('dataBaixaInici') ?? '',
@@ -67,7 +111,16 @@ export function usuarisFiltersToSearchParams(filters: UsuarisFiltersState): URLS
 
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
   if (filters.entrenador) params.set('entrenador', 'true');
+  if (filters.senseCategoria) params.set('senseCategoria', 'true');
+  if (filters.email) params.set('email', filters.email);
+  // El filtre per defecte (no administradors) no s'envia: és el que fa el
+  // backend quan no rep el paràmetre.
+  if (filters.admin !== 'false') params.set('admin', filters.admin);
+  if (filters.metodePagamentDefecte) params.set('metodePagamentDefecte', filters.metodePagamentDefecte);
+  if (filters.dataNaixementInici) params.set('dataNaixementInici', filters.dataNaixementInici);
+  if (filters.dataNaixementFi) params.set('dataNaixementFi', filters.dataNaixementFi);
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
   if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
   if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
@@ -86,7 +139,15 @@ export function mergeUsuarisFilters(
   return mergeFilterParams(searchParams, FILTER_PARAM_KEYS, {
     categoriaId: filters.categoriaId,
     cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
     entrenador: filters.entrenador,
+    senseCategoria: filters.senseCategoria,
+    email: filters.email,
+    // El filtre per defecte no s'escriu a la URL.
+    admin: filters.admin === 'false' ? '' : filters.admin,
+    metodePagamentDefecte: filters.metodePagamentDefecte,
+    dataNaixementInici: filters.dataNaixementInici,
+    dataNaixementFi: filters.dataNaixementFi,
     dataInscripcioInici: filters.dataInscripcioInici,
     dataInscripcioFi: filters.dataInscripcioFi,
     dataBaixaInici: filters.dataBaixaInici,
@@ -103,7 +164,16 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
 
   if (filters.categoriaId) params.set('categoriaId', filters.categoriaId);
   if (filters.cerca) params.set('cerca', filters.cerca);
+  if (filters.numeroSoci) params.set('numeroSoci', filters.numeroSoci);
   if (filters.entrenador) params.set('entrenador', 'true');
+  if (filters.senseCategoria) params.set('senseCategoria', 'true');
+  if (filters.email) params.set('email', filters.email);
+  // El filtre per defecte (no administradors) no s'envia: és el que fa el
+  // backend quan no rep el paràmetre.
+  if (filters.admin !== 'false') params.set('admin', filters.admin);
+  if (filters.metodePagamentDefecte) params.set('metodePagamentDefecte', filters.metodePagamentDefecte);
+  if (filters.dataNaixementInici) params.set('dataNaixementInici', filters.dataNaixementInici);
+  if (filters.dataNaixementFi) params.set('dataNaixementFi', filters.dataNaixementFi);
   if (filters.dataInscripcioInici) params.set('dataInscripcioInici', filters.dataInscripcioInici);
   if (filters.dataInscripcioFi) params.set('dataInscripcioFi', filters.dataInscripcioFi);
   if (filters.dataBaixaInici) params.set('dataBaixaInici', filters.dataBaixaInici);
@@ -116,7 +186,22 @@ export function buildUsuarisApiQuery(filters: UsuarisFiltersState, limit: number
 
 // Número de filtres actius (per mostrar-ho al botó del panell).
 export function countActiveUsuarisFilters(filters: UsuarisFiltersState): number {
-  return countActiveFilterValues(filters);
+  return countActiveFilterValues({
+    categoriaId: filters.categoriaId,
+    cerca: filters.cerca,
+    numeroSoci: filters.numeroSoci,
+    entrenador: filters.entrenador,
+    senseCategoria: filters.senseCategoria,
+    email: filters.email,
+    // El filtre per defecte no s'escriu a la URL.
+    admin: filters.admin === 'false' ? '' : filters.admin,
+    metodePagamentDefecte: filters.metodePagamentDefecte,
+    // Cada rang de dates compta com un sol filtre.
+    dataNaixement: filterRangeValue(filters.dataNaixementInici, filters.dataNaixementFi),
+    dataInscripcio: filterRangeValue(filters.dataInscripcioInici, filters.dataInscripcioFi),
+    dataBaixa: filterRangeValue(filters.dataBaixaInici, filters.dataBaixaFi),
+    dataAltaProva: filterRangeValue(filters.dataAltaProvaInici, filters.dataAltaProvaFi),
+  });
 }
 
 export function hasActiveUsuarisFilters(filters: UsuarisFiltersState): boolean {

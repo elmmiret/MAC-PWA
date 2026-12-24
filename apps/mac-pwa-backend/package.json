@@ -8,8 +8,10 @@
     "build": "tsc",
     "start": "node dist/src/index.js",
     "set-admin-claim": "tsx scripts/set-admin-claim.ts",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "postinstall": "prisma skills sync >/dev/null 2>&1 || true; DATABASE_URL=\"${DATABASE_URL:-postgresql://localhost:5433/mac_pwa_db?schema=public}\" prisma generate"
+    "test": "node --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
+    "postinstall": "prisma skills sync >/dev/null 2>&1 || true; DATABASE_URL=\"${DATABASE_URL:-postgresql://localhost:5433/mac_pwa_db?schema=public}\" prisma generate",
+    "test:unit": "node --import tsx --test \"tests/sepa/**/*.test.ts\" \"tests/unit/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
   },
   "keywords": [],
   "type": "module",
@@ -19,6 +21,7 @@
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "firebase-admin": "^14.5.0",
+    "google-auth-library": "^11.3.4",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
     "shared": "*",

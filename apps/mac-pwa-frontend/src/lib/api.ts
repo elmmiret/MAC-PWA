@@ -12,6 +12,12 @@ export async function getFirebaseToken(forceRefresh = false): Promise<string | n
   return user.getIdToken(forceRefresh);
 }
 
+// Un fallo de red no es un ApiError del servidor, pero la interfaz lo trata
+// igual: necesita un mensaje que pueda enseñar.
+function isAbortError(reason: unknown): boolean {
+  return reason instanceof DOMException && reason.name === 'AbortError';
+}
+
 export class ApiError extends Error {
   status: number;
   body?: unknown;
@@ -57,7 +63,19 @@ export async function apiFetch(
     if (controller.signal.aborted) {
       throw new ApiError('El servidor no ha respost a temps. Comprova que el backend estigui en marxa.', 408);
     }
-    throw reason;
+
+    // Cancelación del propio cliente: no es un fallo de red.
+    if (isAbortError(reason)) {
+      throw new ApiError('La petició s’ha cancel·lat.', 499);
+    }
+
+    // Fallo de red (sin conexión, servidor caído, DNS…): se traduce a un
+    // ApiError para que la interfaz pueda explicarlo en lugar de dejar un
+    // «TypeError: Failed to fetch» sin contexto.
+    throw new ApiError(
+      'No s’ha pogut connectar amb el servidor. Comprova la connexió a internet.',
+      0,
+    );
   } finally {
     clearTimeout(timeoutId);
   }
@@ -78,8 +96,17 @@ async function parseJson<T>(response: Response): Promise<T> {
       : `Error ${response.status}`;
     throw new ApiError(message, response.status, body);
   }
-  const body: unknown = await response.json();
-  return body as T;
+
+  // Una respuesta sin cuerpo (por ejemplo, un 204 No Content de los endpoints DELETE)
+  // no tiene JSON que parsear. Si se intentara, response.json() lanzaría un error de
+  // sintaxis y el llamante creería que la operación ha fallado cuando en realidad
+  // ha ido bien. Se devuelve undefined en su lugar.
+  if (response.status === 204) return undefined as T;
+
+  const text = await response.text();
+  if (text.trim() === '') return undefined as T;
+
+  return JSON.parse(text) as T;
 }
 
 export async function apiGet<T>(input: RequestInfo | URL): Promise<T> {
@@ -111,7 +138,10 @@ export async function apiPut<T>(input: RequestInfo | URL, body: unknown): Promis
   return parseJson<T>(response);
 }
 
-export async function apiDelete<T>(input: RequestInfo | URL): Promise<T> {
-  const response = await apiFetch(input, { method: 'DELETE' });
+export async function apiDelete<T>(input: RequestInfo | URL, body?: unknown): Promise<T> {
+  const response = await apiFetch(input, {
+    method: 'DELETE',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return parseJson<T>(response);
 }

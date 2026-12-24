@@ -6,6 +6,10 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel?: string;
   isPending?: boolean;
+  // Bloquea el botón de confirmar (p. ej. cuando la acción no se puede llevar a cabo).
+  confirmDisabled?: boolean;
+  // Acción destructiva: el botón de confirmar se pinta en rojo.
+  destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -18,6 +22,8 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = 'Cancel·la',
   isPending = false,
+  confirmDisabled = false,
+  destructive = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -62,8 +68,10 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={isPending}
-            className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60"
+            disabled={isPending || confirmDisabled}
+            className={`min-h-11 rounded-xl px-4 text-sm font-semibold text-white transition-colors disabled:cursor-wait disabled:opacity-60 ${
+              destructive ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-500 hover:bg-brand-600'
+            }`}
           >
             {isPending ? 'Processant…' : confirmLabel}
           </button>

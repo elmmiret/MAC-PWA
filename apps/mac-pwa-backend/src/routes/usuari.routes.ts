@@ -16,6 +16,44 @@ const authenticated = [verifyFirebaseToken];
 
 /**
  * @swagger
+ * /api/usuaris/register:
+ *   post:
+ *     summary: Registra un usuari nou
+ *     description: >
+ *       Crea el pre-registre de l'usuari a PostgreSQL, li assigna la categoria
+ *       oficial segons l'any de naixement i desa les dades del tutor legal
+ *       quan n'hi ha: si l'usuari és menor d'edat el tutor és obligatori, i
+ *       també s'accepta quan l'administrador decideix que el titular del compte
+ *       és el tutor legal (també per a un adult). En tots dos casos l'IBAN és
+ *       el del tutor. L'usuari i la categoria es creen en una sola transacció.
+ *     tags: [Usuaris]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/RegistrarUsuariDTO'
+ *     responses:
+ *       201:
+ *         description: Usuari registrat correctament
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                 usuari:
+ *                   $ref: '#/components/schemas/UsuariResponseDTO'
+ *       400:
+ *         description: Dades invàlides o número de soci/correu duplicats
+ */
+router.post('/register', ...adminOnly, (req, res) => usuariController.registrar(req, res));
+
+/**
+ * @swagger
  * /api/usuaris/update/{id}:
  *   patch:
  *     summary: Actualitza les dades d'un usuari
@@ -103,8 +141,18 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           type: string
  *           maxLength: 100
  *         description: >
- *           Text lliure. Totes les paraules han d'aparèixer al nom, als cognoms
- *           o al correu principal (cerca no sensible a majúscules i minúscules).
+ *           Text lliure. Totes les paraules han d'aparèixer al nom o als cognoms
+ *           (cerca no sensible a majúscules i minúscules).
+ *       - in: query
+ *         name: numeroSoci
+ *         required: false
+ *         schema:
+ *           type: string
+ *           maxLength: 100
+ *         description: >
+ *           Número de soci exacte: tota la cadena ha de coincidir amb el número,
+ *           de manera que «2» no retorna ni el «12» ni el «22».
+ *           És un filtre apart del de cerca, perquè aquí no hi ha cap solapament.
  *       - in: query
  *         name: entrenador
  *         required: false
@@ -112,6 +160,22 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           type: boolean
  *         description: >
  *           true només retorna entrenadors. Si s'omet o és false no es filtra per aquest camp.
+ *       - in: query
+ *         name: senseCategoria
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *         description: >
+ *           true només retorna usuaris sense categoria. Si s'omet o és false no es filtra per aquest camp.
+ *       - in: query
+ *         name: admin
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: ['true', 'false', 'all']
+ *         description: >
+ *           Filtre d'administradors: «true» només els administradors, «false» només
+ *           els que no ho són (per defecte) i «all» tots.
  *       - in: query
  *         name: dataInscripcioInici
  *         required: false
@@ -154,6 +218,33 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           type: string
  *           format: date
  *         description: Data màxima d'alta a la prova (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: dataNaixementInici
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data mínima de naixement (AAAA-MM-DD, inclosa)
+ *       - in: query
+ *         name: dataNaixementFi
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data màxima de naixement (AAAA-MM-DD, inclosa; no pot ser futura)
+ *       - in: query
+ *         name: email
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: Text buscat al correu principal de l'usuari
+ *       - in: query
+ *         name: metodePagamentDefecte
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [SEPA, EFECTIU, BIZUM, TRANSFERENCIA]
+ *         description: Només els usuaris amb aquest mètode de pagament per defecte
  *     responses:
  *       200:
  *         description: Pàgina d'usuaris en format PaginatedUsuarisResponseDTO

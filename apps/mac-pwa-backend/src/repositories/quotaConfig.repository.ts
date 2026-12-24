@@ -4,6 +4,9 @@ import { InvalidCursorError } from '../utils/errors.js';
 
 const quotaConfigInclude = {
     categoria: { select: { id: true, tipus: true } },
+    // Nombre de pagaments de la quota: una quota amb pagaments no es pot
+    // esborrar, i el client ha de poder-ho avisar abans de confirmar.
+    _count: { select: { pagaments: true } },
 } satisfies Prisma.QuotaConfigInclude;
 
 // Tipus que inclou la categoria i les seves relacions, per a ser utilitzat en les consultes de QuotaConfig.

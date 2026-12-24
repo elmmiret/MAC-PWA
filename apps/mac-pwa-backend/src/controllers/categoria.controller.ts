@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import type { CreateCategoriaDTO, SetCategoriaDTO, UpdateCategoriaDTO } from 'shared';
 import { CategoriaService } from '../services/categoria.service.js';
+import { NotFoundError } from '../utils/errors.js';
 import { getRouteParam } from '../utils/route-params.js';
 
 export class CategoriaController {
@@ -9,6 +10,12 @@ export class CategoriaController {
 
     constructor() {
         this.service = new CategoriaService();
+    }
+
+    // Els errors de validació es tradueixen a 400 i els de recurs inexistent a 404.
+    private sendError(res: Response, error: unknown): void {
+        const message = error instanceof Error ? error.message : 'Error inesperat.';
+        res.status(error instanceof NotFoundError ? 404 : 400).json({ message });
     }
 
     async create(req: Request, res: Response): Promise<void> {
@@ -87,8 +94,8 @@ export class CategoriaController {
                 req.body as UpdateCategoriaDTO,
             );
             res.status(200).json(result);
-        } catch (error: any) {
-            res.status(400).json({ message: error.message });
+        } catch (error: unknown) {
+            this.sendError(res, error);
         }
     }
 
@@ -99,8 +106,8 @@ export class CategoriaController {
                 req.body as SetCategoriaDTO,
             );
             res.status(200).json(result);
-        } catch (error: any) {
-            res.status(400).json({ message: error.message });
+        } catch (error: unknown) {
+            this.sendError(res, error);
         }
     }
 
@@ -111,8 +118,8 @@ export class CategoriaController {
                 req.body as SetCategoriaDTO,
             );
             res.status(200).json(result);
-        } catch (error: any) {
-            res.status(400).json({ message: error.message });
+        } catch (error: unknown) {
+            this.sendError(res, error);
         }
     }
 
@@ -120,8 +127,8 @@ export class CategoriaController {
         try {
             await this.service.delete(getRouteParam(req.params.id));
             res.status(204).send();
-        } catch (error: any) {
-            res.status(400).json({ message: error.message });
+        } catch (error: unknown) {
+            this.sendError(res, error);
         }
     }
 }

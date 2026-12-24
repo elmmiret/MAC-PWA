@@ -25,3 +25,9 @@ export function mergeFilterParams(
 export function countActiveFilterValues(values: Record<string, string | boolean>): number {
   return Object.values(values).filter((value) => value !== '' && value !== false).length;
 }
+
+// Un rang de dates es compta com un sol filtre (no com dos): el panel mostra el
+// rang amb un únic control, de manera que el comptador també el compta com un.
+export function filterRangeValue(inici: string, fi: string): string {
+  return inici || fi ? 'actiu' : '';
+}
