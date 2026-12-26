@@ -672,9 +672,10 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 ## Payment rows and row actions
 
 - The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:
-  - The **user email** (bold) and, when it exists, the **user name and surnames**.
-  - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
+  - The **member number** (bold, with the email as a fallback for the legacy users without one) and, when it exists, the **full name** of the user.
+  - A row of **chips**: the **price** (highlighted), the **billing period** (`Període`) and the **due date** (`Venciment`).
   - The **`concepte`**, cleaned up (see below), below the chips.
+  - The row only shows what the administrator looks at first. The rest (the `QuotaConfig` name, the payment date, the remittance…) is in the **detail dialog** (`PAGAMENT_DETALL_GROUPS`), which the row opens.
 - The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`), a blue document (`EN_REMESA`), an orange return arrow (`RETORNAT`) or a red cross (`ANULLAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
 - The status cell and the row actions cell are **vertically centred** (`align-middle`): the row keeps `align-top` so the payment details stay at the top, but the status and the action buttons are aligned with the middle of the row.
 - `formatPagamentConcepte(concepte, createdAt)` (`src/lib/pagaments.ts`) cleans the concept **for display only** (the data in the database is not modified):
@@ -686,7 +687,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
 - `PagamentEditDialog` (`src/components/pagaments/PagamentEditDialog.tsx`) edits the **amount** and the **payment method** of a `PENDENT` receipt (`PATCH /api/pagaments/{id}`): it is opened by the pencil of the row and also works from the payments dialog of a user.
 - `PagamentRetornatDialog` (`src/components/pagaments/PagamentRetornatDialog.tsx`) marks a `PAGAT` receipt as returned by the bank (`PATCH /api/pagaments/{id}/marcar-retornat`) and asks for the reason (optional).
-- The payments list shows the **name of the remittance** the receipt belongs to (the `remesaNom` of `PagamentListResponseDTO`) and the billing period, and the remittance's detail dialog has a button that opens the payments filtered by that remittance (`/pagaments?remesaNom=<nom>`).
+- The remittance's detail dialog has a button that opens the payments filtered by that remittance (`/pagaments?remesaNom=<nom>`). The **name of the remittance** is no longer shown in the row (it is in the detail dialog of the payment), but the row still shows the **billing period**.
 - Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
 
 ## Selecting payments and bulk actions
