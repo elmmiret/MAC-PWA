@@ -299,7 +299,7 @@ export function RemesesPage() {
                       </button>
                       <span className="mt-0.5 block font-mono text-xs text-text-secondary">{remesa.idMissatge}</span>
                     </th>
-                    <td className="px-5 py-5 tabular-nums text-text-secondary">{remesa.dataCobrament}</td>
+                    <td className="px-5 py-5 align-middle tabular-nums text-text-secondary">{remesa.dataCobrament}</td>
                     <td className="px-5 py-5 text-center align-middle tabular-nums text-text-secondary">
                       {remesa.nombrePagaments}
                     </td>

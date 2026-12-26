@@ -150,7 +150,8 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
 
         {atletes.length > 0 ? (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
+            {/* Taula (escriptori). */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
               <table className="w-full min-w-[20rem] text-left text-sm">
                 <caption className="sr-only">Atletes de la categoria {categoria.tipus}</caption>
                 <TableHeader>
@@ -208,6 +209,45 @@ export function CategoriaAtletesDialog({ categoria, onClose }: CategoriaAtletesD
                 </tbody>
               </table>
             </div>
+
+            {/* Targetes (mòbil): les mateixes dades, en columnes apilades. */}
+            <ul className="space-y-3 xl:hidden">
+              {atletes.map((atleta: UsuariResponseDTO) => (
+                <li key={atleta.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words font-medium text-text">{atleta.numeroSoci ?? '—'}</p>
+                      <p className="break-words text-xs text-text-secondary">{getUsuariDisplayName(atleta)}</p>
+                    </div>
+                    <div className="shrink-0">
+                      {atleta.pagamentsPendents > 0 ? (
+                        <span
+                          title={`${atleta.pagamentsPendents} ${atleta.pagamentsPendents === 1 ? 'pagament pendent' : 'pagaments pendents'}`}
+                          aria-label={`${atleta.pagamentsPendents} ${atleta.pagamentsPendents === 1 ? 'pagament pendent' : 'pagaments pendents'}`}
+                          className="inline-flex justify-center"
+                        >
+                          <PendingIcon count={atleta.pagamentsPendents} />
+                        </span>
+                      ) : (
+                        <span title="Cap pagament pendent" aria-label="Cap pagament pendent" className="inline-flex justify-center">
+                          <PaidIcon />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
+                    <ProfileIconButton
+                      label={`Vés al perfil de ${atleta.numeroSoci ?? atleta.emailPrincipal}`}
+                      onClick={() => goTo('/usuaris', atleta.numeroSoci)}
+                    />
+                    <PaymentsIconButton
+                      label={`Vés als pagaments de ${atleta.numeroSoci ?? atleta.emailPrincipal}`}
+                      onClick={() => goTo('/pagaments', atleta.numeroSoci)}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
 
             <InfiniteListPagination
               sentinelRef={sentinelRef}
