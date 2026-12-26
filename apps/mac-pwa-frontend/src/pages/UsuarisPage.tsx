@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
@@ -61,6 +61,10 @@ export function UsuarisPage() {
   // L'usuari acabat de registrar: s'obre el seu diàleg d'edició per completar
   // les dades que falten i s'avisa si no acaba visible a la llista.
   const [registeredUsuari, setRegisteredUsuari] = useState<UsuariResponseDTO | null>(null);
+  // Cert: s'estan carregant les pàgines de la llista perquè l'usuari
+  // registrat hi aparegui. Mentre es carrega, no s'avisa (evita un avís que
+  // apareix i desapareix).
+  const [isCarregantRegistrat, setIsCarregantRegistrat] = useState(false);
   // L'id de l'usuari l'avís del diàleg («usuari registrat»): només hi és fins
   // que el diàleg es tanca o les dades es desen.
   const [noticeUsuariId, setNoticeUsuariId] = useState<string | null>(null);
@@ -96,7 +100,10 @@ export function UsuarisPage() {
     [filters, cercaDebounced, numeroSociDebounced, emailDebounced],
   );
 
-  const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
+  const usuarisQueryKey = useMemo(
+    () => ['usuaris', 'infinite', user?.id, queryFilters] as const,
+    [user?.id, queryFilters],
+  );
 
   const usuarisQuery = useInfiniteList<UsuariResponseDTO>({
     queryKey: usuarisQueryKey,
@@ -111,6 +118,7 @@ export function UsuarisPage() {
     enabled: user?.admin === true,
   });
 
+  const { loadUntilFound } = usuarisQuery;
   const usuaris = usuarisQuery.items;
   const total = usuarisQuery.total;
 
@@ -369,6 +377,56 @@ export function UsuarisPage() {
     void invalidateUsuarisDependents();
   }
 
+  // L’usuari registrat ha d’aparèixer a la llista quan els filtres ho
+  // permeten. Cada cop que canvien els filtres, la llista torna a la primera
+  // pàgina de la nova combinació, de manera que cal tornar a carregar les
+  // pàgines fins que l’usuari hi aparegui.
+  //
+  // Primer es pregunta al backend si l’usuari coincideix amb els filtres
+  // actuals (una petició, amb el mateix filtre però amb el número de soci
+  // exacte): si no hi coincideix, no cal carregar res i l’avís explica que
+  // no apareixerà.
+  useEffect(() => {
+    if (!registeredUsuari) return;
+
+    let cancelat = false;
+
+    void (async () => {
+      try {
+        const coincideix = await elUsuariCoincideixAmbElsFiltres(registeredUsuari, queryFilters);
+        if (cancelat || !coincideix) return;
+
+        setIsCarregantRegistrat(true);
+        await loadUntilFound((row) => row.id === registeredUsuari.id);
+      } catch {
+        // Si la comprovació falla, es deixa estar: l’avís continua donant les
+        // opcions.
+      } finally {
+        if (!cancelat) setIsCarregantRegistrat(false);
+      }
+    })();
+
+    return () => {
+      cancelat = true;
+    };
+  }, [registeredUsuari, queryFilters, loadUntilFound]);
+
+  // Comprova si un usuari coincideix amb els filtres actuals: es demana al
+  // backend amb els mateixos filtres però amb el número de soci exacte, de
+  // manera que la resposta només el pot contenir si hi coincideix.
+  async function elUsuariCoincideixAmbElsFiltres(
+    usuari: UsuariResponseDTO,
+    filtres: UsuarisFiltersState,
+  ): Promise<boolean> {
+    if (!usuari.numeroSoci) return false;
+
+    const resposta = await apiGet<PaginatedUsuarisResponseDTO>(
+      `${buildUsuarisApiQuery(filtres, 1)}&numeroSoci=${encodeURIComponent(usuari.numeroSoci)}`,
+    );
+
+    return (resposta.data ?? []).some((fila) => fila.id === usuari.id);
+  }
+
   // Registra un usuari nou: es tanca el diàleg de registre, s'obre el diàleg
   // d'edició del nou usuari (per completar les dades que falten) i es refresca
   // la llista, que ha de mostrar el comptador correcte.
@@ -379,6 +437,11 @@ export function UsuarisPage() {
     setSelected({ usuari, mode: 'edit' });
     setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
     clearSelection();
+
+    // Es refresquen les llistes que depenen dels usuaris (comptadors de
+    // categories, pagaments i rankings). La llista d’usuaris la torna a
+    // carregar l’efecte que es queda amb l’usuari registrat, de manera que
+    // aparegui a la llista quan els filtres ho permetin.
     void invalidateUsuarisDependents();
   }
 
@@ -538,7 +601,7 @@ export function UsuarisPage() {
         </p>
       ) : null}
 
-      {registeredUsuari && !registeredVisible ? (
+      {registeredUsuari && !registeredVisible && !isCarregantRegistrat ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
           <p className="text-sm font-medium text-amber-900">
             L’usuari {registeredUsuari.numeroSoci ?? registeredUsuari.emailPrincipal} no apareix a la llista: no

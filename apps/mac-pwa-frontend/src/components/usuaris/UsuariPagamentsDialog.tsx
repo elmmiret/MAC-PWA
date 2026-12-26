@@ -203,7 +203,8 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
 
         {pagaments.length > 0 ? (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-brand-100 bg-surface">
+            {/* Taula (escriptori). */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
               <table className="w-full min-w-[22rem] text-left text-sm">
                 <caption className="sr-only">Pagaments de {displayName}</caption>
                 <TableHeader>
@@ -243,6 +244,34 @@ export function UsuariPagamentsDialog({ usuari, categoryName, onClose }: UsuariP
                 </tbody>
               </table>
             </div>
+
+            {/* Targetes (mòbil): les mateixes dades, en columnes apilades. */}
+            <ul className="space-y-3 xl:hidden">
+              {pagaments.map((pagament) => (
+                <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <PagamentDetailsButton
+                        pagament={pagament}
+                        showUsuari={false}
+                        onOpen={() => setDetallId(pagament.id)}
+                      />
+                    </div>
+                    <PagamentStatusIcon estat={pagament.estat} className="h-5 w-5 shrink-0" />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
+                    <PagamentRowActions
+                      pagament={pagament}
+                      isPending={pendingId === pagament.id}
+                      onMarkPaid={() => void updateEstat(pagament, 'paid')}
+                      onMarkCanceled={() => void updateEstat(pagament, 'canceled')}
+                      onEdit={() => setEditId(pagament.id)}
+                      onMarkRetornat={() => setRetornatId(pagament.id)}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
 
             <PagamentsPagination
               sentinelRef={sentinelRef}
