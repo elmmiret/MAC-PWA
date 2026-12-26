@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import type { PaginatedResponseDTO } from 'shared';
 import { apiGet } from '../lib/api';
 
@@ -8,6 +8,10 @@ import { apiGet } from '../lib/api';
 export const PAGE_SIZE = 10;
 export const LIST_STALE_TIME_MS = 5 * 60 * 1000;
 export const LIST_GC_TIME_MS = 30 * 60 * 1000;
+
+// Màxim de pàgines que es carreguen buscant un element (200 files amb la mida
+// de pàgina de l'app): és un límit de seguretat, no un límit real.
+const MAX_PAGES_TO_LOAD = 20;
 
 interface UseInfiniteListOptions {
   // Clau de la consulta. Cada combinació de filtres és una entrada diferent
@@ -59,13 +63,69 @@ export function useInfiniteList<T>({
     refetchOnWindowFocus: false,
   });
 
+  const queryClient = useQueryClient();
+  const { fetchNextPage } = query;
+
+  /**
+   * Torna a la primera pàgina i carrega les pàgines següents fins que es
+   * trobi un element que compleixi el predicat (o fins que la llista s'acaba).
+   *
+   * Serveix perquè un element nou (per exemple, un usuari que s'acaba de
+   * registrar) aparegui a la llista sense que l'administrador hagi de carregar
+   * les pàgines a mà: la llista es pagina pel número de soci (ordre ascendent),
+   * de manera que un número alt pot ser en una pàgina posterior.
+   *
+   * Retorna si l'element s'ha trobat. Si no, és que no coincideix amb els
+   * filtres actius.
+   */
+  const loadUntilFound = useCallback(
+    async (predicate: (item: T) => boolean): Promise<boolean> => {
+      // La llista torna a la primera pàgina: les pàgines carregades poden no
+      // correspondre a la llista nova (un element nou canvia l'ordre).
+      await queryClient.resetQueries({ queryKey });
+
+      for (let pagina = 0; pagina < MAX_PAGES_TO_LOAD; pagina += 1) {
+        let dades = queryClient.getQueryData<InfiniteData<PaginatedResponseDTO<T>>>(queryKey);
+
+        // Si el reinici encara no ha carregat la primera pàgina, s'espera.
+        if (!dades) {
+          try {
+            await queryClient.refetchQueries({ queryKey });
+          } catch {
+            return false;
+          }
+          dades = queryClient.getQueryData<InfiniteData<PaginatedResponseDTO<T>>>(queryKey);
+        }
+
+        const files = dades?.pages.flatMap((pagina) => pagina.data) ?? [];
+
+        if (files.some(predicate)) return true;
+
+        // No hi ha més pàgines: l'element no coincideix amb els filtres.
+        const ultima = dades?.pages[dades.pages.length - 1];
+        if (!ultima?.nextCursor) return false;
+
+        try {
+          await fetchNextPage();
+        } catch {
+          // Si la pàgina següent no es pot carregar, es deixa estar: l'usuari
+          // es podrà buscar amb el filtre exacte.
+          return false;
+        }
+      }
+
+      return false;
+    },
+    [fetchNextPage, queryClient, queryKey],
+  );
+
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.data) ?? [], [query.data]);
   const total = query.data?.pages[0]?.total ?? 0;
 
   // Sentinel: marca el final de la llista per carregar la pàgina següent quan
   // entra a la zona visible.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const { hasNextPage, isFetchingNextPage } = query;
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -93,6 +153,7 @@ export function useInfiniteList<T>({
     isFetchingNextPage,
     isFetchNextPageError: query.isFetchNextPageError,
     fetchNextPage,
+    loadUntilFound,
     isLoading: query.isLoading,
     isSuccess: query.isSuccess,
     isError: query.isError,
