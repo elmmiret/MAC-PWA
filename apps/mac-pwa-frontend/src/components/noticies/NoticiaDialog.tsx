@@ -272,7 +272,7 @@ export function NoticiaDialog({ mode, noticia, onClose, onSaved }: NoticiaDialog
               />
             )}
             <p className="mt-1.5 text-xs text-text-secondary">
-              Opcional: la imatge gran de la notícia (JPEG, PNG o WebP).
+              La portada de la notícia (JPEG, PNG o WebP).
             </p>
           </div>
 
@@ -313,7 +313,7 @@ export function NoticiaDialog({ mode, noticia, onClose, onSaved }: NoticiaDialog
               </p>
             )}
             <p className="mt-1.5 text-xs text-text-secondary">
-              Com a molt {MAX_IMATGES} imatges que acompanyen el text.
+              Imatges que acompanyen al text (max. {MAX_IMATGES}).
             </p>
           </div>
 

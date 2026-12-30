@@ -12,6 +12,21 @@ import type {
     UsuariResponseDTO,
 } from 'shared';
 
+/**
+ * Error de sessió: el token no serveix (no és un inici de sessió amb Google,
+ * no té correu o el correu no està pre-registrat).
+ *
+ * El controlador el tradueix a un 401, que és el que espera el frontend per
+ * tancar la sessió. Qualsevol altre error (base de dades, xarxa) és un 500 i
+ * no ha de desconnectar l'usuari.
+ */
+export class InvalidTokenError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'InvalidTokenError';
+    }
+}
+
 export class AuthService implements IAuthService {
     private repository: UsuariRepository;
     private adminClaimsService: AdminClaimsService;
@@ -82,15 +97,21 @@ export class AuthService implements IAuthService {
     }
 
     async iniciarSessioGoogle(dto: GoogleLoginDTO): Promise<UsuariResponseDTO> {
-        const decodedToken = await firebaseAdmin.auth().verifyIdToken(dto.firebaseToken);
+        let decodedToken;
+        try {
+            decodedToken = await firebaseAdmin.auth().verifyIdToken(dto.firebaseToken);
+        } catch {
+            throw new InvalidTokenError('El token de Google no és vàlid.');
+        }
+
         const provider = decodedToken.firebase?.sign_in_provider;
 
         if (provider !== 'google.com') {
-            throw new Error('El token no correspon a un inici de sessió amb Google.');
+            throw new InvalidTokenError('El token no correspon a un inici de sessió amb Google.');
         }
 
         if (!decodedToken.email) {
-            throw new Error('El token de Google no conté un correu electrònic vàlid.');
+            throw new InvalidTokenError('El token de Google no conté un correu electrònic vàlid.');
         }
 
         const existingByFirebaseUid = await this.repository.findByFirebaseUid(decodedToken.uid);
@@ -100,7 +121,7 @@ export class AuthService implements IAuthService {
 
         const preRegisteredUser = await this.repository.findByEmail(decodedToken.email);
         if (!preRegisteredUser) {
-            throw new Error('Aquest correu no ha estat pre-registrat per un administrador.');
+            throw new InvalidTokenError('Aquest correu no ha estat pre-registrat per un administrador.');
         }
 
         const usuariDB = await this.repository.updateFirebaseUid(

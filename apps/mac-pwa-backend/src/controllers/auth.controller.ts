@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { AuthService } from '../services/auth.service.js';
+import { AuthService, InvalidTokenError } from '../services/auth.service.js';
 import type { AuthenticatedRequest } from '../middlewares/auth.middleware.js';
 import type { GoogleLoginDTO, SetAdminDTO } from 'shared';
 
@@ -21,8 +21,19 @@ export class AuthController {
 
             const usuari = await this.service.iniciarSessioGoogle({ firebaseToken });
             res.status(200).json(usuari);
-        } catch (error: any) {
-            res.status(401).json({ message: error.message });
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : 'Error d\'autenticació.';
+
+            // Només un error de sessió és un 401 (el frontend tanca la sessió).
+            // La resta són errors del servidor (base de dades, xarxa): un 500 no
+            // ha de desconnectar l'usuari, sinó una recàrrega de la pàgina amb
+            // el backend caigut el faria tornar a iniciar sessió.
+            if (error instanceof InvalidTokenError) {
+                res.status(401).json({ message });
+                return;
+            }
+
+            res.status(500).json({ message });
         }
     }
 

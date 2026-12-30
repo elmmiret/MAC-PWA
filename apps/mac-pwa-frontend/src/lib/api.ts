@@ -81,7 +81,13 @@ export async function apiFetch(
   }
 
   if (response.status === 401) {
-    await signOut(firebaseAuth).catch(() => undefined);
+    // Només una petició que portava token pot expirar la sessió. Un 401 d'una
+    // petició sense token (per exemple un endpoint públic consultat mentre la
+    // sessió encara no s'ha restaurat) no ha de desconnectar l'usuari: si no,
+    // una simple recàrrega de la pàgina el faria tornar a iniciar sessió.
+    if (token) {
+      await signOut(firebaseAuth).catch(() => undefined);
+    }
     throw new ApiError('Sessió caducada. Torna a iniciar sessió.', 401);
   }
 

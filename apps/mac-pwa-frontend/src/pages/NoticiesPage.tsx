@@ -128,7 +128,7 @@ export function NoticiesPage() {
               <caption className="sr-only">Notícies del club</caption>
               <TableHeader>
                 <tr>
-                  <th scope="col" className="px-5 py-3">Portada</th>
+                  <th scope="col" className="px-5 py-3"></th>
                   <th scope="col" className="px-5 py-3">Títol</th>
                   <th scope="col" className="px-5 py-3">Publicada</th>
                   <th scope="col" className="px-5 py-3 text-center">Imatges</th>

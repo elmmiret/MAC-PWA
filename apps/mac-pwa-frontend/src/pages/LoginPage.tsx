@@ -1,5 +1,6 @@
 import { useAuth } from '../hooks/useAuth';
 import { Navigate } from 'react-router-dom';
+import { ClubLogo } from '../components/club/ClubLogo';
 
 export function LoginPage() {
   const { user, loginWithGoogle, isLoading, isSigningIn, error } = useAuth();
@@ -18,9 +19,7 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-brand-500 px-4 py-12">
       <div className="w-full max-w-sm rounded-2xl bg-surface p-8 shadow-xl">
         <div className="mb-6 flex items-center justify-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-500 text-2xl font-black text-brand-500">
-            M
-          </div>
+          <ClubLogo size="lg" alt="Logotip del Martorell Atlètic Club" />
         </div>
 
         <h1 className="mb-2 text-center text-2xl font-bold text-text">Benvingut al MAC</h1>

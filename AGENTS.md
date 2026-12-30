@@ -208,9 +208,19 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 
 - `ConfiguracioClub.logotip` (`String?`) és la **URL del logotip del club** (al Storage de Firebase, carpeta `club`). El sidebar el mostra a tothom; si el club no en té, o si la imatge no es pot carregar, es mostra la lletra «M».
 - El logotip es puja des del diàleg de la configuració del club (`ConfiguracioClubDialog`, només admin): el frontend el comprimeix i el puja amb `POST /api/imatges` (el camp `carpeta` val `club`) i en desa només la URL.
-- `GET /api/configuracioClub/logotip` és **autenticat** (no d'administració): la resta de la configuració és el creditor SEPA i és del sol administrador, però el logotip el veu tothom.
+- `GET /api/configuracioClub/logotip` és **públic** (sense token): el logotip es veu a la pantalla d'inici de sessió, on encara no hi ha sessió. La resta de la configuració (`GET/PUT /api/configuracioClub`) sí que és **d'administració**: és el creditor SEPA i és del sol administrador.
+- El logotip es mostra a la **barra lateral** i a la **pantalla d'inici de sessió**, amb el component compartit `src/components/club/ClubLogo.tsx` (la «M» és el repli quan el club no en té o la imatge no carrega).
 - Quan el logotip canvia, el **backend esborra el fitxer antic del Storage** (`camiDeUrl()` + `ImatgesService.esborra`). Si el fitxer no hi és del tot, s'avisa per consola però l'operació no falla.
 - L'entrada de navegació **«Perfil»** és la **última** de la barra: és la secció menys usada.
+
+## The session survives a page reload
+
+The session must **not** expire when the page is reloaded (`Ctrl+R`, `Ctrl+Shift+R`). Three rules make that possible:
+
+- **`apiFetch` (`src/lib/api.ts`) only closes the session on a 401 that carried a token**: a request sent **without** a token (a public endpoint queried while the session is still being restored) must never sign the user out. This was the actual bug: the logo query of the sidebar fired before Firebase restored the session, the backend answered 401 and the session was destroyed.
+- **`AuthContext` uses `getIdToken()` without forcing a refresh**: the SDK reuses its cached token and only refreshes it when it has expired, so starting the app does not depend on the network.
+- **Only a 401 closes the session** (`AuthContext` and `apiFetch`). A network failure or a 5xx keeps the Firebase session and the app retries the token exchange up to 3 times (2 s apart) before showing the error on the login screen.
+- The backend has the same distinction: `AuthService.iniciarSessioGoogle()` throws an `InvalidTokenError` (→ **401**) when the token is not a valid Google sign-in, and the controller answers **500** for any other error (database, network). A 500 must not disconnect the user.
 
 ## The document type of the members (DNI / NIE)
 
@@ -860,9 +870,10 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
-- The navigation differs by role:
-  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Remeses, Rankings, Categories, QuotesConfig.
-  - Non-admin: Perfil, Pagaments, Rankings.
+- The navigation differs by role, and **the order is the same in the sidebar and in the bottom bar**:
+  - Admin: Inici, Notícies, Rankings, **Usuaris**, Categories, Pagaments, Remeses, Quotes, Perfil.
+  - Non-admin: Notícies, Rankings, Pagaments, Perfil.
+  - The bottom bar shows at most 4 entries (`primary: true`): for the administrator they are Inici, Notícies, Rankings and Usuaris (the first four of the order); the rest go to the «Més» menu. For a member all four sections fit, so they all go in the bottom bar.
   - The items live in `ALL_NAV_ITEMS` (`src/components/layout/AppLayout.tsx`) and are rendered by both the sidebar and the bottom navigation; the *Usuaris* entry (just below *Inici*) uses the new `UsersIcon` of `src/components/icons.tsx` and is admin-only.
 
 ## The responsiveness of the app
