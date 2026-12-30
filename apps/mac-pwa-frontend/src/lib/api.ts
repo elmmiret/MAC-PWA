@@ -122,6 +122,16 @@ export async function apiPost<T>(input: RequestInfo | URL, body: unknown): Promi
   return parseJson<T>(response);
 }
 
+// Enviam un formulari multipart (per exemple, una imatge). El navegador posa
+// el Content-Type amb el límit de les parts, així que no s'ha de posar a mà.
+export async function apiPostForm<T>(input: RequestInfo | URL, form: FormData): Promise<T> {
+  const response = await apiFetch(input, {
+    method: 'POST',
+    body: form,
+  });
+  return parseJson<T>(response);
+}
+
 export async function apiPatch<T>(input: RequestInfo | URL, body: unknown): Promise<T> {
   const response = await apiFetch(input, {
     method: 'PATCH',

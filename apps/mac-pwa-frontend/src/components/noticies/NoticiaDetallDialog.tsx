@@ -4,16 +4,29 @@ import type { NoticiaResponseDTO } from 'shared';
 import { ApiError, apiGet } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
+import { EditIconButton } from '../ui/EditIconButton';
+import { DeleteIconButton } from '../ui/DeleteIconButton';
 import { NoticiaCarousel } from './NoticiaCarousel';
 
 interface NoticiaDetallDialogProps {
   noticiaId: string;
+  // Només l'administrador pot editar i esborrar notícies.
+  isAdmin: boolean;
   onClose: () => void;
+  // L'administrador demana l'edició o l'esborrat (la pàgina ho encamina).
+  onRequestEdit?: (noticia: NoticiaResponseDTO) => void;
+  onRequestDelete?: (noticia: NoticiaResponseDTO) => void;
 }
 
 // Diàleg de lectura d'una notícia: la portada, el text i el carrusel de les
 // imatges que l'acompanyen.
-export function NoticiaDetallDialog({ noticiaId, onClose }: NoticiaDetallDialogProps) {
+export function NoticiaDetallDialog({
+  noticiaId,
+  isAdmin,
+  onClose,
+  onRequestEdit,
+  onRequestDelete,
+}: NoticiaDetallDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [portadaError, setPortadaError] = useState(false);
 
@@ -58,14 +71,28 @@ export function NoticiaDetallDialog({ noticiaId, onClose }: NoticiaDetallDialogP
             {noticia ? `Publicada el ${formatDate(noticia.createdAt)}` : 'Carregant la notícia…'}
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="Tanca la finestra"
-          onClick={onClose}
-          className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100"
-        >
-          ×
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {isAdmin && noticia ? (
+            <>
+              <EditIconButton
+                label={`Edita la notícia «${noticia.titol}»`}
+                onClick={() => onRequestEdit?.(noticia)}
+              />
+              <DeleteIconButton
+                label={`Esborra la notícia «${noticia.titol}»`}
+                onClick={() => onRequestDelete?.(noticia)}
+              />
+            </>
+          ) : null}
+          <button
+            type="button"
+            aria-label="Tanca la finestra"
+            onClick={onClose}
+            className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100"
+          >
+            ×
+          </button>
+        </div>
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain">

@@ -40,6 +40,15 @@ export async function invalidateRankingsDependents(): Promise<void> {
   ]);
 }
 
+// Consultas que dependen de las noticias: la lista de noticias y el detalle de
+// cada una. Cuando se crea, edita o borra una noticia hay que refrescarlas
+// todas: la lista muestra la portada y el número de imágenes, y el detalle
+// muestra el texto y las imágenes. El prefijo ['noticies'] cubre el detalle de
+// cualquier noticia, aunque su consulta no esté montada en ese momento.
+export async function invalidateNoticiesDependents(): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ['noticies'], refetchType: 'all' });
+}
+
 // Consultas que dependen de las remesas: la lista de remesas, el detalle (y la
 // conciliación) de una remesa, la vista previa de la creación y los pagos.
 // Cuando una remesa cambia de estado sus recibos también cambian (de PENDENT a

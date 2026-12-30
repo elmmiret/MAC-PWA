@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { NoticiaListResponseDTO } from 'shared';
+import type { NoticiaListResponseDTO, NoticiaResponseDTO } from 'shared';
 import { useAuth } from '../hooks/useAuth';
 import { PAGE_SIZE, useInfiniteList } from '../hooks/useInfiniteList';
 import { todayInAppTimeZone } from '../lib/date';
 import { formatDate } from '../lib/format';
+import { ApiError, apiDelete } from '../lib/api';
+import { invalidateNoticiesDependents } from '../lib/queryClient';
 import {
   EMPTY_NOTICIES_FILTERS,
   buildNoticiesApiQuery,
@@ -17,15 +19,27 @@ import {
 import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
 import { TableHeader } from '../components/ui/TableHeader';
 import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { NoticiesFilters } from '../components/noticies/NoticiesFilters';
 import { NoticiaThumbnail } from '../components/noticies/NoticiaThumbnail';
 import { NoticiaDetallDialog } from '../components/noticies/NoticiaDetallDialog';
+import { NoticiaDialog } from '../components/noticies/NoticiaDialog';
 
 export function NoticiesPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   // La notícia oberta en el diàleg de lectura (null = cap).
   const [selectedNoticiaId, setSelectedNoticiaId] = useState<string | null>(null);
+  // El diàleg de creació o d'edició (germà del diàleg de lectura: un <dialog>
+  // dins d'un altre <dialog> depèn de les regles d'inertesa del top layer).
+  const [dialog, setDialog] = useState<
+    { mode: 'create' } | { mode: 'edit'; noticia: NoticiaResponseDTO } | null
+  >(null);
+  // La notícia que es vol esborrar (espera la confirmació).
+  const [pendingDelete, setPendingDelete] = useState<NoticiaResponseDTO | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseNoticiesFilters(searchParams), [searchParams]);
@@ -60,7 +74,23 @@ export function NoticiesPage() {
               : 'Consulta les novetats del club.'}
           </p>
         </div>
+
+        {user?.admin === true ? (
+          <button
+            type="button"
+            onClick={() => setDialog({ mode: 'create' })}
+            className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            Nova notícia
+          </button>
+        ) : null}
       </header>
+
+      {actionMessage ? (
+        <p role="status" className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-medium text-green-900">
+          {actionMessage}
+        </p>
+      ) : null}
 
       <NoticiesFilters
         filters={filters}
@@ -170,7 +200,70 @@ export function NoticiesPage() {
       {selectedNoticiaId ? (
         <NoticiaDetallDialog
           noticiaId={selectedNoticiaId}
+          isAdmin={user?.admin === true}
           onClose={() => setSelectedNoticiaId(null)}
+          onRequestEdit={(noticia) => setDialog({ mode: 'edit', noticia })}
+          onRequestDelete={(noticia) => setPendingDelete(noticia)}
+        />
+      ) : null}
+
+      {dialog ? (
+        <NoticiaDialog
+          key={dialog.mode === 'edit' ? dialog.noticia.id : 'create'}
+          mode={dialog.mode}
+          noticia={dialog.mode === 'edit' ? dialog.noticia : undefined}
+          onClose={() => setDialog(null)}
+          onSaved={(message) => {
+            setDialog(null);
+            setActionMessage(message);
+            void invalidateNoticiesDependents();
+          }}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Esborra la notícia"
+          message={
+            <>
+              <p>
+                Vols esborrar la notícia{' '}
+                <strong className="text-text">«{pendingDelete.titol}»</strong>?
+              </p>
+              <p className="mt-2">
+                S&apos;esborraran també les seves imatges del Storage. L&apos;operació no es pot desfer.
+              </p>
+              {actionError ? (
+                <p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-900">
+                  {actionError}
+                </p>
+              ) : null}
+            </>
+          }
+          confirmLabel="Esborra la notícia"
+          destructive
+          isPending={isDeleting}
+          onConfirm={() => {
+            setIsDeleting(true);
+            setActionError(null);
+            void apiDelete(`/noticies/${pendingDelete.id}`)
+              .then(async () => {
+                setPendingDelete(null);
+                setSelectedNoticiaId(null);
+                setActionMessage(`S’ha esborrat la notícia «${pendingDelete.titol}».`);
+                await invalidateNoticiesDependents();
+              })
+              .catch((reason) => {
+                setActionError(
+                  reason instanceof ApiError ? reason.message : 'No s’ha pogut esborrar la notícia.',
+                );
+              })
+              .finally(() => setIsDeleting(false));
+          }}
+          onCancel={() => {
+            setPendingDelete(null);
+            setActionError(null);
+          }}
         />
       ) : null}
     </div>

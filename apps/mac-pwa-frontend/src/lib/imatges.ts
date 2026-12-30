@@ -1,5 +1,11 @@
+import type { ImatgeResponseDTO } from 'shared';
+import { apiDelete, apiPostForm } from './api';
+
 // Tipus de fitxer que es poden pujar com a imatge.
 export const TIPUS_IMATGE = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+// Carpeta del bucket on es pujen les imatges.
+export type CarpetaImatges = 'noticies' | 'club';
 
 // Mida màxima del fitxer que s'envia al servidor: 5 MB.
 export const MIDA_MAXIMA_IMATGE = 5 * 1024 * 1024;
@@ -122,5 +128,37 @@ async function carregaImatge(file: File): Promise<ImatgeCarregada | null> {
     return null;
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Puja una imatge al Storage de Firebase (a través del backend).
+ *
+ * El fitxer es comprimeix abans de pujar-lo i el backend el desa al bucket
+ * amb un nom UUID: la resposta és l'URL pública i el camí de l'objecte (que
+ * permet esborrar-lo després).
+ */
+export async function pujaImatge(
+  file: File,
+  carpeta: CarpetaImatges = 'noticies',
+): Promise<ImatgeResponseDTO> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('carpeta', carpeta);
+
+  return apiPostForm<ImatgeResponseDTO>('/imatges', form);
+}
+
+/**
+ * Esborra una imatge del Storage de Firebase.
+ *
+ * S'ignoren els errors: si el fitxer ja no hi és, l'operació que l'ha
+ * provocat (esborrar la notícia, canviar la imatge) no ha de fallar.
+ */
+export async function esborraImatge(path: string): Promise<void> {
+  try {
+    await apiDelete('/imatges', { path });
+  } catch {
+    // Es deixa estar: un fitxer orfe no afecta el contingut.
   }
 }

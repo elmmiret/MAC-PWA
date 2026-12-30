@@ -194,6 +194,16 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - El cos és la **portada** (la imatge gran), el **text** (amb `whitespace-pre-line`, per respectar els salts de línia) i el **carrusel** de les imatges.
 - `NoticiaCarousel` (`src/components/noticies/NoticiaCarousel.tsx`): una imatge visible, els botons **‹ ›** (desactivats als extrems), el comptador («Imatge 2 de 5», amb `aria-live="polite"`) i la navegació amb les **fletxes del teclat**. Si la imatge no es carrega, mostra un requadre buit en lloc d'una imatge trencada (l'índex de la imatge fallida es recorda, de manera que en canviar d'imatge es torna a intentar la càrrega).
 
+## The administration of the news
+
+- Els **botons d'administració** són: el **«Nova notícia»** a la capçalera de la pàgina (només l'admin), i el **llapis i la paperera** a la capçalera del diàleg de lectura (només l'admin). Els diàlegs de creació i d'edició són **germans** del diàleg de lectura (a la pàgina), no fills seus: un `<dialog>` dins d'un altre `<dialog>` depèn de les regles d'inertesa del top layer.
+- `NoticiaDialog` (`src/components/noticies/NoticiaDialog.tsx`) crea i edita la notícia: el títol, el text (amb `whitespace-pre-line` en la lectura), la **portada** i fins a **cinc imatges**.
+  - Les imatges **es pujen al Storage quan es trien** (no en desar): el frontend les comprimeix (`preparaImatge`), les puja amb `POST /api/imatges` (multipart amb `apiPostForm`) i en desa només les URL. El camp `carpeta` és `noticies`.
+  - Les imatges **pujades en aquesta sessió que es treuen o que no es desen** s'esborren del Storage (`DELETE /api/imatges`): en cancel·lar el diàleg es netejen les que no venien de la notícia, perquè no quedin orfes al bucket. Les que ja hi eren **no** s'esborren en treure-les del diàleg (si es cancel·la, la notícia les ha de continuar mostrant): les esborra el backend en desar.
+  - El botó de desar queda **desactivat** si falta el títol o el text, i el diàleg avisa si el backend rebutja la notícia.
+- L'**esborrat** es confirma amb un `ConfirmDialog` (germà del diàleg de lectura) i avisa que també s'esborren les imatges del Storage. En esborrar la notícia, el diàleg de lectura es tanca.
+- Tota mutació crida `invalidateNoticiesDependents()` (`src/lib/queryClient.ts`): invalida `['noticies']` amb `refetchType: 'all'`, de manera que es refresquen la llista i el **detall** de la notícia oberta (el prefix `['noticies']` el cobreix).
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
