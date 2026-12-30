@@ -177,6 +177,16 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - **Les imatges obsoletes s'esborren del Storage**: quan s'esborra una notícia o se'n substitueix una imatge, el servei esborra els fitxers del bucket que ja no es fan servir (`camiDeUrl()` només accepta URL del nostre bucket). Si el fitxer no es pot esborrar, s'avisa per consola però **l'operació no falla**: un fitxer orfe no afecta la notícia.
 - El filtre de dates és el de `noticiaFilters.service.ts` (rang sobre `createdAt`, resoldat a `Europe/Madrid` amb `getDayRange()`), exactament igual que el de les remeses.
 
+## The news page
+
+- `NoticiesPage` (`/noticies`) mostra el llistat a **tots els usuaris** (l'endpoint `GET /api/noticies/paginated` és autenticat, no d'administració): la ruta no és `adminOnly`.
+- Els filtres són **només el rang de dates de publicació** (sobre `createdAt`) i viuen a la URL (`/noticies?dataInici=2026-01-01&dataFi=2026-01-31`): el panell és `src/components/noticies/NoticiesFilters.tsx` amb el `DateRangeGroup` compartit.
+- L'estat dels filtres, la URL i la query a l'API són a `src/lib/noticies-filters.ts` (mateix patró que la resta de llistes).
+- El llistat el carrega el **hook genèric** `useInfiniteList` amb la clau `['noticies', 'infinite', userId, filters]` i la paginació compartida `InfiniteListPagination` (entitat: «notícies»).
+- La taula (des de `xl`) mostra la **portada**, el títol, la data de publicació i el nombre d'imatges; per sota de `xl` es veu la mateixa informació en targetes.
+- `src/components/noticies/NoticiaThumbnail.tsx` és la miniatura de la portada: és decorativa (`alt=""`) i, si la imatge no es pot carregar, mostra un requadre buit en lloc d'una imatge trencada (és el que passa si les regles del Storage encara no permeten la lectura pública).
+- L'entrada de navegació **«Notícies»** (`NewsIcon` de `src/components/icons.tsx`) **no és prioritària**: a l'administrador li cau al menú **«Més»** de la barra inferior (té vuit seccions i a un mòbil no hi caben) i als socis li cap a la barra inferior (en té quatre).
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.

@@ -1,0 +1,154 @@
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import type { NoticiaListResponseDTO } from 'shared';
+import { useAuth } from '../hooks/useAuth';
+import { PAGE_SIZE, useInfiniteList } from '../hooks/useInfiniteList';
+import { todayInAppTimeZone } from '../lib/date';
+import { formatDate } from '../lib/format';
+import {
+  EMPTY_NOTICIES_FILTERS,
+  buildNoticiesApiQuery,
+  countActiveNoticiesFilters,
+  hasActiveNoticiesFilters,
+  mergeNoticiesFilters,
+  parseNoticiesFilters,
+  type NoticiesFiltersState,
+} from '../lib/noticies-filters';
+import { EmptyState, LoadingSkeleton, QueryError } from '../components/ui/QueryFeedback';
+import { TableHeader } from '../components/ui/TableHeader';
+import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
+import { NoticiesFilters } from '../components/noticies/NoticiesFilters';
+import { NoticiaThumbnail } from '../components/noticies/NoticiaThumbnail';
+
+export function NoticiesPage() {
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
+  const filters = useMemo(() => parseNoticiesFilters(searchParams), [searchParams]);
+  const activeFilterCount = countActiveNoticiesFilters(filters);
+  const hasFilters = hasActiveNoticiesFilters(filters);
+  const today = todayInAppTimeZone();
+
+  const noticiesQuery = useInfiniteList<NoticiaListResponseDTO>({
+    queryKey: ['noticies', 'infinite', user?.id, filters],
+    endpoint: '/noticies/paginated',
+    params: buildNoticiesApiQuery(filters, PAGE_SIZE),
+    enabled: Boolean(user),
+  });
+
+  const noticies = noticiesQuery.items;
+  const total = noticiesQuery.total;
+
+  function handleFiltersChange(next: NoticiesFiltersState) {
+    setSearchParams(mergeNoticiesFilters(searchParams, next), { preventScrollReset: true });
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-balance text-2xl font-bold text-text md:text-3xl">Notícies</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {noticiesQuery.isSuccess
+              ? hasFilters
+                ? `${total} notícies coincideixen amb els filtres`
+                : `${total} notícies`
+              : 'Consulta les novetats del club.'}
+          </p>
+        </div>
+      </header>
+
+      <NoticiesFilters
+        filters={filters}
+        today={today}
+        activeCount={activeFilterCount}
+        onFiltersChange={handleFiltersChange}
+        onClear={() =>
+          setSearchParams(mergeNoticiesFilters(searchParams, EMPTY_NOTICIES_FILTERS), {
+            preventScrollReset: true,
+          })
+        }
+      />
+
+      {noticiesQuery.isLoading ? <LoadingSkeleton rows={4} label="Carregant les notícies…" /> : null}
+
+      {noticiesQuery.isError ? (
+        <QueryError
+          message="No s’han pogut carregar les notícies. Comprova la connexió i torna-ho a provar."
+          onRetry={() => void noticiesQuery.refetch()}
+          isRetrying={noticiesQuery.isRefetching}
+        />
+      ) : null}
+
+      {noticiesQuery.isSuccess && noticies.length === 0 ? (
+        <EmptyState
+          title="Encara no hi ha notícies"
+          description="Quan es publiqui una notícia, la trobaràs aquí."
+        />
+      ) : null}
+
+      {noticies.length > 0 ? (
+        <>
+          <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
+            <table className="w-full min-w-[36rem] text-left text-sm">
+              <caption className="sr-only">Notícies del club</caption>
+              <TableHeader>
+                <tr>
+                  <th scope="col" className="px-5 py-3">Portada</th>
+                  <th scope="col" className="px-5 py-3">Títol</th>
+                  <th scope="col" className="px-5 py-3">Publicada</th>
+                  <th scope="col" className="px-5 py-3 text-center">Imatges</th>
+                </tr>
+              </TableHeader>
+              <tbody className="divide-y divide-muted">
+                {noticies.map((noticia) => (
+                  <tr key={noticia.id} className="hover:bg-brand-50/60">
+                    <td className="px-5 py-4 align-middle">
+                      <NoticiaThumbnail portada={noticia.portada} />
+                    </td>
+                    <th scope="row" className="max-w-md px-5 py-4 text-left font-semibold text-text">
+                      {noticia.titol}
+                    </th>
+                    <td className="px-5 py-4 text-text-secondary">{formatDate(noticia.createdAt)}</td>
+                    <td className="px-5 py-4 text-center tabular-nums text-text-secondary">
+                      {noticia.numImatges}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="space-y-3 xl:hidden">
+            {noticies.map((noticia) => (
+              <li key={noticia.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+                <div className="flex items-start gap-3">
+                  <NoticiaThumbnail portada={noticia.portada} />
+                  <div className="min-w-0">
+                    <h2 className="break-words font-semibold text-text">{noticia.titol}</h2>
+                    <p className="mt-1 text-sm text-text-secondary">{formatDate(noticia.createdAt)}</p>
+                  </div>
+                </div>
+                <p className="mt-3 text-sm text-text-secondary">
+                  {noticia.numImatges === 0
+                    ? 'Sense imatges'
+                    : `${noticia.numImatges} ${noticia.numImatges === 1 ? 'imatge' : 'imatges'}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+
+          <InfiniteListPagination
+            sentinelRef={noticiesQuery.sentinelRef}
+            hasNextPage={noticiesQuery.hasNextPage}
+            isFetchingNextPage={noticiesQuery.isFetchingNextPage}
+            isFetchNextPageError={noticiesQuery.isFetchNextPageError}
+            onLoadMore={() => void noticiesQuery.fetchNextPage()}
+            entity="notícies"
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
