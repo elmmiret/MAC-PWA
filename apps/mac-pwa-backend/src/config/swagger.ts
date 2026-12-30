@@ -631,6 +631,23 @@ const options: swaggerJSDoc.Options = {
                         total: { type: 'integer' },
                     },
                 },
+                ImatgeResponseDTO: {
+                    type: 'object',
+                    description: 'Imatge pujada al Storage de Firebase.',
+                    required: ['url', 'path'],
+                    properties: {
+                        url: {
+                            type: 'string',
+                            description: 'URL pública de la imatge.',
+                            example: 'https://firebasestorage.googleapis.com/v0/b/mac-pwa-639d2.firebasestorage.app/o/noticies%2F1a2b3c.jpg?alt=media',
+                        },
+                        path: {
+                            type: 'string',
+                            description: 'Camí de l\'objecte dins del bucket.',
+                            example: 'noticies/1a2b3c.jpg',
+                        },
+                    },
+                },
                 ConfiguracioClubResponseDTO: {
                     type: 'object',
                     description: 'Configuració SEPA del club (creditor): un únic registre.',

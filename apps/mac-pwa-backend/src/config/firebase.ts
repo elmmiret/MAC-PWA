@@ -61,7 +61,7 @@ credential.getGoogleAuth = () => ({
     getAccessToken: async () => (await jwt.getAccessToken()).token,
 });
 
-const firebaseApp = appModule.getApps().length
+export const firebaseApp = appModule.getApps().length
     ? appModule.getApp()
     : appModule.initializeApp({
         credential,

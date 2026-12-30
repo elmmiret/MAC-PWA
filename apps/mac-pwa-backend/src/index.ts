@@ -12,6 +12,7 @@ import configuracioClubRoutes from './routes/configuracioClub.routes.js';
 import provaRoutes from './routes/prova.routes.js';
 import rankingRoutes from './routes/ranking.routes.js';
 import atletaRankingRoutes from './routes/atletaRanking.routes.js';
+import imatgeRoutes from './routes/imatge.routes.js';
 
 const app = express();
 app.use(cors());
@@ -34,6 +35,7 @@ app.use('/api/usuaris', usuariRoutes);
 app.use('/api/provas', provaRoutes);
 app.use('/api/rankings', rankingRoutes);
 app.use('/api/atletaRankings', atletaRankingRoutes);
+app.use('/api/imatges', imatgeRoutes);
 
 
 app.listen(3000, () => {

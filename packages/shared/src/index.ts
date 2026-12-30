@@ -9,3 +9,4 @@
  export * from './dtos/prova.dto.js';
  export * from './dtos/ranking.dto.js';
  export * from './dtos/atletaRanking.dto.js';
+ export * from './dtos/imatge.dto.js';
