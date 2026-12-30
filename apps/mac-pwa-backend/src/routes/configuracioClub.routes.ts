@@ -31,6 +31,27 @@ router.get('/', ...adminOnly, (req, res) => controller.get(req, res));
 
 /**
  * @swagger
+ * /api/configuracioClub/logotip:
+ *   get:
+ *     summary: Obté el logotip del club
+ *     description: >
+ *       El logotip es mostra al sidebar a tots els usuaris, així que aquest
+ *       endpoint només requereix la sessió (a diferència de la resta de la
+ *       configuració, que és el creditor SEPA del club).
+ *     tags: [Configuració]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Logotip del club
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LogotipClubResponseDTO'
+ */
+router.get('/logotip', verifyFirebaseToken, (req, res) => controller.getLogotip(req, res));
+
+/**
+ * @swagger
  * /api/configuracioClub:
  *   put:
  *     summary: Crea o actualitza la configuració SEPA del club

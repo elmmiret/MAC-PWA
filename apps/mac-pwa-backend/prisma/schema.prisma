@@ -302,6 +302,8 @@ model ConfiguracioClub {
   idCreditorFinal   String  @db.VarChar(35)
   // Valor de BtchBookg: false deixa els rebuts desglossats al compte.
   apuntamentAgrupat Boolean @default(false)
+  // URL del logotip del club (al Storage de Firebase, carpeta «club»).
+  logotip            String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

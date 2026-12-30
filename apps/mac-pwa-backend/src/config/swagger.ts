@@ -731,8 +731,16 @@ const options: swaggerJSDoc.Options = {
                         nomCreditorFinal: { type: 'string' },
                         idCreditorFinal: { type: 'string' },
                         apuntamentAgrupat: { type: 'boolean', description: 'Valor de BtchBookg: false deixa els rebuts desglossats al compte.' },
+                        logotip: { type: 'string', nullable: true, description: 'URL del logotip del club (al Storage de Firebase).' },
                         createdAt: { type: 'string', format: 'date-time' },
                         updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                LogotipClubResponseDTO: {
+                    type: 'object',
+                    description: 'El logotip del club: el mostra el sidebar a tots els usuaris.',
+                    properties: {
+                        logotip: { type: 'string', nullable: true, description: 'URL del logotip del club.' },
                     },
                 },
                 UpdateConfiguracioClubDTO: {
@@ -762,6 +770,7 @@ const options: swaggerJSDoc.Options = {
                         nomCreditorFinal: { type: 'string' },
                         idCreditorFinal: { type: 'string' },
                         apuntamentAgrupat: { type: 'boolean' },
+                        logotip: { type: 'string', nullable: true, description: 'URL del logotip. Opcional: si no s\'envia, el logotip no canvia.' },
                     },
                 },
                 CategoriaResponseDTO: {

@@ -204,6 +204,14 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - L'**esborrat** es confirma amb un `ConfirmDialog` (germà del diàleg de lectura) i avisa que també s'esborren les imatges del Storage. En esborrar la notícia, el diàleg de lectura es tanca.
 - Tota mutació crida `invalidateNoticiesDependents()` (`src/lib/queryClient.ts`): invalida `['noticies']` amb `refetchType: 'all'`, de manera que es refresquen la llista i el **detall** de la notícia oberta (el prefix `['noticies']` el cobreix).
 
+## The club logo
+
+- `ConfiguracioClub.logotip` (`String?`) és la **URL del logotip del club** (al Storage de Firebase, carpeta `club`). El sidebar el mostra a tothom; si el club no en té, o si la imatge no es pot carregar, es mostra la lletra «M».
+- El logotip es puja des del diàleg de la configuració del club (`ConfiguracioClubDialog`, només admin): el frontend el comprimeix i el puja amb `POST /api/imatges` (el camp `carpeta` val `club`) i en desa només la URL.
+- `GET /api/configuracioClub/logotip` és **autenticat** (no d'administració): la resta de la configuració és el creditor SEPA i és del sol administrador, però el logotip el veu tothom.
+- Quan el logotip canvia, el **backend esborra el fitxer antic del Storage** (`camiDeUrl()` + `ImatgesService.esborra`). Si el fitxer no hi és del tot, s'avisa per consola però l'operació no falla.
+- L'entrada de navegació **«Perfil»** és la **última** de la barra: és la secció menys usada.
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
