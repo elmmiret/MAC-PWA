@@ -1,5 +1,5 @@
 import { createRequire } from 'module';
-import { JWT, type JWTOptions } from 'google-auth-library';
+import { GoogleAuth as JWTGoogleAuth, JWT, type JWTOptions } from 'google-auth-library';
 
 const require = createRequire(import.meta.url);
 
@@ -60,6 +60,26 @@ credential.getGoogleAuth = () => ({
     getClient: async () => jwt,
     getAccessToken: async () => (await jwt.getAccessToken()).token,
 });
+
+/** L'identificador del projecte de Firebase (del compte de servei). */
+export const firebaseProjectId = serviceAccount.project_id ?? '';
+
+/**
+ * El client JWT del compte de servei.
+ *
+ * S'exporta perquè el client de Storage (@google-cloud/storage) el pugui
+ * reutilitzar: així no ha de crear el seu propi `GoogleAuth` amb l'opció
+ * obsoleta `credentials`, que fa escriure un avís de depreciació a la consola.
+ */
+export const serviceAccountJwt = jwt;
+
+/**
+ * El client d'autenticació de Google amb el JWT del compte de servei.
+ *
+ * `GoogleAuth` sense l'opció `credentials`: el client JWT (que signa localment)
+ * és el que s'encarrega del token d'accés.
+ */
+export const googleAuthClient = new JWTGoogleAuth({ authClient: jwt, projectId: firebaseProjectId });
 
 export const firebaseApp = appModule.getApps().length
     ? appModule.getApp()

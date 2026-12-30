@@ -47,6 +47,7 @@ From `mac-pwa-backend/`:
   - `projectId` and `serviceAccountId` are passed to `initializeApp()` explicitly: the token verifier needs the project id to check the token's audience (`payload.aud`) and the signer needs the service account email.
   - `google-auth-library` is a **direct dependency** of the backend (it was already installed as a transitive one of `firebase-admin`).
 - **Firebase Storage** (the images of the club: the news covers and the club's logo):
+  - The Storage client is **not** the one of firebase-admin (`getStorage()`): it builds its own `GoogleAuth` with the deprecated `credentials` option and the library writes a deprecation warning to the server console. `src/config/storage.ts` creates `@google-cloud/storage` directly with `googleAuthClient` (`src/config/firebase.ts`), a `GoogleAuth` that wraps the service account's `JWT` (no `credentials` option, so no warning). `@google-cloud/storage` is a **direct dependency** of the backend for this reason.
   - `src/config/storage.ts` resolves the bucket **lazily** (`getBucket()`): the server starts even if the Storage is not configured, and only the image requests fail. The bucket comes from the `FIREBASE_STORAGE_BUCKET` environment variable, because the service account JSON **does not have the `storage_bucket` field** (`getStorage(app).bucket(name)` is the way to set it explicitly).
   - `src/config/firebase.ts` exports the `firebaseApp` instance, so that the Storage can be attached to the same app as the Auth.
   - `src/services/imidges.service.ts` validates the file (**JPEG, PNG or WebP**, **≤ 5 MB**) and uploads it with a **UUID** as its name (the original name is never exposed in the URL). The only folders it can write to are `noticies/` and `club/`: `prefixPermes()` rejects any other path, so the service can never touch an object outside the club's folders.
@@ -184,6 +185,8 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - L'estat dels filtres, la URL i la query a l'API són a `src/lib/noticies-filters.ts` (mateix patró que la resta de llistes).
 - El llistat el carrega el **hook genèric** `useInfiniteList` amb la clau `['noticies', 'infinite', userId, filters]` i la paginació compartida `InfiniteListPagination` (entitat: «notícies»).
 - La taula (des de `xl`) mostra la **portada**, el títol, la data de publicació i el nombre d'imatges; per sota de `xl` es veu la mateixa informació en targetes.
+  - La taula és `table-fixed` i només les columnes fixes (portada, data i nombre d'imatges) tenen amplada: la columna **«Títol» agafa sempre tot l'espai que queda**, de manera que les files ocupen sempre el mateix espai.
+  - La portada és una miniatura de `h-20 w-28` a la taula i de `h-24 w-32` a les targetes del mòbil (`NoticiaThumbnail` rep la mida amb la prop `size`).
 - `src/components/noticies/NoticiaThumbnail.tsx` és la miniatura de la portada: és decorativa (`alt=""`) i, si la imatge no es pot carregar, mostra un requadre buit en lloc d'una imatge trencada (és el que passa si les regles del Storage encara no permeten la lectura pública).
 - L'entrada de navegació **«Notícies»** (`NewsIcon` de `src/components/icons.tsx`) **no és prioritària**: a l'administrador li cau al menú **«Més»** de la barra inferior (té vuit seccions i a un mòbil no hi caben) i als socis li cap a la barra inferior (en té quatre).
 
@@ -870,6 +873,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
+- **The landing page depends on the role**: the administrator lands on the dashboard (`/`), the rest of the members on the **news** (`/noticies`). It applies to the login screen (`LoginPage`), to the root route (`HomeRedirect`) and to the admin-only routes (a member who opens one is sent to the news).
 - The navigation differs by role, and **the order is the same in the sidebar and in the bottom bar**:
   - Admin: Inici, Notícies, Rankings, **Usuaris**, Categories, Pagaments, Remeses, Quotes, Perfil.
   - Non-admin: Notícies, Rankings, Pagaments, Perfil.

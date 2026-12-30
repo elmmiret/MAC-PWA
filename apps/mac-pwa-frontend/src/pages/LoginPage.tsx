@@ -8,7 +8,7 @@ export function LoginPage() {
   if (user && !isLoading) {
     return (
       <Navigate
-        to={user.admin ? '/' : '/perfil'}
+        to={user.admin ? '/' : '/noticies'}
         replace
         state={{ successMessage: 'Sessió iniciada correctament.' }}
       />

@@ -124,14 +124,17 @@ export function NoticiesPage() {
       {noticies.length > 0 ? (
         <>
           <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 bg-surface xl:block">
-            <table className="w-full min-w-[36rem] text-left text-sm">
+            {/* `table-fixed` amb l'amplada només a les columnes fixes: la
+                columna «Títol» agafa sempre tot l'espai que queda, de manera
+                que les files ocupen sempre el mateix espai. */}
+            <table className="w-full min-w-[40rem] table-fixed text-left text-sm">
               <caption className="sr-only">Notícies del club</caption>
               <TableHeader>
                 <tr>
-                  <th scope="col" className="px-5 py-3"></th>
+                  <th scope="col" className="w-[9.5rem] px-5 py-3"></th>
                   <th scope="col" className="px-5 py-3">Títol</th>
-                  <th scope="col" className="px-5 py-3">Publicada</th>
-                  <th scope="col" className="px-5 py-3 text-center">Imatges</th>
+                  <th scope="col" className="w-[9rem] px-5 py-3">Publicada</th>
+                  <th scope="col" className="w-[7rem] px-5 py-3 text-center">Imatges</th>
                 </tr>
               </TableHeader>
               <tbody className="divide-y divide-muted">
@@ -140,7 +143,7 @@ export function NoticiesPage() {
                     <td className="px-5 py-4 align-middle">
                       <NoticiaThumbnail portada={noticia.portada} />
                     </td>
-                    <th scope="row" className="max-w-md px-5 py-4 text-left">
+                    <th scope="row" className="px-5 py-4 align-middle text-left">
                       <button
                         type="button"
                         onClick={() => setSelectedNoticiaId(noticia.id)}
@@ -149,8 +152,10 @@ export function NoticiesPage() {
                         {noticia.titol}
                       </button>
                     </th>
-                    <td className="px-5 py-4 text-text-secondary">{formatDate(noticia.createdAt)}</td>
-                    <td className="px-5 py-4 text-center tabular-nums text-text-secondary">
+                    <td className="whitespace-nowrap px-5 py-4 align-middle text-text-secondary">
+                      {formatDate(noticia.createdAt)}
+                    </td>
+                    <td className="px-5 py-4 align-middle text-center tabular-nums text-text-secondary">
                       {noticia.numImatges}
                     </td>
                   </tr>
@@ -163,7 +168,7 @@ export function NoticiesPage() {
             {noticies.map((noticia) => (
               <li key={noticia.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
                 <div className="flex items-start gap-3">
-                  <NoticiaThumbnail portada={noticia.portada} />
+                  <NoticiaThumbnail portada={noticia.portada} size="lg" />
                   <div className="min-w-0">
                     <h2 className="break-words font-semibold text-text">
                       <button
