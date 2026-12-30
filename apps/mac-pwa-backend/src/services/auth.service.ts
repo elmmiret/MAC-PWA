@@ -34,7 +34,6 @@ export class AuthService implements IAuthService {
                 ? buildUsuariNom(usuari.usuariFamiliar) ?? usuari.usuariFamiliar.numeroSoci
                 : null,
             emailPrincipal: usuari.emailPrincipal,
-            imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
             telefonPrincipal: usuari.telefonPrincipal,
             telefonSecundari: usuari.telefonSecundari,

@@ -4,7 +4,7 @@ import { formatDate, formatDateTime } from './format';
 // Els camps de l'usuari, agrupats en seccions. Cada secció té el seu títol al
 // diàleg d'informació. L'ordre dels camps dins d'un grup és el del DTO.
 //
-// Els identificadors tècnics (id, firebaseUid, usuariFamiliarId, imatgePerfil,
+// Els identificadors tècnics (id, firebaseUid, usuariFamiliarId,
 // categoriaId i pagamentIds) **no es mostren**: no serveixen a l'administrador.
 // On el seu lloc hi ha la versió llegible (categoriaTipus i usuariFamiliarNom).
 // El camp `admin` tampoc: a la llista d'usuaris sempre és fals, perquè els
@@ -68,7 +68,6 @@ export const USUARI_FIELD_LABELS = {
   usuariFamiliarId: 'Usuari familiar (ID)',
   usuariFamiliarNom: 'Usuari familiar',
   emailPrincipal: 'Correu principal',
-  imatgePerfil: 'Imatge de perfil (URL)',
   emailSecundari: 'Correu secundari',
   telefonPrincipal: 'Telèfon principal',
   telefonSecundari: 'Telèfon secundari',

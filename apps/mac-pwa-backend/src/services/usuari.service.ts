@@ -54,7 +54,6 @@ export class UsuariService implements IUsuariService {
                 ? buildUsuariNom(usuari.usuariFamiliar) ?? usuari.usuariFamiliar.numeroSoci
                 : null,
             emailPrincipal: usuari.emailPrincipal,
-            imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
             telefonPrincipal: usuari.telefonPrincipal,
             telefonSecundari: usuari.telefonSecundari,
@@ -101,7 +100,6 @@ export class UsuariService implements IUsuariService {
             entrenador: usuari.entrenador,
             usuariFamiliarId: usuari.usuariFamiliarId,
             emailPrincipal: usuari.emailPrincipal,
-            imatgePerfil: usuari.imatgePerfil,
             emailSecundari: usuari.emailSecundari,
             telefonPrincipal: usuari.telefonPrincipal,
             telefonSecundari: usuari.telefonSecundari,
