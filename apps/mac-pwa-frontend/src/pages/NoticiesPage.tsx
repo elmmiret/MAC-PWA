@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { NoticiaListResponseDTO } from 'shared';
 import { useAuth } from '../hooks/useAuth';
@@ -19,10 +19,13 @@ import { TableHeader } from '../components/ui/TableHeader';
 import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
 import { NoticiesFilters } from '../components/noticies/NoticiesFilters';
 import { NoticiaThumbnail } from '../components/noticies/NoticiaThumbnail';
+import { NoticiaDetallDialog } from '../components/noticies/NoticiaDetallDialog';
 
 export function NoticiesPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  // La notícia oberta en el diàleg de lectura (null = cap).
+  const [selectedNoticiaId, setSelectedNoticiaId] = useState<string | null>(null);
 
   // Els filtres viuen a la URL: es poden compartir, recarregar i usar el botó "enrere".
   const filters = useMemo(() => parseNoticiesFilters(searchParams), [searchParams]);
@@ -107,8 +110,14 @@ export function NoticiesPage() {
                     <td className="px-5 py-4 align-middle">
                       <NoticiaThumbnail portada={noticia.portada} />
                     </td>
-                    <th scope="row" className="max-w-md px-5 py-4 text-left font-semibold text-text">
-                      {noticia.titol}
+                    <th scope="row" className="max-w-md px-5 py-4 text-left">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNoticiaId(noticia.id)}
+                        className="break-words text-left font-semibold text-text underline-offset-2 hover:text-brand-600 hover:underline focus-visible:ring-2 focus-visible:ring-accent-500"
+                      >
+                        {noticia.titol}
+                      </button>
                     </th>
                     <td className="px-5 py-4 text-text-secondary">{formatDate(noticia.createdAt)}</td>
                     <td className="px-5 py-4 text-center tabular-nums text-text-secondary">
@@ -126,7 +135,15 @@ export function NoticiesPage() {
                 <div className="flex items-start gap-3">
                   <NoticiaThumbnail portada={noticia.portada} />
                   <div className="min-w-0">
-                    <h2 className="break-words font-semibold text-text">{noticia.titol}</h2>
+                    <h2 className="break-words font-semibold text-text">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNoticiaId(noticia.id)}
+                        className="text-left underline-offset-2 hover:text-brand-600 hover:underline focus-visible:ring-2 focus-visible:ring-accent-500"
+                      >
+                        {noticia.titol}
+                      </button>
+                    </h2>
                     <p className="mt-1 text-sm text-text-secondary">{formatDate(noticia.createdAt)}</p>
                   </div>
                 </div>
@@ -148,6 +165,13 @@ export function NoticiesPage() {
             entity="notícies"
           />
         </>
+      ) : null}
+
+      {selectedNoticiaId ? (
+        <NoticiaDetallDialog
+          noticiaId={selectedNoticiaId}
+          onClose={() => setSelectedNoticiaId(null)}
+        />
       ) : null}
     </div>
   );

@@ -187,6 +187,13 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - `src/components/noticies/NoticiaThumbnail.tsx` és la miniatura de la portada: és decorativa (`alt=""`) i, si la imatge no es pot carregar, mostra un requadre buit en lloc d'una imatge trencada (és el que passa si les regles del Storage encara no permeten la lectura pública).
 - L'entrada de navegació **«Notícies»** (`NewsIcon` de `src/components/icons.tsx`) **no és prioritària**: a l'administrador li cau al menú **«Més»** de la barra inferior (té vuit seccions i a un mòbil no hi caben) i als socis li cap a la barra inferior (en té quatre).
 
+## The news reading dialog
+
+- `NoticiaDetallDialog` (`src/components/noticies/NoticiaDetallDialog.tsx`) és el diàleg de lectura: un `<dialog>` natiu (com la resta de diàlegs de l'app) que carrega la notícia amb `useQuery` (clau `['noticies', 'detall', id]`, l'endpoint `GET /api/noticies/{id}`).
+- S'obre clicant el **títol** de la fila (a la taula) o de la targeta (a sota de `xl`): el títol és un botó, no text pla.
+- El cos és la **portada** (la imatge gran), el **text** (amb `whitespace-pre-line`, per respectar els salts de línia) i el **carrusel** de les imatges.
+- `NoticiaCarousel` (`src/components/noticies/NoticiaCarousel.tsx`): una imatge visible, els botons **‹ ›** (desactivats als extrems), el comptador («Imatge 2 de 5», amb `aria-live="polite"`) i la navegació amb les **fletxes del teclat**. Si la imatge no es carrega, mostra un requadre buit en lloc d'una imatge trencada (l'índex de la imatge fallida es recorda, de manera que en canviar d'imatge es torna a intentar la càrrega).
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
