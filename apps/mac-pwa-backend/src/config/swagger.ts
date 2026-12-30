@@ -631,6 +631,73 @@ const options: swaggerJSDoc.Options = {
                         total: { type: 'integer' },
                     },
                 },
+                NoticiaResponseDTO: {
+                    type: 'object',
+                    description: 'Notícia del club (títol, text i imatges).',
+                    required: ['id', 'titol', 'text', 'imatges', 'createdAt', 'updatedAt'],
+                    properties: {
+                        id: { type: 'string' },
+                        titol: { type: 'string', maxLength: 160, example: 'Nou horari d entrenament' },
+                        text: { type: 'string', description: 'Text de la notícia.' },
+                        portada: {
+                            type: 'string',
+                            nullable: true,
+                            description: 'URL de la imatge de portada.',
+                        },
+                        imatges: {
+                            type: 'array',
+                            maxItems: 5,
+                            description: 'URLs de les imatges que complementen la notícia.',
+                            items: { type: 'string' },
+                        },
+                        createdAt: { type: 'string', format: 'date-time' },
+                        updatedAt: { type: 'string', format: 'date-time' },
+                    },
+                },
+                CreateNoticiaDTO: {
+                    type: 'object',
+                    required: ['titol', 'text'],
+                    properties: {
+                        titol: { type: 'string', maxLength: 160 },
+                        text: { type: 'string' },
+                        portada: { type: 'string', nullable: true },
+                        imatges: { type: 'array', maxItems: 5, items: { type: 'string' } },
+                    },
+                },
+                UpdateNoticiaDTO: {
+                    type: 'object',
+                    description: 'Els camps que no s\'enviën no es toquen.',
+                    properties: {
+                        titol: { type: 'string', maxLength: 160 },
+                        text: { type: 'string' },
+                        portada: { type: 'string', nullable: true },
+                        imatges: { type: 'array', maxItems: 5, items: { type: 'string' } },
+                    },
+                },
+                PaginatedNoticiesResponseDTO: {
+                    type: 'object',
+                    required: ['data', 'nextCursor', 'total'],
+                    properties: {
+                        data: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/NoticiaListResponseDTO' },
+                        },
+                        nextCursor: { type: 'string', nullable: true },
+                        total: { type: 'integer' },
+                    },
+                },
+                NoticiaListResponseDTO: {
+                    type: 'object',
+                    description: 'Fila del llistat de notícies.',
+                    required: ['id', 'titol', 'numImatges', 'createdAt'],
+                    properties: {
+                        id: { type: 'string' },
+                        titol: { type: 'string' },
+                        portada: { type: 'string', nullable: true },
+                        numImatges: { type: 'integer' },
+                        createdAt: { type: 'string', format: 'date-time' },
+                    },
+                },
                 ImatgeResponseDTO: {
                     type: 'object',
                     description: 'Imatge pujada al Storage de Firebase.',

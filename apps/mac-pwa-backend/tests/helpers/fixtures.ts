@@ -317,6 +317,30 @@ export async function creaPagament(prisma: PrismaDeProves, dades: DadesPagament)
     });
 }
 
+export interface DadesNoticia {
+    id: string;
+    titol: string;
+    text?: string;
+    portada?: string | null;
+    imatges?: string[];
+    // Data de creació (per provar l'ordre i el filtre per data).
+    createdAt?: string;
+}
+
+// Crea una notícia. Per defecte és una notícia sense imatges.
+export async function creaNoticia(prisma: PrismaDeProves, dades: DadesNoticia) {
+    return prisma.noticia.create({
+        data: {
+            id: dades.id,
+            titol: dades.titol,
+            text: dades.text ?? `Text de la notícia «${dades.titol}».`,
+            portada: dades.portada ?? null,
+            imatges: dades.imatges ?? [],
+            ...(dades.createdAt ? { createdAt: new Date(dades.createdAt) } : {}),
+        },
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Neteja
 // ---------------------------------------------------------------------------
@@ -347,6 +371,11 @@ export interface RegistresANetejar {
     atletaRankings?: string[];
     // Si és cert, s'esborra la configuració SEPA del club (n'hi ha només una).
     configuracioClub?: boolean;
+    // Ids de les notícies que s'han d'esborrar.
+    noticies?: string[];
+    // Esborra les notícies el títol dels quals comenci per aquest prefix. Serveix
+    // per netejar les notícies que crea el propi servei, que no tenen un id conegut.
+    prefixTitolNoticia?: string;
 }
 
 // Esborra els registres de les proves. L'ordre importa: s'esborren primer els
@@ -442,5 +471,17 @@ export async function neteja(prisma: PrismaDeProves, registres: RegistresANeteja
 
     if (registres.configuracioClub) {
         await prisma.configuracioClub.deleteMany();
+    }
+
+    // Les notícies no tenen relacions amb altres registres: es poden esborrar
+    // directament.
+    if (registres.noticies && registres.noticies.length > 0) {
+        await prisma.noticia.deleteMany({ where: { id: { in: registres.noticies } } });
+    }
+
+    if (registres.prefixTitolNoticia) {
+        await prisma.noticia.deleteMany({
+            where: { titol: { startsWith: registres.prefixTitolNoticia } },
+        });
     }
 }

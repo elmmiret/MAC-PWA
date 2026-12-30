@@ -60,8 +60,28 @@ export function prefixPermes(cami: string): boolean {
  * aquestes URLs es poden usar directament en un `<img src>`.
  */
 export function urlPublica(cami: string): string {
-    const bucket = getBucket().name;
     const camiCodificat = encodeURIComponent(cami);
 
-    return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${camiCodificat}?alt=media`;
+    return `https://firebasestorage.googleapis.com/v0/b/${BUCKET_NAME}/o/${camiCodificat}?alt=media`;
+}
+
+/**
+ * Camí d'un objecte del bucket a partir de la seva URL pública.
+ *
+ * Retorna `null` si la URL no és del nostre bucket: així el servei mai no
+ * pot esborrar un objecte d'un altre lloc.
+ */
+export function camiDeUrl(url: string): string | null {
+    if (!BUCKET_NAME) return null;
+
+    const prefix = `https://firebasestorage.googleapis.com/v0/b/${BUCKET_NAME}/o/`;
+    if (!url.startsWith(prefix)) return null;
+
+    const senseQuery = url.slice(prefix.length).split('?')[0] ?? '';
+
+    try {
+        return decodeURIComponent(senseQuery);
+    } catch {
+        return null;
+    }
 }

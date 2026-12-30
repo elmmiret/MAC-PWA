@@ -162,6 +162,21 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - The `ConfirmDialog` of the delete of an athlete is a **sibling** of the athletes dialog (not a child): a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer.
 - The mutations of the rankings invalidate `invalidateRankingsDependents()` (`src/lib/queryClient.ts`): it invalidates `['rankings']`, `['atletaRankings']` and `['provas']` with `refetchType: 'all'`. The athletes list also depends on the users, so `invalidateUsuarisDependents()` invalidates `['atletaRankings']` too.
 
+## The news model (Noticia)
+
+- **`Noticia`** (`prisma/schema.prisma`): `titol` (160), `text` (text lliure), `portada` (URL de la imatge de portada, pot ser `null`) i `imatges` (array d'URLs, com a molt **5**), a més de `id`, `createdAt` i `updatedAt`. Les imatges viuen al **Storage de Firebase**: a la base de dades només se'n desa l'URL.
+- El model **no té cap camp de data propi**: el filtre per data i l'ordre del llistat es fan sobre `createdAt` (la data de publicació és la de creació).
+- **L'ordre del llistat és del més recent al més antic** (`createdAt desc, id desc`) i el cursor és el compost `createdAt + id` (`encodeNoticiaCursor()`, com els pagaments i les remeses).
+- Els **DTOs** són a `packages/shared/src/dtos/noticia.dto.ts`: `NoticiaResponseDTO` (amb el text i les imatges), `NoticiaListResponseDTO` (la fila: títol, portada, nombre d'imatges i data), `PaginatedNoticiesResponseDTO`, `CreateNoticiaDTO`, `UpdateNoticiaDTO` i `NoticiesPaginatsFiltersDTO` (`dataInici` / `dataFi`).
+- **L'API** (`src/routes/noticia.routes.ts`):
+  - `GET /api/noticies/paginated` → **autenticat** (tots els usuaris): el llistat paginat i filtrat.
+  - `GET /api/noticies/{id}` → **autenticat**: la notícia amb el text i les imatges (el diàleg de lectura).
+  - `POST /api/noticies`, `PATCH /api/noticies/{id}` i `DELETE /api/noticies/{id}` → **només administradors**.
+  - Els camps que no s'envien a un `PATCH` **no es toquen**.
+- Les validacions són a `NoticiaService`: títol i text obligatoris (amb longitud màxima), com a molt 5 imatges i les URL han de ser `http(s)`.
+- **Les imatges obsoletes s'esborren del Storage**: quan s'esborra una notícia o se'n substitueix una imatge, el servei esborra els fitxers del bucket que ja no es fan servir (`camiDeUrl()` només accepta URL del nostre bucket). Si el fitxer no es pot esborrar, s'avisa per consola però **l'operació no falla**: un fitxer orfe no afecta la notícia.
+- El filtre de dates és el de `noticiaFilters.service.ts` (rang sobre `createdAt`, resoldat a `Europe/Madrid` amb `getDayRange()`), exactament igual que el de les remeses.
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
@@ -258,6 +273,7 @@ The backend has **one test file per class** (`node:test` + `node:assert/strict`,
   - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
   - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name, the deletion (with its athletes) and the paginated list (the filters and the cursor).
   - `provas.test.ts` — `ProvaService`: the creation with its type, the invalid types, the deletion (blocked by the rankings) and the paginated list.
+  - `noticies.test.ts` — `NoticiaService`: la creació (títol, text i imatges), les validacions (títol o text buits, més de cinc imatges, portada que no és URL), l'edició parcial, l'esborrat, el llistat paginat (ordre del més recent al més antic, filtre per rang de dates, paginació amb cursor i cursor invalidat).
   - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes, the edition and the paginated list (the filters and the composite cursor).
 - `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
 - `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).

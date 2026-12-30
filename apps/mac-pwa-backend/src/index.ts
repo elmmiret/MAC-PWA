@@ -13,6 +13,7 @@ import provaRoutes from './routes/prova.routes.js';
 import rankingRoutes from './routes/ranking.routes.js';
 import atletaRankingRoutes from './routes/atletaRanking.routes.js';
 import imatgeRoutes from './routes/imatge.routes.js';
+import noticiaRoutes from './routes/noticia.routes.js';
 
 const app = express();
 app.use(cors());
@@ -36,6 +37,7 @@ app.use('/api/provas', provaRoutes);
 app.use('/api/rankings', rankingRoutes);
 app.use('/api/atletaRankings', atletaRankingRoutes);
 app.use('/api/imatges', imatgeRoutes);
+app.use('/api/noticies', noticiaRoutes);
 
 
 app.listen(3000, () => {

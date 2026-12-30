@@ -369,3 +369,19 @@ model AtletaRanking {
 
   @@unique([usuariId, rankingId])
 }
+
+// Notícia del club: el títol, el text i les imatges (la portada i, com a
+// molt, cinc imatges més). Les imatges viuen al Storage de Firebase i aquí
+// només se'n desa l'URL.
+model Noticia {
+  id    String @id @default(uuid())
+  titol String @db.VarChar(160)
+  text  String @db.Text
+  // URL de la imatge de portada (pot ser buida).
+  portada String?
+  // URLs de les imatges que complementen la notícia (com a molt cinc).
+  imatges String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
