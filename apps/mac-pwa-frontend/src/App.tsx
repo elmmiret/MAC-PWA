@@ -21,9 +21,11 @@ const NoticiesPage = lazy(() => import('./pages/NoticiesPage').then(({ NoticiesP
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })));
 
 function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isCompletingRedirect } = useAuth();
 
-  if (isLoading) {
+  // Mentre es completa el retorn del redireccionament de Google no es navega:
+  // una ruta nova esborraria els paràmetres de la URL i el resultat es perdria.
+  if (isLoading || isCompletingRedirect) {
     return (
       <div className="mx-auto flex min-h-screen max-w-3xl items-center px-4">
         <div className="w-full">
@@ -47,7 +49,20 @@ function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; 
 }
 
 function HomeRedirect() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isCompletingRedirect } = useAuth();
+
+  // Mentre es completa el retorn del redireccionament de Google no es navega:
+  // una ruta nova esborraria els paràmetres de la URL i el resultat es perdria.
+  if (isCompletingRedirect) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-3xl items-center px-4">
+        <div className="w-full">
+          <LoadingSkeleton label="Comprovant la sessió…" />
+        </div>
+      </div>
+    );
+  }
+
   if (!user) return <Navigate to="/login" replace />;
   // L'inici de l'administrador és el panell; la resta d'usuaris entra a les
   // notícies del club.

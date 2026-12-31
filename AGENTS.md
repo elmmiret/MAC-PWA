@@ -225,10 +225,12 @@ The session must **not** expire when the page is reloaded (`Ctrl+R`, `Ctrl+Shift
 - **Only a 401 closes the session** (`AuthContext` and `apiFetch`). A network failure or a 5xx keeps the Firebase session and the app retries the token exchange up to 3 times (2 s apart) before showing the error on the login screen.
 - The backend has the same distinction: `AuthService.iniciarSessioGoogle()` throws an `InvalidTokenError` (→ **401**) when the token is not a valid Google sign-in, and the controller answers **500** for any other error (database, network). A 500 must not disconnect the user.
 
-## The Google sign-in uses a redirect, not a popup
+## The Google sign-in: popup with a redirect fallback
 
-- The login calls **`signInWithRedirect`** (`AuthContext.loginWithGoogle`), **not** `signInWithPopup`: the popup opens a window with `window.open`, which does not exist in the **standalone mode of the installed PWA**, and is blocked by Firefox with Enhanced Tracking Protection and by some extensions (`window.open is not a function`). The redirect works everywhere and is the recommended flow for a PWA.
+- The login calls **`signInWithPopup`** and, **if the browser does not allow the popup**, it falls back to **`signInWithRedirect`** (`AuthContext.loginWithGoogle`). The popup opens a window with `window.open`, which does not exist in the **standalone mode of the installed PWA**, in an iframe without `allow-popups` (for example the preview panel of the Vercel dashboard) and it is blocked by Firefox with Enhanced Tracking Protection and by some extensions (`window.open is not a function`). The redirect works everywhere.
+- The fallback does **not** happen when the user closes the popup himself (`auth/popup-closed-by-user`): a redirect would take him to Google without asking.
 - The redirect makes the page leave and come back, so `AuthProvider` calls **`getRedirectResult(firebaseAuth)`** on mount to complete the process (without it the SDK never finishes the sign-in). The `onAuthStateChanged` listener then performs the single token exchange with the backend.
+- **While the redirect is being completed, the app does not navigate** (`isCompletingRedirect` in the auth context): the SDK reads the `eventId` from the URL, and a route change (the `<Navigate to="/login">` of the home route) would erase the query string and the result would be lost. `HomeRedirect` and `ProtectedRoute` show the loading skeleton instead.
 - The `firebaseAuth` instance is created without persistence configuration: the default (`localStorage`) is what keeps the session alive across reloads.
 
 ## The document type of the members (DNI / NIE)

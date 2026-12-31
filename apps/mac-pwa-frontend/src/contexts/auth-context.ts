@@ -8,6 +8,8 @@ export interface AuthContextValue {
   isAdmin: boolean;
   isLoading: boolean;
   isSigningIn: boolean;
+  /** Cert de l'usuari que acaba de tornar del redireccionament de Google. */
+  isCompletingRedirect: boolean;
   error: string | null;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
