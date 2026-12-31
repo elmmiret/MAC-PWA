@@ -6,7 +6,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { useQueryClient } from '@tanstack/react-query';
 import { firebaseAuth, googleProvider } from '../firebase';
 import { ApiError, apiPost } from '../lib/api';
@@ -82,6 +88,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    // Si l'usuari ve del redireccionament de Google, el resultat s'ha de
+    // completar. Sense aquesta crida el SDK no acaba el procés i la sessió no
+    // s'estableix.
+    void getRedirectResult(firebaseAuth)
+      .then((result) => {
+        // Un resultat correcte deixa la pàgina en marxa; el canvi d'estat de
+        // l'usuari el recull el listener de sota.
+        if (result) setError(null);
+      })
+      .catch((reason: unknown) => {
+        // L'usuari ha cancel·lat o Google ha rebutjat l'accés.
+        setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
+        setIsSigningIn(false);
+      });
+
     const unsubscribe = onAuthStateChanged(firebaseAuth, (firebaseUser) => {
       const nextUid = firebaseUser?.uid ?? null;
       if (activeFirebaseUid.current !== nextUid) {
@@ -117,8 +138,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsSigningIn(true);
 
     try {
-      // The auth-state listener performs the single backend token exchange.
-      await signInWithPopup(firebaseAuth, googleProvider);
+      // Redireccionament i no finestra emergent: el popup no funciona en mode
+      // standalone de la PWA instal·lada, ni amb el bloqueig de finestres
+      // del navegador (Firefox amb protecció de rastreig, extensions…).
+      // El canvi d'estat de l'usuari el recull el listener, que fa l'únic
+      // intercanvi de token amb el backend.
+      await signInWithRedirect(firebaseAuth, googleProvider);
     } catch (reason) {
       await signOut(firebaseAuth).catch(() => undefined);
       setUser(null);
