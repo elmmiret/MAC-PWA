@@ -1,0 +1,294 @@
+-------------------------------------------- DONE: ------------------------------------------------
+
+- DONE ---> Arreglar les interficies per a que estiguin implementades als serveis
+- DONE ---> Fer endpoint per obtenir usuari a partir del firebaseId (funcio feta, falta endpoint)
+- DONE ---> Fer endpoint per a /logout i /delete, on logout només ho podrà executar l'usuari per a sortir de la sessió i delete només l'admin
+- DONE ---> Mirar de corregir la creació d'Usuaris ADMIN, ja que no pot ser que qualsevol es pugui crear un compte d'administrador només a partir d'un atribut de l'endpoint.
+ ---Actualmente /register permite enviar "tipus": "ADMIN". Eso es un riesgo de seguridad, porque cualquier persona podría registrarse como administrador.
+ ---Lo recomendable es que los registros públicos siempre sean NO_SOCI y que la creación de administradores se haga por un flujo protegido.
+- DONE (parlar-ho) ---> NOMES un ADMINISTRADOR podrà REGISTRAR nous Usuaris. (no cal que Categoria sigui obligatori a l'hora de crear l'Usuari, parlar-ho)
+- DONE ---> NO_SOCIs, es a dir, persones que visiten la web o webapp sense tenir un compte fet pel club, només podran accedir a les funcions bàsiques, sense necessitat de tenir un Usuari.
+- DONE ---> SOCIs seran els que tinguin un compte creat pel club, aixi que desapareix de TUsuari.
+    (Usuari haura de donar un compte de correu electrònic obligatoriament (i més dades si escau) per a poder registrar a l'Usuari, les demanaria el club)
+- DONE ---> ARREGLAR o ELIMINAR TUsuari, ja que amb aixo desapareix el NO_SOCI (com a molt tenir un indicador de si es atleta, entrenador, només soci, etc.) i el tipus ADMIN ha de desapareixer i
+    implementar-lo tindre del token que retorna Firebase (per a més seguretat).
+- DONE ---> Eliminar, si es viable (una vegada implementat el front per al registre / login amb Google), l'inici de sessió amb email i contrassenya. Es farà ús exclusivament del registre / login amb Google.
+- DONE ---> Comprovar que un Usuari normal no pot executar els endpoints d'admin.
+- DONE ---> Que només un administrador pugui eliminar Usuaris, Usuaris mateixos no poden eliminar el seu propi compte.
+- DONE (revisar) ---> CRUD de Categoria, només executable per administradors.
+- DONE ---> Quan es tinguin els PAGAMENTS, si un Usuari es entrenador (entrenador: true) -30% al preu de la quota, si te usuariFamiliarId -10% al preu de la quota. (quina quota?)
+- DONE ---> Passar endpoint get /api/categories/{categoriaId}/quotaConfigs de Categoria a QuotaConfig (get /api/quotaConfigs/categoria/{categoriaId}) obtenir quotaConfigs d'una Categoria (ELIMINARLO)
+- DONE ---> Passar endpoint get /api/categories/byType/{type}/usuaris de Categoria a Usuari (get /api/usuaris/categoria/{categoriaId) obtenir Usuaris d'una Categoria (ELIMINARLO)        Amb Get Categoria ja esta
+- DONE ---> Quan es retorna una QuotaConfig, que l'atribut categoria només retorni l'id de la QuotaConfig, no tot el CategoriaResponseDTO.
+- DONE ---> Afegir atributs a USUARI: entrenador (boolean, per default es false) i usuariFamiliarId (id d'un usuari ja a la base de dades que es el seu familiar (string | null)). Aquests atributs influiran en els pagaments, ja que proporcionaran descomptes %. (afegir endpoint per fer Usuaris entrenadors i per a desferlos. Tambe endpoint per a assignar un usuari existent a molts usuaris, com a familiar seu, si en tenen un, sobreescriurel, i si l'usuari familiar assignat es eliminat de la base de dades, el camp es queda null per a tots els usuaris que el tenien assignat).
+- DONE ---> Que al obtenir una QuotaConfig o més, que l'atribut categoria només retorni l'id de la categoria a la que pertany, no tota la seva informació.
+- DONE ---> Fer endpoints per a que els Usuaris puguin veure la seva propia informació.
+    - Usuari: endpoint, que detecta amb el token l'Usuari, i permet veure les seves dades del perfil
+    - Categoria: endpoint, que detecta amb el token l'Usuari, i permet obtenir tota la informació de la Categoria relacionada a l'Usuari (només les dades de Categoria, res de QuotesConfig)
+    - Pagament: endpoint, que detecta amb el token l'Usuari, i permet obtenir tots els seus Pagaments, amb tota la seva informació (res de QuotesConfig, només els seus atributs)
+- DONE ---> Quan es fa DELETE d'un Usuari, posar a null tots els usuariFamiliarIds dels Usuaris afectats
+- DONE ---> Al CREAR una CATEGORIA entre SUB_8 - SUB_23, atribut AnyNaixement es generi automaticament a partir de l'any actual.
+- DONE ---> Fer un endpoint per a ACTUALITZAR AnyNaixement de les CATEGORIES entre SUB-8 - SUB_23. Que al executarlo, s'actualitzin amb l'any actual com a referència.
+- DONE ---> Fer un endpoint per a ASSIGNAR automaticament els Usuaris a la seva CATEGORIA corresponent, a partir de la seva data de naixement i AnyNaixement de les CATEGORIES. (entre SUB_8 - SUB_23, més grans a mà)
+- DONE ---> Treure anyNaixement de la creacio d'una Categoria, ja que s'assigna automaticament
+- DONE ---> En l'endpoint per a actualizar anyNaixement de TOTES les Categories oficials, si en la primera Categoria revisada no hi ha inconsistències entre els anyNaixement anteriors i els que es volen assignar, no fer res més ja que llavors tots els anyNaixement de totes les altres Categories també son correctes
+- DONE ---> !!!!! Afegir la Categoria SUB-18 a les Categories oficials !!!!!!!
+- DONE ---> Categoria li falta implementar:
+    - CREATE Categoria: Tipus (nom), dies activitat
+    - Al CREAR una Categoria i no refrescar la pagina, no es pot borrar, diu 'Categoria no trobada' (treure botó 'tornar-ho a provar')
+        Al ELIMINAR una Categoria, primer diu 'No s'ha pogut eliminar la categoria', pero al refrescar, la categoria eliminada ja no apareix. Al donarli a eliminar, hauria de desapareixer de la llista i mostrar el missatge de que la Categoria X s'ha pogut eliminar correctament.
+
+-------------------------------------------- COSES PER FER: ------------------------------------------------
+
+- DONE ---> Fer FRONTEND per a registrar (administradors) i iniciar sessio (usuaris). Des d'on s'haurà de gestionar el pop up de Google.
+ ---El frontend debe iniciar sesión con Google mediante Firebase Client SDK y enviar el firebaseToken a /api/auth/google.
+
+- DONE ---> Fer que un admin pugui editar TOT el perfil d'un Usuari, menys ids i el correu principal.
+
+- Implementar imatge de perfil, imatges de noticies, etc. amb Firebase Storage. (falta la lógica de pujada/lectura y les regles de seguretat de Storage)
+- NOT TO BE DONE ---> Probar d'implementar la recuperació de la contrassenya, però si només es pot accedir amb Google, em sembla que no caldrà). eliminar /register vamos, demanar al chat
+
+- Afegir atribut 'descompteAplicat' a Pagament ?????
+- Si l'USUARI del PAGAMENT d'una quota tipus SOCI es menor (estrictament) de 18 anys, se li descompta el 50% del preuBase (si te data dataNaixement assignada, sino no se li aplica res)
+
+- DONE ---> Afegir endpoint POST /api/usuaris/:id/promoure-admin, per a fer administrador a un Usuari acabat de registrar.
+- DONE ---> Atribut de QuotaConfig temporadesAplicada ha d'estar en ordre descendent, tenint com a referència el primer any.
+
+- DONE ---> Aplicar PAGINACIÓ als endpoints que poden retornar moltes dades (fet per a Usuaris, queda per a Pagaments de cada Usuari, Pagaments en total per a l'admin, QuotesConfig, Rankings (potser), etc.)
+- DONE ---> Aplicar FILTRES als endpoints podrien acceptalos, com a getAllUsuaris, getAllPagamentsFromUser, etc.
+- Filtrar per:
+    - Usuaris:
+        -Categoria
+        -Nom complet (fer un autocomplete?, no crec)
+        -Entrenador (marcat es mostren nomes entrenadors, sense marcar es mostren tant usuaris normals com entrenadors)
+        -Rang de dates per a Data d'inscripció
+        -Rang de dates per a Data de baixa
+        -Rang de dates per a Data d'alta a la prova
+        ---> FET
+
+- QuotaConfig li falta implementar:
+    - DONE ---> FILTER: treure el filtre 'Data de creació' i afegir filtre 'Nom' (filtrar per nom)
+    - DONE ---> DELETE de més d'una QuotaConfig sense pagaments associats
+    - DONE ---> ADD temporades
+    - DONE ---> REMOVE temporades                 ---> panell EDIT de la QuotaConfig
+    - DONE ---> EDIT el nom de la QuotaConfig
+
+- A FER:
+    - Pagina de CATEGORIA:
+        - DONE ---> Al fer click a la fila d'una Categoria redirigeixi (o aparegui un modal), amb la llista d'Usuaris amb el filtre de Categoria corresponent.
+        - DONE ---> Treure el 'botò' que hi ha a la columna Usuaris de la pagina Categoria ja que tota la fila de la Categoria ja fa la mateixa feina
+        - DONE ---> A la columna Usuaris de la taula de Categoria apareix el nombre real d'Usuaris dintre de la Categoria, pero jo solament vull que es mostri el nombre d'Usuaris NO admin de la Categoria.
+    - Pagina de USUARIS:
+        - DONE ---> Al fer click a la fila d'un Usuari, ara mateix apareixen les seves dades personals. Afegir a la fila un boto per a viatjar als seus Pagaments (cambi de ruta o aparició d'un modal)
+        - DONE ---> Afegir un FILTRE a la pagina USUARIS per a filtrar els Usuaris que NO tenen Categoria assignada. (trobar-los més ràpid)
+        - DONE ---> Afegir a la fila un boto per a assignar Usuaris a una Categoria, encara que no coincideixin els anys
+        - DONE ---> Boto per a eliminar un Usuari (veure si queda desassignat de la Categoria i si els seus pagaments s'eliminen)
+
+- DONE ---> Que al generar els PAGAMENTS d'un tipus d'una Categoria no es generin Pagaments per a un Usuari admin
+- DONE ---> Mirar de reutilitzar el maxim de components / utils possibles, tant al front com al back
+- DONE ---> Al desplegar un Usuari (o a la mateixa fila de la taula), implementar un boto per a poder veure els seus Pagaments a traves d'un modal (que tingui alguns filtres, menys Categoria y Usuari)
+
+- PRIORITARI !!!!!!!
+    - DONE ---> Ara els Pagaments van per períodes 'AAAA-M', amb la clau [usuariId, quotaConfigId, periodeFacturacio, numeroIntent], d'aquesta manera, en un mateix mes, amb la mateixa quotaConfig, un Usuari no pot tenir més d'1 intent de normal, es pot repetir l'intent (+1) si el primer intent esta en ANULAT o RETORNAT.
+        [ Un usuari que ja té rebut del mateix període (amb estat ≠ ANULLAT) s'omet i es compta a omesosJaExistents (l'índex únic de la BD és la xarxa de seguretat) ]
+        aixo es el que s'ha fet, pero realment vull que es puguin fer més pagaments (1 o 3 a l'any depenent del tipus de quota, aixi que s'ha d'editar abans de passar a la fase 4)
+    - DONE ---> Posar filtre per nom i numeroSoci al conciliar una Remesa, per no haber de baixar a tot (la llista ha de ser paginada, que no se si ho es)
+    - DONE ---> Numero de Usuaris a Categoria i Preview al crear Pagaments no reflecteix el valor real d'Usuaris si s'acaba de crear un Usuari.
+    - DONE ---> (Segons indicacions del club, no ha d'haber res per a gestionar aquests Usuaris 'extra') Arreglar la CREACIÓ de Pagaments quan Usuaris nous entren al club després d'haber generat el Pagament d'un tipus concret de la seva Categoria (aquest Usuari no compta amb el Pagament pero els demes si, preguntar)
+    - DONE ---> Implementació de la generació dels archius XML. Abans caldrà:
+        - DONE ---> Implementar botò a la pagina d'Usuaris per a registrar un nou Usuari, si es menor obligar a introduir les dades del tutor (primer registre normal, després dialog per a introduir les dades del tutor, ES OBLIGATORI)
+        - DONE ---> Al editar un Usuari, si es menor, les 4 o 5 dades del tutor no poden quedar buides (van en pack) i, si no es menor, l'IBAN mai pot ser buit
+
+------------------------------------------------------------------------------------------------
+
+    PRIMORDIAL:
+
+    - DONE ---> Afegir un quadrat seleccionador al crear un Usuari (al dialog per a crear un Usuari, damunt de l'IBAN), que si l'Usuari a crear es major d'edat (a partir de la data de naixement que s'introdueix), que es pugui seleccionar per a omplir les dades del tutor legal, en comptes de fer si o sí a l'Usuari el titular del compte (aixi no cal editar el perfil si no es vol que el titular del compte sigui el propi Usuari creat, quan es major d'edat).
+    - DONE ---> Afegir boto per a eliminar QuotesConfig sense pagaments relacionats (l'endpoint i la logica ja existeix, nomes implementar el boto per a borrar les quotesConfig seleccionades)
+    - DONE ---> Problema!!!! Al voler marcar un Pagament com a PAGAT o ANULAT a mà, apareix error 'El pagament no existeix' (si que deixa editar, pero fer el que he dit no) tampoc funciona la funcio per a fer el mateix pero seleccionant els Pagaments amb els quadrats selectors de l'esquerra de la taula  (botons 'Marca com a pagats' i 'Marca com a cancel·lats')
+    - DONE ---> Filtre per numero de soci a Pagaments NO FUNCIONA !!! cambiar-ho a tots els llocs on s'apliqui aquest filtre (quan es busca per NUMERO DE SOCI ha de coincidir tot l'string amb el numero, no nomes una part, si busco '2' que no aparegui el 22 o el 32, nomes el dos. Ademés, el filtre solapa la busqueda del nom amb el del numero de soci, aixi que vull que a tots els llocs on s'implementi aquest filtre de 'Nom complet / Número de soci', que es separi i que cada un dels dos camps tingui el seu lloc per a ser introduit, no tot al mateix lloc pq hi ha solapaments que no vull (vull que primer vagi el de numero de soci i a la seva dreta el del nom complet)
+    - DONE ---> La llista de Pagaments del boto 'Detall' (dialog) d'una Remesa no té paginació (reutilitzar la llista paginada de Pagaments). Ara te un filtre per a filtrar Pagaments per Remesa pel seu nom, mantenir-ho, pero en els filtres de la taula de Pagaments, en comptes de que aparegui un desplegable per a seleccionar la Remesa i filtrar, que busqui per nom de Remesa per a poder filtrar (no seleccionar, sino escriure el nom de la Remesa per a filtrar els Pagaments que pertanyen a una Remesa amb alguna part del seu nom que coincideix amb lo escrit al filtre)
+    - DONE ---> Llista de Pagaments per a conciliar una Remesa no te Paginacio (reutilitzar llista paginada de Pagaments amb el filtre del nom de la Remesa (actualitzat a la fase anterior))
+    - DONE --->Actualitzar les dades dels Pagaments quan cambia l'estat d'una Remesa (quan es concilia una Remesa (o cambia d'estat i, per tant els seus Pagaments associats tambe), s'ha de fer refresh per veure reflectits els canvis en els Pagaments; que no passi)
+    - DONE ---> Un Pagament anul·lat no es pot reintentar ara mateix (si la logica ho permet, que es pugui fer) NO FER RES ja que al tornar a crear pagaments per al mateix període del qual shan cancelat els Pagaments, permet fer nous Pagaments com els anul·lats, sense duplicar els pendents o pagats, així que ja està bé (permet tornar a generar els Pagaments anul·lats d'un Període)
+    - DONE ---> Deprecated de la terminal
+    - DONE ---> Que es vegin totes les dades necesaris de totes les clases pertinents (amb els canvis de la generacio de l'XML, hi ha nous camps que no es mostren)
+    - DONE ---> Arreglar DNI/NIF del schema, perque es el mateix.
+    - DONE ---> Boto per a fer a un Usuari admin (ha de ser un Usuari sense Pagaments y sense Categoria assignada, es a dir, sense dades)
+    - DONE ---> Arreglar filtres
+    -DONE ---> Al dialog amb la informació d'un Pagament, que la estructura sigui la mateixa pero vull que els atributs relacionats tinguin un titol per a saber de que son.
+
+    -Afegir tests d'integració per a totes les classes de l'aplicació (menys per a Prova, AtletaRanking i Ranking, perque encara no esta ben implementat) i tots els seus casos d'us.
+    -Al registrar un Usuari, just al fer click al boto de registrar, que en comptes de redirigir a la pagina principal o al que actualment redirigeixi, que aparegui el dialog per a editar l'Usuari primer (per a editar algun camp de l'Usuari que no s'ha pogut omplir amb el registre). Quan es tanqui o es guardi l'edició d'aquest dialog d'edició de l'Usuari just despres de registrarlo, que redirigeixi a la pagina d'Usuaris, que es a la que anteriorment estaba l'Usuari (crec que es el comportament actual)
+    - Treure o editar els seguents atributs del dialog d'informacio d'Usuaris:
+        - Usuaris: eliminar identificador, eliminar UID de firebase, Usuari familiar id (renombrarlo a 'Usuari familiar' i que aparegui el nom complet de l'Usuari familiar), eliminar imatge de perfil URL, Categoria ID (que passi a dir-se 'Categoria' i que aparegui el nom de la Categoria (SUB_20, SUB_8, etc.)), eliminar Pagaments IDs.
+    - Llista de Pagaments quan s'ha iniciat sessio sense ser admin NO TE PAGINACIO, /api/pagaments/me ha de tenir paginació, fer un nou endpoint /api/pagaments/me/paginated per a obtenirlos. Aquest nou endpoint l'ha de poguer executar l'Usuari que ha iniciat sessió i també ha de poder filtrar els Pagaments del propi Usuari. Vull que es pugui filtrar per: filtres de damunt dels filtres (Tots, Pendent, En remesa, Pagat, Retornat, Anul·lat; amb Tots seleccionat per defecte), ara els filtres desplegables: tipus de quota, metode de pagament, període facturat, venciment (només els vençuts), i les tres dates amb inici i fi (data venciment, data creació, data pagament). Estructura els filtres per seccions, com els filtres de les taules d'Usuaris i de Pagaments.
+    - Quan s'edita alguna fila d'alguna taula de l'aplicació, que es faci refresh de les dades de les taules, perque sino s'ha de fer refresh a ma per a que els filtres tinguin en compte les noves dades. A a taula de Pagaments ja s'actualitza la taula quan s'edita una dada, per a la taula d'Usuaris no (aixi que per aixo, quan un filtre esta aplicat i s'edita un cap d'un Usuari que afecta a aquest filtre, si fa que l'Usuari ja no apareixi a la taula (hauria de fer-ho), aquest segueix apareixent perque les dades no s'han refrescat)
+    - Als filtres de la taula d'Usuaris, a la seccio 'Categoria' i entre 'mètode de pagament' i 'nomes entrenadors', vull un altre cuadrat selector com el de 'nomes entrenadors', que tingui el text 'administradors' i que si no esta seleccionat mostra la taula d'Usuaris normal, pero si està seleccionat NOMÉS mostra els Usuaris administradors. Aixi els admins poden veure quins Usuaris admin hi ha i gestionarlos. En les files quan aquest filtre esta actiu, com nomes es mostren admins, aquests no poden tenir Pagaments, pel que vull que els dos botons de la columna Pagaments estiguin desactivats (en Categoria que posi 'Sense Categoria', que crec que es el que ha passa). Tambe vull que on hi ha ara el boto per a promoure a administrador, sigui el mateix pero per a fer que un admin deixi de ser administrador (pots cambiar la icona per a que sigui diferent a la de promoure administrador). La resta de la fila que sigui igual a la d'un Usuari normal.
+    - Arreglar el responsiveness de tota l'aplicació (taules no es visualitzen correctament, la estructura a vegades no es correcta o es demonta molt...)
+    - Service Workers per a la PWA. Comentam que es el que esta fet, el que falta per implementar i quin es el pla a seguir per a tenir la PWA totalment funcional.
+
+    - Implementar Rankings i Noticies (i Prova):
+        - Nous atributs
+        - Paginació per a obtenir tots els rankings i noticies
+        - Mirar les seccions dels rankings i com es vol organitzar
+        - Les noticies podran tenir com a molt 5 imatges, amb una imatge de capçalera
+        (Un atleta es podra relacionar amb un ranking, si es que no hi estaba, i despres es podra anar actualitzant la marca, NO es generaran noves relacions. L'Usuari que es relaciona amb un Ranking ha d'estar assignat a una Categoria IGUAL o SUPERIOR a la del Ranking, degut a que es pot insertar una marca que va passar fa molt temps (i ara l'Usuari es mes gran) o una marca actual)
+
+    - Desplegar la web
+
+    - DONE ---> Fer endpoint per a poder editar una Categoria: diesActivitat, horaEntrada, horaSortida, detalls
+    - Endpoint per a poder editar un Usuari NO ha de deixar editar: id, firebaseUid, correuPrincipal, entrenador (hi ha un endpoint concret per aixo), nom, cognom1 y cognom2.
+        - tipusDocument y numeroDocument van junts, si un camp està poblat, l'altre també
+        - nomTutor, tipusDocumentTutor y numeroDocumentTutor (tambe emailTutor (per introduir) i IBAN) també van junts, si un està poblat, els altres també ho han d'estar
+        - dataBaixa > dataInscripcio y dataAltaProva
+        - dataInscripcio >= dataAltaProva (un atleta s'inscriu el mateix dia o més tard de donar-se d'alta de prova)(en cas de que els dos camps estiguin poblats)
+
+------------------------------------------------------------------------------------------------
+
+    (OBLIGATORI QUE ELS TOTS ELS CORREUS PRINCIPALS SIGUIN DIFERENTS PER A PODER INICIAR SESSIÓ, encara que siguin menors)
+    - DONE ---> Boto per a CREAR / REGISTRAR Usuari
+    - DONE ---> Boto per a ASSIGNAR familiars
+    - Boto per a enviar correus electrònics massius als Usuaris seleccionats (si son menors, com han de tenir tutor legal, que s'enviin al tutor legal)
+    - DONE ---> Crear 3-4 Usuaris per Categoria per a veure com funciona
+    - DONE ---> Boto per a ASSIGNAR un Usuari qualsevol a una Categoria qualsevol (important per als Usuaris que no s'assignen a Categories automàticament i per a fer proves per a assignar Usuaris a la Categoria que els pertoca)
+    - DONE ---> Afegir atribut a Usuari que sigui un enter "numeroSoci", UNIQUE, que serveixi per a identificar els Usuaris (possiblement el correuPrincipal ja no serà únic, en un futur proper)
+    - DONE ---> Es pot afegir un camp que sigui correuTutorLegal i que sigui obligatori introduirlo quan un Usuari es menor o quan es volen instertar les dades del tutor legal a un Usuari
+    - Com que aquest correuTutorLegal pot repetir-se en diferents Usuaris, quan s'enviin correus massius, si 2 o més Usuaris menors tenen el mateix correuTutorLegal, llavors s'enviarà un únic, no 2 o més cops
+    - Que funcionin les imatges
+
+IMPLEMENTACIÓ GENERACIÓ ARXIUS XML SEPA: full de ruta
+    - DONE ---> Veure el tipus d'arxiu XML SEPA que s'ha de generar i decidir quines dades falten al model de dades per a tenir-les totes
+    - DONE ---> Editar el model de dades (Usuari, Pagaments, Remesa) per a poder tenir totes les dades i els registres per a generar les remeses en format XML SEPA (s'ha de mirar quin tipus es)
+    - DONE ---> Decidir quins Pagaments han de ser els que entrin a les Remeses (últim en estat Pendent?, decidir) (les decisions per a una Remesa s'han de prendre abans, o es pot editar una Remesa?)
+    - Front i Back per a les Remeses:
+        - Filtres
+        - Llista amb paginació (com a les taules d'altres pagines) per a visualitzar les Remeses
+        - Veure quina informació mostrar en les files d'aquesta taula (info. per Remesa)
+        - A les files, implementar un boto, que obri un dialog (Dialog dels Pagaments de la Remesa clickada) on poder veure la llista de Pagaments (llista paginada amb filtre de remesa aplicat) de la fila de la Remesa que s'a fet click.
+        - Implementar altres botons com APROVAR / CANCELAR remesa (s'haura d'editar l'estat i altres atributs dels Pagaments asociats a les Remeses un cop clickat algun d'aquests 2 botons)
+        - Implementar boto per a generar aquestes remeses a la pagina de les Remeses. (només genera l'XML SEPA)
+
+- DONE ---> Que el /register d'un Usuari, els atributs nom, congnom1, cognom2 siguin obligatoris
+- DONE ---> Repassar el pach de temporadesAplicada de QuotaConfig (que es puguin afegir i eliminar temporades, i que apareguin en ordre descendent (crec que ja passa))
+
+--------------------------------------------------------------------------------------------------------------------
+
+27 octubre:
+- Implementat endpoint per a registrarse a Firebase Auth i crear l'Usuari a PostgreSQL.
+- Endpoints afegits al Swagger i llestos per a ser executats.
+- Problemes amb els endpoints (noms de les rutes, funcions incorrectes, etc.)
+- Funciona a Firebase Auth, però no a PostgreSQL
+- Arreglat, faltaba fer 'npm exec prisma migrate dev' per a aplicar les migracions pendents contra la base de dades.
+- Arreglar Swagger per a poder introduir 'firebaseToken' al Header dels endpoints i, per tant, poder executar endpoints que exigeixen el Token.
+- Arreglat afegint la part de 'components' a swagger.ts
+- Error de Token invalid quan es vol executar un endpoint que exigeix validar el Token.
+- Afegit endpoint '/login' per a obtenir el Firebase Token (funció login a auth.controller.ts i funció iniciarSessio a usuari.service.ts)
+- Ara endpoints protegits amb validació de Firebase Token ja funcionen
+- Afegit isAdmin i isSoci a auth.middleware.ts per a comprovar, a partir del token i de l'usuari.repository.ts, que el Firebase Token es d'un Usuari de tipus ADMIN o SOCI (s'afegeix a les rutes, després del verifyFirebaseToken, el cual comprova que hi ha un header anomenat Authoritzation, amb 'Bearer <token>' correcte)
+
+
+28 octubre:
+- S'ha d'implementar l'inici de sessió amb Google, implementar el /logout (que l'ha d'executar si o si el propietari del compte) i el /delete d'un Usuari (que l'ha d'executar el propietari del compte o un Usuari tipus ADMIN)
+- També s'ha d'implementar el guardar imatges a Firebase Storage per a la imatge de perfil d'un Usuari, per a les imatges de les noticies, etc. (No implementat encara)
+- Implementats endpoints /logout, delete /:id i /google (encara no es pot gestionar el popup de Google des del front)
+- Al middleware ja no s'accedeix a les dades directament des del repository desitjat, sinó que es fa servir el servei (usuari.service.ts en comptes de usuari.repository.ts).
+- S'han creat nous DTOs, com LoginUsuariDTO, GoogleLoginDTO, LoginResponseDTO, OperacioUsuariRespoonseDTO i els seus corresponents mappers a usuari.service.ts, que és on de moment es fan servir.
+- Nova idea de que els Usuaris només podran ser creats per un ADMINISTRADOR, d'aquesta manera el club te control total sobre els Usuari.
+- Nova idea de que només es podrà registrar / iniciar sessió amb un compte de Google (que el club demanarà al nou soci, juntament amb més dades).
+- TUsuari desapareix degut a que els actuals NO_SOCIS no podran tenir un Usuari, els SOCIS seran tots els que tinguin un Usuari i ADMIN només ho seran uns Usuaris en concret.
+- Canvi de identificació dels ADMINISTRADORS, ara el si un Usuari és administrador o no vindrà donat pel token que retorna Firebase, no per un atribut (augment de la seguretat).
+
+29 octubre:
+- Instal·lat Firebase Admin SDK al Front per a tenir un document temporal per a poder registar / login amb Google.
+- Eliminat TUsuari (nomes administradors poden registrar nous Usuaris i tots son SOCIS, els no registrats tindran funcionalitats limitades a la web)
+- Ara un Usuari administrador s'ha de crear directament sobre la base de dades, afegit custom claim <firebaseUid>
+- Es crea un arxiu temporal .sql per a crear Usuaris administradors a mà (es borra una vegada els Usuaris administradors estiguin tots creats)
+- No s'utilitza l'arxiu temporal, sino que amb 'psql s'executen les comendes directament sobre la base de dades (documentació a MAC-PWA_afegir_adminitradors.txt)
+- A partir del front temporal per a iniciar sessio amb Google i la creació d'Usuaris administradors (amb el custom claim {admin: true}), ja es poden executar endpoints admin sense l'atribut 'tipus' a Usuari.
+- El fluxe per a que un Usuari administrador registri un Usuari es:
+    - executar /register, amb el correu que l'usuari ha donat, per a crear el pre-registre del compte. (aqui encara no te firebaseUid assignat, no fins que no faci login)
+    - Quan l'usuari vulgui fer login amb el compte de Google que ha donat al pas anterior, el front primer retornarà el Token de Firebase, el cual te un 'uid' que identifica el compte de Google.
+    - Després, /google verifica aquest token.
+    - Es busca el pre-registre a partir del correu proporcionat anteriorment
+    - Es guarda 'uid' del token a Usuari.firebaseUid
+    - Es retorna el dto UsuariResponseDTO
+    - Ara, als seguents accessos, l'usuari entrarà directament amb Google i el backend trobarà el registre per firebaseUid.
+
+- Eliminat /login (login amb email i contrassenya). S'han d'eliminar LoginUsuariDTO, LoginResponseDTO; a usuari.service.ts mappejador a LoginResponseDTO, funció iniciarSessio; a usuari.controller.ts funció login; i la ruta /login a auth.routes.ts.
+- Afegit endpoint a usuari.routes.ts que retorna UsuariResponseDTO[] de tots els Usuaris de la base de dades, exloent els administradors. Es temporal, ja que aquest endpoint en un futur ha d'implementar filtres a partir dels atributs dels usuaris i paginació, per a implementar la carga sota demanda.
+- Implementat endpoint /update/:id per a que un administrador pugui editar qualsevol atribut d'un Usuari (de moment, només els atributs, no relacions). S'ha editat UpdatePerfilDTO per a que es puguin actualitzar tots els atributs.
+- S'ha eliminat l'atribut 'perfilCompletat' de Usuari, degut a que ja no hi ha onboarding.
+
+30 octubre:
+- Implementats endpoints CRUD per a Categoria (s'han de repassar i acabar d'arreglar: atributs, funcionalitats, afegir endpoints si escau, dtos, etc.)
+    - A arreglar en els endpoints CRUD de Categoria:
+        - cambiar el tipus de l'atribut horaEntrada i horaSortida (que només representi l'hora), tant per crear com per editar (també tot el que aquest canvi afecti).
+        - els getters d'una Categoria, que retornin només els ids dels Usuaris, no cal retornar tota la informació
+        - els getters d'una Categoria, que retornin només els ids de les QuotaConfigs, no cal retornar tota la informació
+        - Fer un endpoint per a obtenir tots els Usuaris assignats a una Categoria, get /:id/usuaris (amb la seva informació, no només l'id)
+        - Al setejar Usuaris a una Categoria, es sobreescriu el que tenien abans els Usuaris, es a dir, si estaven tots a SUB_8, ara passaran a ser tots SUB_10, sense haber fet unset. (es pot borrar /unset) (NO APLICAR)
+        -----> FET
+
+- Implementats endpoints CRUD per a QuotaConfig (s'han de repassar i acabar d'arreglar: mateix).
+    - A arrelgar:
+        - Endpoints getter d'una QuotaConfig han de retorna el CategoriaResponseDTO, no el seu id.
+        - Al editar una QuotaConfig per a afegir temporadesAplicada, es pot posar al segon any 2028 (com a molt, el primer any ha de ser l'actual i el segon el que ve, no més).
+        - Fer endpoint /deactivate per a deixar una Categoria sense QuotaConfig activada.
+        - Donarli una volta a l'endpoint edit (es pot deixar per al nom potser), potser millor fer un endpoint que a partir de l'id d'una QuotaConfig, se li puguin afegir temporadesAplicades (FET) (temporadesAplicades ha de mantenir les restriccions que te a l'endpoint d'edit).
+        - Potser aplicar paginació a al get quotaConfigs/byType, a un futur get allQuotaConfigs
+        - Al fer delete de QuotesConfig, si una d'elles estaba activa (activa is true) però sense pagaments encara relacionats, que retorni un missatge avisant de que s'ha eliminat una QuotaConfig activa però sense pagaments.
+        ------> FET
+
+1 novembre:
+- Comentats mapejadors per a saber quin es el seu funcionament.
+- Actualització d'algunes funcions de serveis (ex: quotaConfig.update(), usuari.registrarUsuari(), usuari.actualitzarUsuari(), etc.) per a fer explícit els tipus de Prisma. (desapareix amb el seguent pas, però queda explícit igualment).
+- Afegits mapejadors a serveis (usuari, categoria, quotaConfig) per a convertir els DTO a tipus de Prisma (per a crear, actualitzar, registrar, etc). El DTO es el contracte d'entrada HTTP i el tipus Prisma valida que l'objecte enviat al repositori coincideixi amb l'esquema de persistència. Això manté la separació entre el model de base de dades i l'API pública.
+- Afegit endpoint get /byType/:type/usuaris a categoria.routes.ts per a obtenir tots els usuaris d'una Categoria (identificada pel seu tipus)
+- Afegit a /apps/mac-pwa-backend/src/utils arxiu route-params.ts per a tenir la utilitat compartida en tots els controladors per a obtenir els paràmetres de ruta
+- Arreglats endpoints CRUD de Categoria (coses del 30 d'octubre)
+
+3 novembre:
+- Arreglats alguns problemes de dependències.
+- Arreglats endpoints CRUD de QuotaConfig (coses del 30 d'octubre)
+- Identificats errors o millores en les implementacions i returns dels endpoints ja creats, llestos per a ser arreglats o millorats
+
+4 novembre:
+- Afegits atributs entrenador (boolean) i usuariFamiliarId (string) a Usuari. Aquests atributs serviran per aplicar descomptes als Pagaments de les quotes (per implementar)
+- Implementats endpoints a usuari.routes.ts per a fer a un Usuari entrenador, desfer-lo i per a setejar un familiar a molts Usuaris. (quan s'elimini un Usuari, desenllaçar-lo de tots els que el tenien com a familiar)
+- Afegit a UsuariReponseDTO (i als mappers afectats) tots els atributs d'Usuari i els ids de les seves relacions: Categoria, Pagaments i Usuari
+- Eliminat endpoints de categoria.routes.ts (i la seva implementacio) per obtenir les QuotaConfigs i Usuaris d'una Categoria
+- Getters de QuotaConfig ara retornen nomes l'id de la categoria relacionada, no CategoriaResponseDTO.
+
+12 novembre:
+- Afegits endpoints per a Pagament:
+    - Creacio dels Pagaments a partir de la Categoria i el tipus de Quota. Es generen tots els Pagaments dels Usuaris de la Categoria, en estat PENDENT.
+    - Cambiar estat a PAGAT dels Pagaments indicats (nomes els que estaven en PENDENT)
+    - Cambiar estat a CANCELAT dels Pagaments indicats (nomes els que estaven en PENDENT)
+    - Eliminació dels Pagaments indicats.
+- Afegida també la lògica per aplicar descomptes als Pagaments de les quotes, tenint en compte si l'Usuari es entrenador (-30%) i si te un familiar relacionat (-10%)
+
+13 novembre:
+- Implementades funcions per a que a partir del token de l'usuari que ha iniciat sessio, es pugui obtenir la informació d'aquest Usuari, de la seva Categoria i dels seus Pagaments
+- Implementat endpoint per a promoure un Usuari registrat a administrador (només executable per administradors, evidentment)
+
+14 novembre:
+- Implementació de tot el següent, relacionat amb les Categories i les seves assignacions als Usuaris:
+
+
+ahora ya podemos pasar a implementar la pagina de 'Notícies'. Para ello, quiero que me generes una hoja de ruta lo mas correcta posible, sin erroes y reutilitzando todo el codigo posible, para implementar todo lo que te voy a decir. La implementación que haras despues de generar la hoja de ruta debe ir fase por fase, parando entre ellas para que pueda hacer commit (dime como hacerlos). Preguntame lo que necesites antes de empezar la implementacion:
+- Antes de implementar la pagina 'Notícies', quiero que funcionen correctamente las imagenes con el Storage de Firebase, ya que quiero que se puedan adjuntar imagenes en las noticias y sin esto no va a funcionar.
+- Debe generarse la nueva clase Noticia, no hagas migraciones, dime como hacerlas. Sus atributos deben ser (ademas del id, createdAt y updatedAt) titol (string), text (string que servira para escribir el texto de la noticia), portada (imagen que servira como portada de la noticia, puede ser null), imatges (un array de imagenes, que puede estar vacio, para complementar la noticia, puede contener 5 imagenes como MUCHO, tambien puede ser vacio).
+- Los Usuaris No admin solamente van a poder ver la tabla y usar el filtro que te dire en la siguiente fase, pero SOLAMENTE los admin van a poder, en la misma pagina 'Notícies', crear, editar y eliminar Noticies (el boton de crear que este arriba a la derecha del todo de la pagina, el de editar y eliminar noticia que se encuentren en la fila de la tabla que te explicare despues, en su esquina superior derecha).
+- Implementacion de la pagina de noticias. La nueva pagina 'Notícies' debe contener un una gran tabla que muestre, por filas, las diferentes Noticies, ordenadas de más reciente (arriba del todo), a más antigua (abajo). Esta tabla de Noticies debe obtener las Noticies con paginacion y debe permitir un filtro (encima de la tabla de Noticies) para poder filtrar por 'data' (una fecha de inici y una fecha de fi, un rango). Cada fila de esta tabla debe mostrar la portada de la noticia, si tiene, en la izquierda del todo de la fila de la Noticia, tambien, justo a la derecha de la portada, el titol de la noticia.
+- Como falta informacion que en la fila de la noticia no se ve, quiero que al hacer click encima de la fila de la Noticia, se abra un dialog que muestre el titol de la Noticia, su text y las 5 imagenes adjuntadas durante la creacion de la Noticia (que se puedan ver solamente las imatges, en el caso de que existan, quiero que se puedan ir pasando, como un carrusel de imagenes, que si la das al boton de siguiente, se vea la siguiente).
+- Para el boton de editar Noticia que solo ven los admin, quiero que aparezca un dialog para editar el titol, el text y las imatges. Para el de borrar, que aparezca un dialog de confirmacion y ya esta (debido a que hara que la Noticia se elimine y los Usuaris ya no la puedan ver).
+- Ademas de todo esto, tanto la tabla, los dialogs y toda la nueva pagina tiene que tener una buena responsiveness, es decir, que se vea bien y no se deforme ni haga cosas raras cuando se vea desde un telefono mobil. Haz que la vista en mobil tambien sea muy buena y estructurada, ya que la seccion de 'Notícies' suele ser una seccion mas vista desde telefono mobil.
+- Por ultimo, voy a querer que pongas la seccion 'Perfil' al final de la Navbar, que me digas como hacer para poner una Imagen al club, es decir, que en lugar de una M, pueda tener el logo del club (puede que añadiendo un atributo 'logotip' a la configuracion del club) y quiero que quites el atributo imatgePerfil de la clase Usuari, ya que no se usa nunca ni lo quiero usar.
+
+
+
+
+
+
+

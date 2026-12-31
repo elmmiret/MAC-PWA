@@ -1,0 +1,50 @@
+{
+  "name": "mac-pwa-backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/src/index.js",
+    "set-admin-claim": "tsx scripts/set-admin-claim.ts",
+    "test": "node --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
+    "postinstall": "prisma skills sync >/dev/null 2>&1 || true; DATABASE_URL=\"${DATABASE_URL:-postgresql://localhost:5433/mac_pwa_db?schema=public}\" prisma generate",
+    "test:unit": "node --import tsx --test \"tests/sepa/**/*.test.ts\" \"tests/unit/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@google-cloud/storage": "^8.4.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "firebase-admin": "^14.5.0",
+    "google-auth-library": "^11.3.4",
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "shared": "*",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "@prisma/config": "^7.10.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@types/swagger-ui-express": "^4.1.8",
+    "dotenv": "^18.0.8",
+    "prisma": "^7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.2"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  }
+}
