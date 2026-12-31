@@ -225,6 +225,12 @@ The session must **not** expire when the page is reloaded (`Ctrl+R`, `Ctrl+Shift
 - **Only a 401 closes the session** (`AuthContext` and `apiFetch`). A network failure or a 5xx keeps the Firebase session and the app retries the token exchange up to 3 times (2 s apart) before showing the error on the login screen.
 - The backend has the same distinction: `AuthService.iniciarSessioGoogle()` throws an `InvalidTokenError` (→ **401**) when the token is not a valid Google sign-in, and the controller answers **500** for any other error (database, network). A 500 must not disconnect the user.
 
+## The Google sign-in uses a redirect, not a popup
+
+- The login calls **`signInWithRedirect`** (`AuthContext.loginWithGoogle`), **not** `signInWithPopup`: the popup opens a window with `window.open`, which does not exist in the **standalone mode of the installed PWA**, and is blocked by Firefox with Enhanced Tracking Protection and by some extensions (`window.open is not a function`). The redirect works everywhere and is the recommended flow for a PWA.
+- The redirect makes the page leave and come back, so `AuthProvider` calls **`getRedirectResult(firebaseAuth)`** on mount to complete the process (without it the SDK never finishes the sign-in). The `onAuthStateChanged` listener then performs the single token exchange with the backend.
+- The `firebaseAuth` instance is created without persistence configuration: the default (`localStorage`) is what keeps the session alive across reloads.
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
