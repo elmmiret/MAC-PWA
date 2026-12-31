@@ -11,10 +11,10 @@ export interface AuthContextValue {
   /** Cert de l'usuari que acaba de tornar del redireccionament de Google. */
   isCompletingRedirect: boolean;
   error: string | null;
-  /** Cert de l'usuari que pot continuar l'inici de sessió amb un redireccionament. */
-  showRedirectOption: boolean;
+  /** Inicia de sessió amb Google mitjançant un redireccionament (opció per defecte). */
   loginWithGoogle: () => Promise<void>;
-  loginWithGoogleRedirect: () => Promise<void>;
+  /** Inicia de sessió amb Google en una finestra emergent (opció secundària). */
+  loginWithGooglePopup: () => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
 }

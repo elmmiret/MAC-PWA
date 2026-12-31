@@ -57,9 +57,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // és cert, l'aplicació no navega enlloc: el resultat del redirect encara s'ha
   // de llegir de la URL i una ruta nova esborraria els seus paràmetres.
   const [isCompletingRedirect, setIsCompletingRedirect] = useState(() => detectRedirectParams());
-  // Quan la finestra emergent de Google es tanca sola, es ofereix el
-  // redireccionament: així l'usuari sempre té una manera d'entrar.
-  const [showRedirectOption, setShowRedirectOption] = useState(false);
 
   useEffect(() => {
     // Intercanvia el token de Firebase per les dades de l'usuari del backend.
@@ -164,53 +161,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
+  /**
+   * Inicia de sessió amb Google mitjançant un **redireccionament**: l'usuari
+   * surt a Google i torna a l'aplicació.
+   *
+   * És el mètode per defecte perquè funciona a tot arreu: no depèn de cap
+   * finestra emergent (que el navegador pot bloquejar, i que falla amb les
+   * cookies de tercers bloquejats) ni de cap extensió.
+   */
   const loginWithGoogle = useCallback(async () => {
     setError(null);
-    setIsSigningIn(true);
-
-    try {
-      // Finestra emergent i, si el navegador no la deixa obrir, redireccionament.
-      //
-      // El popup és l'experiència millor (no carrega l'aplicació de nou), però
-      // no funciona en mode standalone de la PWA instal·lada, ni amb el
-      // bloqueig de finestres del navegador (Firefox amb protecció de
-      // rastreig, extensions, iFrames sense 'allow-popups'). En aquests casos
-      // es fa el redireccionament, que funciona a tot arreu.
-      await signInWithPopup(firebaseAuth, googleProvider);
-    } catch (reason) {
-      const code = typeof reason === 'object' && reason !== null && 'code' in reason
-        ? String((reason as { code?: unknown }).code ?? '')
-        : '';
-
-      // Qualsevol altre error (el navegador no deixa obrir la finestra, una
-      // politíctica de privacitat, una extensió…) es resol amb el
-      // redireccionament, que no depèn de cap finestra emergent.
-      if (POPUP_CANCELLAT.includes(code)) {
-        setShowRedirectOption(true);
-        setError("La finestra de Google s'ha tancat. Pots continuar en aquesta pestanya.");
-        setIsSigningIn(false);
-        return;
-      }
-
-      try {
-        await signInWithRedirect(firebaseAuth, googleProvider);
-      } catch (redirectReason) {
-        await signOut(firebaseAuth).catch(() => undefined);
-        setUser(null);
-        setError(redirectReason instanceof Error ? redirectReason.message : 'No s\'ha pogut iniciar sessió.');
-        setIsSigningIn(false);
-      }
-
-      await signOut(firebaseAuth).catch(() => undefined);
-      setUser(null);
-      setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
-      setIsSigningIn(false);
-    }
-  }, []);
-
-  const loginWithGoogleRedirect = useCallback(async () => {
-    setError(null);
-    setShowRedirectOption(false);
     setIsSigningIn(true);
 
     try {
@@ -220,6 +180,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
       setIsSigningIn(false);
+    }
+  }, []);
+
+  /**
+   * Inicia de sessió amb Google en una **finestra emergent**: l'aplicació no
+   * es torna a carregar, però la finestra pot ser bloquejada pel navegador i
+   * el retorn de la credencial pot fallar en alguns dispositius. Per això és
+   * l'opció secundària: si falla, es fa el redireccionament.
+   */
+  const loginWithGooglePopup = useCallback(async () => {
+    setError(null);
+    setIsSigningIn(true);
+
+    try {
+      await signInWithPopup(firebaseAuth, googleProvider);
+    } catch (reason) {
+      const code = typeof reason === 'object' && reason !== null && 'code' in reason
+        ? String((reason as { code?: unknown }).code ?? '')
+        : '';
+
+      if (POPUP_CANCELLAT.includes(code)) {
+        setError('Has tancat la finestra de Google. Torna-ho a provar amb el botó principal.');
+        setIsSigningIn(false);
+        return;
+      }
+
+      // El navegador no deixa obrir la finestra emergent: es fa el
+      // redireccionament, que no depèn de cap finestra.
+      try {
+        await signInWithRedirect(firebaseAuth, googleProvider);
+      } catch (redirectReason) {
+        await signOut(firebaseAuth).catch(() => undefined);
+        setUser(null);
+        setError(redirectReason instanceof Error ? redirectReason.message : 'No s\'ha pogut iniciar sessió.');
+        setIsSigningIn(false);
+      }
     }
   }, []);
 
@@ -240,12 +236,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isSigningIn,
     isCompletingRedirect,
     error,
-    showRedirectOption,
     loginWithGoogle,
-    loginWithGoogleRedirect,
+    loginWithGooglePopup,
     logout,
     clearError,
-  }), [user, isAdmin, isLoading, isSigningIn, isCompletingRedirect, error, showRedirectOption, loginWithGoogle, loginWithGoogleRedirect, logout, clearError]);
+  }), [user, isAdmin, isLoading, isSigningIn, isCompletingRedirect, error, loginWithGoogle, loginWithGooglePopup, logout, clearError]);
 
   return (
     <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
