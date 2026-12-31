@@ -9,6 +9,7 @@ import {
 import {
   getRedirectResult,
   onAuthStateChanged,
+  signInWithPopup,
   signInWithRedirect,
   signOut,
   type User,
@@ -24,6 +25,25 @@ const RETRY_MS = 2000;
 // Nombre màxim de reintents seguits per error transitori (xarxa o servidor).
 const MAX_REINTENTS = 3;
 
+/**
+ * Detecta si la pàgina actual és el retorn del redireccionament de Google.
+ *
+ * El SDK llegeix l'`eventId` de la URL per recuperar la credencial. Si l'app
+ * navegués a una altra ruta (per exemple a /login) abans deixo, React
+ * Router esborraria els paràmetres i el resultat es perdria.
+ */
+function detectRedirectParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has('eventId') || params.has('apiKey') || params.has('__firebase_auth_hash');
+}
+
+/**
+ * Errors de Firebase que NO s'han de convertir en un redireccionament: l'usuari
+ * ha tancat la finestra emergent ell mateix.
+ */
+const POPUP_CANCELLAT = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const activeFirebaseUid = useRef<string | null>(null);
@@ -33,6 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Cert de l'usuari que acaba de tornar del redireccionament de Google. Mentre
+  // és cert, l'aplicació no navega enlloc: el resultat del redirect encara s'ha
+  // de llegir de la URL i una ruta nova esborraria els seus paràmetres.
+  const [isCompletingRedirect, setIsCompletingRedirect] = useState(() => detectRedirectParams());
 
   useEffect(() => {
     // Intercanvia el token de Firebase per les dades de l'usuari del backend.
@@ -101,6 +125,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // L'usuari ha cancel·lat o Google ha rebutjat l'accés.
         setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
         setIsSigningIn(false);
+      })
+      .finally(() => {
+        // El resultat ja s'ha processat: l'aplicació ja pot navegar.
+        setIsCompletingRedirect(false);
       });
 
     const unsubscribe = onAuthStateChanged(firebaseAuth, (firebaseUser) => {
@@ -138,13 +166,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsSigningIn(true);
 
     try {
-      // Redireccionament i no finestra emergent: el popup no funciona en mode
-      // standalone de la PWA instal·lada, ni amb el bloqueig de finestres
-      // del navegador (Firefox amb protecció de rastreig, extensions…).
-      // El canvi d'estat de l'usuari el recull el listener, que fa l'únic
-      // intercanvi de token amb el backend.
-      await signInWithRedirect(firebaseAuth, googleProvider);
+      // Finestra emergent i, si el navegador no la deixa obrir, redireccionament.
+      //
+      // El popup és l'experiència millor (no carrega l'aplicació de nou), però
+      // no funciona en mode standalone de la PWA instal·lada, ni amb el
+      // bloqueig de finestres del navegador (Firefox amb protecció de
+      // rastreig, extensions, iFrames sense 'allow-popups'). En aquests casos
+      // es fa el redireccionament, que funciona a tot arreu.
+      await signInWithPopup(firebaseAuth, googleProvider);
     } catch (reason) {
+      const code = typeof reason === 'object' && reason !== null && 'code' in reason
+        ? String((reason as { code?: unknown }).code ?? '')
+        : '';
+
+      // Qualsevol altre error (el navegador no deixa obrir la finestra, una
+      // politíctica de privacitat, una extensió…) es resol amb el
+      // redireccionament, que no depèn de cap finestra emergent.
+      if (!POPUP_CANCELLAT.includes(code)) {
+        try {
+          await signInWithRedirect(firebaseAuth, googleProvider);
+          return;
+        } catch (redirectReason) {
+          await signOut(firebaseAuth).catch(() => undefined);
+          setUser(null);
+          setError(redirectReason instanceof Error ? redirectReason.message : 'No s\'ha pogut iniciar sessió.');
+          setIsSigningIn(false);
+          return;
+        }
+      }
+
       await signOut(firebaseAuth).catch(() => undefined);
       setUser(null);
       setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
@@ -167,11 +217,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAdmin,
     isLoading,
     isSigningIn,
+    isCompletingRedirect,
     error,
     loginWithGoogle,
     logout,
     clearError,
-  }), [user, isAdmin, isLoading, isSigningIn, error, loginWithGoogle, logout, clearError]);
+  }), [user, isAdmin, isLoading, isSigningIn, isCompletingRedirect, error, loginWithGoogle, logout, clearError]);
 
   return (
     <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
