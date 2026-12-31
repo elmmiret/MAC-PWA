@@ -39,12 +39,22 @@ From `mac-pwa-backend/`:
 ## Backend specifics
 
 - Prisma uses `prisma.config.ts` to load `DATABASE_URL` from `.env`; the `datasource` block in `schema.prisma` does **not** contain a hardcoded URL.
+- **The `pg` deprecation warning (`Calling client.query() when the client is already executing a query`)**: it comes from the Prisma query engine, which loads the relations of an `include` **in parallel**; inside a transaction all those queries share the same `pg` connection, so two of them reach it at the same time. `pg` queues them and warns that in `pg@9` it will be a hard error. `src/config/prisma.ts` therefore uses `PrismaPgSerialitzat` (a subclass of `PrismaPg`): the transactions it creates chain their queries in a promise chain, so the connection only runs one query at a time. Outside the transactions nothing changes (the pool gives a different connection to each query, so the parallelism is correct there).
 - Migrations already exist under `apps/mac-pwa-backend/prisma/migrations/`. Use `npx prisma migrate dev --name <name>` for schema changes, not `db push`. **Migrations are run by the user, never by the agent.**
 - **The Firebase credential** (`src/config/firebase.ts`) is built with `cert()` but **its Google client is replaced** by a `JWT` client of `google-auth-library`:
   - `cert()` must be kept: firebase-admin only recognises the *service account* type of credential, and from it depend the `projectId`, the service account email and, above all, the **local signing** of the custom tokens (`setCustomUserClaims`, `createCustomToken`). A hand-written `Credential` would fall back to the Google Cloud **IAM signing API**, which is not enabled in the club's project.
   - `cert()` obtains its client with `GoogleAuth.fromJSON()`, a **deprecated** API that prints a deprecation warning on the console every time an access token is requested. The `JWT` constructor does the same job without the warning, so `credential.getGoogleAuth()` is overridden to return it.
   - `projectId` and `serviceAccountId` are passed to `initializeApp()` explicitly: the token verifier needs the project id to check the token's audience (`payload.aud`) and the signer needs the service account email.
   - `google-auth-library` is a **direct dependency** of the backend (it was already installed as a transitive one of `firebase-admin`).
+- **Firebase Storage** (the images of the club: the news covers and the club's logo):
+  - The Storage client is **not** the one of firebase-admin (`getStorage()`): it builds its own `GoogleAuth` with the deprecated `credentials` option and the library writes a deprecation warning to the server console. `src/config/storage.ts` creates `@google-cloud/storage` directly with `googleAuthClient` (`src/config/firebase.ts`), a `GoogleAuth` that wraps the service account's `JWT` (no `credentials` option, so no warning). `@google-cloud/storage` is a **direct dependency** of the backend for this reason.
+  - `src/config/storage.ts` resolves the bucket **lazily** (`getBucket()`): the server starts even if the Storage is not configured, and only the image requests fail. The bucket comes from the `FIREBASE_STORAGE_BUCKET` environment variable, because the service account JSON **does not have the `storage_bucket` field** (`getStorage(app).bucket(name)` is the way to set it explicitly).
+  - `src/config/firebase.ts` exports the `firebaseApp` instance, so that the Storage can be attached to the same app as the Auth.
+  - `src/services/imidges.service.ts` validates the file (**JPEG, PNG or WebP**, **≤ 5 MB**) and uploads it with a **UUID** as its name (the original name is never exposed in the URL). The only folders it can write to are `noticies/` and `club/`: `prefixPermes()` rejects any other path, so the service can never touch an object outside the club's folders.
+  - The public URL is `https://firebasestorage.googleapis.com/v0/b/<bucket>/o/<path>?alt=media`: the bucket is configured with **public read** (`allow read: if true`) and only the service account (the backend) can write.
+  - `POST /api/imatges` (**admin only**) receives the file with `multer` **in memory** (`memoryStorage()`: the file never touches the server's disk) and returns `{ url, path }`. The `path` is what allows deleting the file later. `DELETE /api/imatges` (**admin only**) deletes it.
+  - The `fileFilter` of `multer` and the wrapper of the route turn a `MulterError` (file too large, wrong type) into a **HTTP 400 with a Catalan message**, instead of Express's default error page.
+  - The frontend (`src/lib/imatges.ts`) **resizes and compresses the image before uploading it** (max. 1600 px, JPEG 0,85) with a `<canvas>`: a 4 MB phone photo becomes a few hundred KB. `createImageBitmap` is used when available, with an `<img>` fallback for old Safari.
 - `Usuari.numeroSoci` (`String? @unique`) is the **identifier of a user in the app**: it is unique, it is **mandatory when registering** and the frontend uses it (not `emailPrincipal`) to identify and select users. It is nullable only for users registered before it existed (the admin).
 - `POST /api/usuaris/register` (`adminOnly`) is the **only** way to register a user: it creates the user, assigns the official category and saves the legal tutor's data **in a single transaction** (`UsuariRepository.createWithCategory`). The old `POST /api/auth/register` (and `AuthService.registrarUsuari`, `AuthService.mapRegisterDTOToPrisma`, its `CategoriaRepository` dependency, the shared `RegisterUsuariDTO` and its Swagger schema) **has been removed**: the new endpoint does everything the old one did, plus the tutor and the IBAN.
   - It requires `numeroSoci` (unique), `emailPrincipal`, `nom`, `cognom1`, `cognom2`, `dataNaixement` (AAAA-MM-DD) and `iban`.
@@ -75,6 +85,145 @@ The model was extended to support SEPA Core remittances (`pain.008.001.02`). The
 - **`ConfiguracioClub`** is a new model with a **single row**: the SEPA creditor of the club (`nomPresentador`, `idPresentador`, `nomCreditor`, `paisCreditor`, `adrecaCreditor`, `ibanCreditor`, `bicCreditor`, `idCreditorSepa`, `nomCreditorFinal`, `idCreditorFinal`, `apuntamentAgrupat`).
 - The lengths of the SEPA identifiers are in `apps/mac-pwa-backend/src/config/sepa.ts` (`MAX_SEPA_ID_LENGTH` = 35, `MAX_IBAN_LENGTH` = 34, …).
 - The generation endpoint (`POST /api/pagaments/byCategories/{type}`) now requires `periodeFacturacio` in the body.
+
+## The rankings model (Prova, Ranking and AtletaRanking)
+
+- **`TProva`** (`prisma/schema.prisma`) is the new enum of the athletics test types: `CURSES_PISTA`, `CURSES_FORA_PISTA`, `SALTS`, `LLANÇAMENTS` and `COMBINADES`.
+  - `Prova.tipus` is **required** when a probe is created: it is what decides how its marks are stored and ordered.
+  - `Ranking.tipus` is **inherited from its `Prova`** (the client never sends it and it is not editable): `RankingService.validateCreate()` returns the probe's type and the service copies it.
+- **`AtletaRanking.marca` is a number** (`Int`), not free text. The **canonical unit depends on the type of the ranking's probe**:
+  - `CURSES_PISTA` / `CURSES_FORA_PISTA` → **centiseconds** (1'23"45 = 8345).
+  - `SALTS` / `LLANÇAMENTS` → **centimetres** (2,35 m = 235).
+  - `COMBINADES` → **points** (3500).
+  - This is what makes the ordering possible in SQL: the lower time goes first in the races (`asc`) and the bigger distance or score goes first in the rest (`desc`).
+- **`AtletaRanking.dataMarca` is a date without time** (`@db.Date`), so it can be compared with "today" without the time of the day interfering.
+- **`Ranking` has `@@unique([provaId, categoriaId, sexe])`**: a probe and a category can have **at most two rankings**, one per sex. The old rule ("a category cannot have more rankings than the number of probes") was **removed**: it contradicted this one.
+- **Deleting a `Ranking` deletes its `AtletaRanking`** (`onDelete: Cascade`), which is what the Swagger already promised.
+- The rules of an athlete (`AtletaRankingService.validateCreate()`) are **kept**: the athlete must be in a competitive category (RT3), his sex must be **the same** as the ranking's (RT4) and his category must be **the same or higher** than the ranking's (RT5: a `SENIOR` can be in a `SUB_16` ranking because he did the mark a while ago, but a `SUB_12` cannot).
+- The **date of the mark** (`dataMarca`) is a date without time and it **cannot be later than today** (`todayInAppTimeZone()`): neither when the athlete is created nor when it is edited.
+- A **`Prova` with rankings cannot be deleted**: the service answers with `No es pot eliminar la prova «X» perquè té N ranking(s) associats. Cal eliminar-los primer.` (the foreign key of `Ranking.provaId` is restrictive).
+
+## The kernel of the marks (backend)
+
+The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/marca.ts` and are covered by `tests/unit/marca.test.ts`:
+
+- `parseMarca(tipus, valor)` translates the mark **written by the user** into the canonical value of the type, and throws an error with the expected format when it is wrong:
+  - **Times** (`CURSES_PISTA`, `CURSES_FORA_PISTA`): `1'23"45` (minutes, seconds and hundredths). The colon is accepted as the minutes separator (`1:23.45`) and the dot or the comma as the hundredths separator. A time without minutes is `23"45`.
+  - **Distances** (`SALTS`, `LLANÇAMENTS`): metres with at most two decimals (`2,35` → 235 cm). The unit (`2,35 m`) is accepted.
+  - **Points** (`COMBINADES`): a whole number (`3500`).
+- `formatMarca(tipus, marca)` is the reverse: the canonical value is written with the format of the type (`1'23"45`, `2,35`, `3500`). It is what `AtletaRankingResponseDTO.marcaFormatada` returns.
+- `direccioOrden(tipus)` returns the order of the athletes: `asc` in the races (the best time is the smallest) and `desc` in the rest (the best result is the biggest).
+- `unitatMarca(tipus)` and `formatEsperat(tipus)` give the unit (`m`, `p`) and an example of the expected format (for the error messages and the help of the form).
+- The **canonical value is an integer**, which is what makes the order possible in SQL: `AtletaRanking.marca` is an `Int` and the athletes of a ranking are ordered by it.
+- The labels of the types live in `apps/mac-pwa-backend/src/config/prova-tipos.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`): the `shared` package only exports types.
+
+## The paginated rankings endpoints
+
+- `GET /api/rankings/paginated` (**authenticated**, it is declared **before** `GET /:id`): the rankings of the page, paginated and filtered. It returns `PaginatedRankingsResponseDTO` (`{ data, nextCursor, total }`) with `RankingListResponseDTO` rows (the name, the sex, the type, the category, the probe and `numAtletes`, the number of athletes).
+  - The filters are `nom` (partial, case-insensitive), `categoriaId` (UUID), `sexe` (`M`/`F`) and `tipus` (`TProva`).
+  - The cursor is the `Ranking.nom` (unique) and the order is by `nom`: the same pattern as the quota configs.
+- `GET /api/atletaRankings/paginated` (**authenticated**): the athletes of a ranking, paginated and filtered. It returns `PaginatedAtletaRankingsResponseDTO` with `AtletaRankingListResponseDTO` rows (the athlete's number, name and surnames, the locality, the date, the mark and its formatted version).
+  - The `rankingId` is **mandatory**: without it there is no way to know the order of the marks (`AtletaRankingService.obtenirAtletaRankingsPaginats()` answers «Cal indicar el ranking dels atletes.»).
+  - The filters are `cerca` (the full name of the athlete: every word has to appear in the name or the surnames), `localitat` (partial) and the `dataMarcaInici`/`dataMarcaFi` range.
+  - The cursor is **composite** (`marca` + `id`, in base64url: `encodeAtletaCursor()`): the mark is not unique and the order depends on the type of the probe (`asc` in the races, `desc` in the rest).
+- `GET /api/provas/paginated` (**admin only**): the probes of the page. It returns `PaginatedProvasResponseDTO` with `ProvaListResponseDTO` rows (the name, the type and `numRankings`). The filters are `nom` (partial) and `tipus`; the cursor is the `Prova.nom`.
+- The filter parsers live in `src/services/rankingFilters.service.ts`, `src/services/atletaRankingFilters.service.ts` and `src/services/provaFilters.service.ts`: the same shape as the other filter services (`SIMPLE_FILTERS` + `buildXxxWhere()`).
+- An invalid or out-of-filter cursor answers HTTP 400 (`InvalidCursorError`), so the client restarts the list from the first page.
+
+## The rankings page
+
+- `RankingsPage` (`/rankings`, **accessible to admins and non-admins**) lists the rankings with the **generic pagination hook** (`src/hooks/useInfiniteList.ts`) on `GET /api/rankings/paginated`.
+  - The filters live in the URL (`/rankings?nom=Salt&sexe=M&tipus=SALTS&categoriaId=…`): the text search is debounced (300 ms) and the filters are part of the query key, so changing them resets the pagination.
+  - The panel has three groups (*Cerca*, *Categoria i sexe* and *Prova*): the name, the category and the sex, and the type of the probe.
+  - The **category filter is only shown to admins**: `GET /api/categories` is an admin endpoint, so a non-admin cannot list the categories. The list itself shows the category in a readable way (`categoriaTipus`) to everybody.
+  - The table shows the ranking, the category, the probe, the type, the sex and the number of athletes (`numAtletes`, centred); below `xl` it becomes a card list.
+  - The **athletes are opened with a button in the first column of the row** (the shared `AtletesIconButton`, a group of people), not with the name: the name is plain text. For admins, the edit pencil sits **to the left** of that button.
+- `RankingAtletesDialog` (`src/components/rankings/RankingAtletesDialog.tsx`) shows the athletes of a ranking: the same generic hook on `GET /api/atletaRankings/paginated` (with the mandatory `rankingId`), the filters are **local state of the dialog** (the name of the athlete, the locality and the range of dates of the mark) and the rows show the **athlete** (the column is called *Atleta*), the **formatted mark** (`marcaFormatada`), the date and the locality.
+  - The column is called **«Atleta»**, not «Número de soci». The admins see the member number (with the full name below) and the rest of the members **only see the full name**: the backend does not even send the `numeroSoci` to a non-admin (`obtenirAtletaRankingsPaginats({ isAdmin })` → `numeroSoci: null`).
+  - The order is the one of the backend: the best mark first (`asc` in the races, `desc` in the rest).
+- The labels of the types live in `src/lib/rankings-filters.ts` (`PROVA_TIPUS_LABELS`, `PROVA_TIPUS_VALORS`, `RANKING_SEXE_LABELS`): the `shared` package only exports types, and the backend has its own copy in `src/config/prova-tipos.ts`.
+- The filter state of the athletes is in `src/lib/atleta-rankings-filters.ts` (`buildAtletaRankingsApiQuery`, `countActiveAtletaRankingsFilters`).
+
+## The administration of the rankings
+
+- The **admin buttons** of the rankings page are the *Proves* dialog and *Nou ranking* (in the header), and the pencil and the trash (in every row of the table and of the mobile card). The non-admins only see the list and the athletes.
+- `RankingDialog` (`src/components/rankings/RankingDialog.tsx`) creates and edits a ranking:
+  - **Create**: the name, the sex, the category and the probe. Only the **competitive** categories are offered (the `CATEGORIES_OFICIALS` of `src/lib/categorias.ts`): the backend rejects the rest.
+  - **Edit**: only the **name** can be changed: the category, the probe and the sex are the identity of the ranking and the backend only accepts the name (`PATCH /api/rankings/{id}`).
+  - The **type** of the ranking is never sent: the backend copies it from the probe.
+- `AtletaRankingDialog` (`src/components/rankings/AtletaRankingDialog.tsx`) adds and edits a mark:
+  - The athlete is searched **only by the member number** (`GET /api/usuaris/allUsuaris/paginated?numeroSociCerca=…&limit=100`, a partial match: `1` finds the `1`, the `11` and the `201`, and never a user that only has a `1` in their name) and the results show the number, the name, the category and the sex: the admin can check the rules (RT3, RT4) before choosing.
+  - The **mark is written in the format of the type** (`1'23"45`, `2,35`, `3500`): the frontend validates it (`isValidMarca()` in `src/lib/rankings-filters.ts`, a copy of the backend's `parseMarca()`) and the backend translates it to the canonical value.
+  - The date of the mark cannot be later than today (the frontend and the backend check it).
+- `ProvesDialog` (`src/components/rankings/ProvesDialog.tsx`) manages the probes: the paginated list (the name, the type and the number of rankings), the creation (the name and the type) and the deletion.
+  - The **name of a probe is unique**: a duplicate answers HTTP 400 with `Ja existeix una prova amb el nom «X».` (the service translates the Prisma `P2002` error, like the quota configs do).
+  - The trash of a probe with rankings is **disabled**, with the reason in its accessible name: the backend rejects the deletion (`No es pot eliminar la prova «X» perquè té N ranking(s) associats.`).
+  - A probe cannot be edited: the backend has no `PATCH` for it (as with the categories, its `tipus` is part of its identity).
+- The **delete of a ranking** also deletes its athletes (the `ON DELETE CASCADE` of the schema), so the confirmation says how many marks are lost.
+- The `ConfirmDialog` of the delete of an athlete is a **sibling** of the athletes dialog (not a child): a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer.
+- The mutations of the rankings invalidate `invalidateRankingsDependents()` (`src/lib/queryClient.ts`): it invalidates `['rankings']`, `['atletaRankings']` and `['provas']` with `refetchType: 'all'`. The athletes list also depends on the users, so `invalidateUsuarisDependents()` invalidates `['atletaRankings']` too.
+
+## The news model (Noticia)
+
+- **`Noticia`** (`prisma/schema.prisma`): `titol` (160), `text` (text lliure), `portada` (URL de la imatge de portada, pot ser `null`) i `imatges` (array d'URLs, com a molt **5**), a més de `id`, `createdAt` i `updatedAt`. Les imatges viuen al **Storage de Firebase**: a la base de dades només se'n desa l'URL.
+- El model **no té cap camp de data propi**: el filtre per data i l'ordre del llistat es fan sobre `createdAt` (la data de publicació és la de creació).
+- **L'ordre del llistat és del més recent al més antic** (`createdAt desc, id desc`) i el cursor és el compost `createdAt + id` (`encodeNoticiaCursor()`, com els pagaments i les remeses).
+- Els **DTOs** són a `packages/shared/src/dtos/noticia.dto.ts`: `NoticiaResponseDTO` (amb el text i les imatges), `NoticiaListResponseDTO` (la fila: títol, portada, nombre d'imatges i data), `PaginatedNoticiesResponseDTO`, `CreateNoticiaDTO`, `UpdateNoticiaDTO` i `NoticiesPaginatsFiltersDTO` (`dataInici` / `dataFi`).
+- **L'API** (`src/routes/noticia.routes.ts`):
+  - `GET /api/noticies/paginated` → **autenticat** (tots els usuaris): el llistat paginat i filtrat.
+  - `GET /api/noticies/{id}` → **autenticat**: la notícia amb el text i les imatges (el diàleg de lectura).
+  - `POST /api/noticies`, `PATCH /api/noticies/{id}` i `DELETE /api/noticies/{id}` → **només administradors**.
+  - Els camps que no s'envien a un `PATCH` **no es toquen**.
+- Les validacions són a `NoticiaService`: títol i text obligatoris (amb longitud màxima), com a molt 5 imatges i les URL han de ser `http(s)`.
+- **Les imatges obsoletes s'esborren del Storage**: quan s'esborra una notícia o se'n substitueix una imatge, el servei esborra els fitxers del bucket que ja no es fan servir (`camiDeUrl()` només accepta URL del nostre bucket). Si el fitxer no es pot esborrar, s'avisa per consola però **l'operació no falla**: un fitxer orfe no afecta la notícia.
+- El filtre de dates és el de `noticiaFilters.service.ts` (rang sobre `createdAt`, resoldat a `Europe/Madrid` amb `getDayRange()`), exactament igual que el de les remeses.
+
+## The news page
+
+- `NoticiesPage` (`/noticies`) mostra el llistat a **tots els usuaris** (l'endpoint `GET /api/noticies/paginated` és autenticat, no d'administració): la ruta no és `adminOnly`.
+- Els filtres són **només el rang de dates de publicació** (sobre `createdAt`) i viuen a la URL (`/noticies?dataInici=2026-01-01&dataFi=2026-01-31`): el panell és `src/components/noticies/NoticiesFilters.tsx` amb el `DateRangeGroup` compartit.
+- L'estat dels filtres, la URL i la query a l'API són a `src/lib/noticies-filters.ts` (mateix patró que la resta de llistes).
+- El llistat el carrega el **hook genèric** `useInfiniteList` amb la clau `['noticies', 'infinite', userId, filters]` i la paginació compartida `InfiniteListPagination` (entitat: «notícies»).
+- La taula (des de `xl`) mostra la **portada**, el títol, la data de publicació i el nombre d'imatges; per sota de `xl` es veu la mateixa informació en targetes.
+  - La taula és `table-fixed` i només les columnes fixes (portada, data i nombre d'imatges) tenen amplada: la columna **«Títol» agafa sempre tot l'espai que queda**, de manera que les files ocupen sempre el mateix espai.
+  - La portada és una miniatura de `h-20 w-28` a la taula i de `h-24 w-32` a les targetes del mòbil (`NoticiaThumbnail` rep la mida amb la prop `size`).
+- `src/components/noticies/NoticiaThumbnail.tsx` és la miniatura de la portada: és decorativa (`alt=""`) i, si la imatge no es pot carregar, mostra un requadre buit en lloc d'una imatge trencada (és el que passa si les regles del Storage encara no permeten la lectura pública).
+- L'entrada de navegació **«Notícies»** (`NewsIcon` de `src/components/icons.tsx`) **no és prioritària**: a l'administrador li cau al menú **«Més»** de la barra inferior (té vuit seccions i a un mòbil no hi caben) i als socis li cap a la barra inferior (en té quatre).
+
+## The news reading dialog
+
+- `NoticiaDetallDialog` (`src/components/noticies/NoticiaDetallDialog.tsx`) és el diàleg de lectura: un `<dialog>` natiu (com la resta de diàlegs de l'app) que carrega la notícia amb `useQuery` (clau `['noticies', 'detall', id]`, l'endpoint `GET /api/noticies/{id}`).
+- S'obre clicant el **títol** de la fila (a la taula) o de la targeta (a sota de `xl`): el títol és un botó, no text pla.
+- El cos és la **portada** (la imatge gran), el **text** (amb `whitespace-pre-line`, per respectar els salts de línia) i el **carrusel** de les imatges.
+- `NoticiaCarousel` (`src/components/noticies/NoticiaCarousel.tsx`): una imatge visible, els botons **‹ ›** (desactivats als extrems), el comptador («Imatge 2 de 5», amb `aria-live="polite"`) i la navegació amb les **fletxes del teclat**. Si la imatge no es carrega, mostra un requadre buit en lloc d'una imatge trencada (l'índex de la imatge fallida es recorda, de manera que en canviar d'imatge es torna a intentar la càrrega).
+
+## The administration of the news
+
+- Els **botons d'administració** són: el **«Nova notícia»** a la capçalera de la pàgina (només l'admin), i el **llapis i la paperera** a la capçalera del diàleg de lectura (només l'admin). Els diàlegs de creació i d'edició són **germans** del diàleg de lectura (a la pàgina), no fills seus: un `<dialog>` dins d'un altre `<dialog>` depèn de les regles d'inertesa del top layer.
+- `NoticiaDialog` (`src/components/noticies/NoticiaDialog.tsx`) crea i edita la notícia: el títol, el text (amb `whitespace-pre-line` en la lectura), la **portada** i fins a **cinc imatges**.
+  - Les imatges **es pujen al Storage quan es trien** (no en desar): el frontend les comprimeix (`preparaImatge`), les puja amb `POST /api/imatges` (multipart amb `apiPostForm`) i en desa només les URL. El camp `carpeta` és `noticies`.
+  - Les imatges **pujades en aquesta sessió que es treuen o que no es desen** s'esborren del Storage (`DELETE /api/imatges`): en cancel·lar el diàleg es netejen les que no venien de la notícia, perquè no quedin orfes al bucket. Les que ja hi eren **no** s'esborren en treure-les del diàleg (si es cancel·la, la notícia les ha de continuar mostrant): les esborra el backend en desar.
+  - El botó de desar queda **desactivat** si falta el títol o el text, i el diàleg avisa si el backend rebutja la notícia.
+- L'**esborrat** es confirma amb un `ConfirmDialog` (germà del diàleg de lectura) i avisa que també s'esborren les imatges del Storage. En esborrar la notícia, el diàleg de lectura es tanca.
+- Tota mutació crida `invalidateNoticiesDependents()` (`src/lib/queryClient.ts`): invalida `['noticies']` amb `refetchType: 'all'`, de manera que es refresquen la llista i el **detall** de la notícia oberta (el prefix `['noticies']` el cobreix).
+
+## The club logo
+
+- `ConfiguracioClub.logotip` (`String?`) és la **URL del logotip del club** (al Storage de Firebase, carpeta `club`). El sidebar el mostra a tothom; si el club no en té, o si la imatge no es pot carregar, es mostra la lletra «M».
+- El logotip es puja des del diàleg de la configuració del club (`ConfiguracioClubDialog`, només admin): el frontend el comprimeix i el puja amb `POST /api/imatges` (el camp `carpeta` val `club`) i en desa només la URL.
+- `GET /api/configuracioClub/logotip` és **públic** (sense token): el logotip es veu a la pantalla d'inici de sessió, on encara no hi ha sessió. La resta de la configuració (`GET/PUT /api/configuracioClub`) sí que és **d'administració**: és el creditor SEPA i és del sol administrador.
+- El logotip es mostra a la **barra lateral** i a la **pantalla d'inici de sessió**, amb el component compartit `src/components/club/ClubLogo.tsx` (la «M» és el repli quan el club no en té o la imatge no carrega).
+- Quan el logotip canvia, el **backend esborra el fitxer antic del Storage** (`camiDeUrl()` + `ImatgesService.esborra`). Si el fitxer no hi és del tot, s'avisa per consola però l'operació no falla.
+- L'entrada de navegació **«Perfil»** és la **última** de la barra: és la secció menys usada.
+
+## The session survives a page reload
+
+The session must **not** expire when the page is reloaded (`Ctrl+R`, `Ctrl+Shift+R`). Three rules make that possible:
+
+- **`apiFetch` (`src/lib/api.ts`) only closes the session on a 401 that carried a token**: a request sent **without** a token (a public endpoint queried while the session is still being restored) must never sign the user out. This was the actual bug: the logo query of the sidebar fired before Firebase restored the session, the backend answered 401 and the session was destroyed.
+- **`AuthContext` uses `getIdToken()` without forcing a refresh**: the SDK reuses its cached token and only refreshes it when it has expired, so starting the app does not depend on the network.
+- **Only a 401 closes the session** (`AuthContext` and `apiFetch`). A network failure or a 5xx keeps the Firebase session and the app retries the token exchange up to 3 times (2 s apart) before showing the error on the login screen.
+- The backend has the same distinction: `AuthService.iniciarSessioGoogle()` throws an `InvalidTokenError` (→ **401**) when the token is not a valid Google sign-in, and the controller answers **500** for any other error (database, network). A 500 must not disconnect the user.
 
 ## The document type of the members (DNI / NIE)
 
@@ -170,7 +319,10 @@ The backend has **one test file per class** (`node:test` + `node:assert/strict`,
   - `pagaments.test.ts` — `PagamentService`: the generation, the preview, the edition, the return, the retry, the bulk actions (all or nothing), the paginated list and the detail.
   - `remeses.test.ts` — `RemesaService`: the preview, the creation, the XML, the sending, the reconciliation, the cancellation and the paginated list.
   - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
-  - **`Prova`, `Ranking` and `AtletaRanking` are not covered**: their implementation is still pending. They are only used as fixtures (a ranking blocks the deletion of its category).
+  - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name, the deletion (with its athletes) and the paginated list (the filters and the cursor).
+  - `provas.test.ts` — `ProvaService`: the creation with its type, the invalid types, the deletion (blocked by the rankings) and the paginated list.
+  - `noticies.test.ts` — `NoticiaService`: la creació (títol, text i imatges), les validacions (títol o text buits, més de cinc imatges, portada que no és URL), l'edició parcial, l'esborrat, el llistat paginat (ordre del més recent al més antic, filtre per rang de dates, paginació amb cursor i cursor invalidat).
+  - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes, the edition and the paginated list (the filters and the composite cursor).
 - `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
 - `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
 
@@ -268,7 +420,8 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
     - The comparison is case-insensitive but **accent-sensitive** (`ILIKE`): "García" matches "García" but "Garcia" does not.
   - `email` — **partial** search on `emailPrincipal` (case-insensitive, the SQL wildcards are escaped). It is a text field, so the frontend **debounces it** (300 ms) like `cerca` and `numeroSoci`.
   - `metodePagamentDefecte` — `SEPA` | `EFECTIU` | `BIZUM` | `TRANSFERENCIA`: the payment method the user's receipts are created with by default.
-  - `numeroSoci` — the **exact** member number (the same split as in the payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
+  - `numeroSoci` — the **exact** member number (the same split as in payments): `equals` (case-insensitive) with the SQL wildcards escaped, so `1` never matches `11`.
+  - `numeroSociCerca` — a **partial** search on the member number (`contains`, case-insensitive): `1` finds the `1`, the `11` and the `201`. It is **only** used by the admin's athlete picker (the `AtletaRankingDialog`), where the member number is the only thing the admin types.
   - `entrenador` — `true` returns only coaches; omitted or `false` means **no filter** (not "only non-coaches").
   - `senseCategoria` — `true` returns only the users **without a category** (`categoriaId = null`); omitted or `false` means **no filter**. It is the counterpart of the `categoriaId` filter, so the two are contradictory: the frontend clears (and disables) the category selector while the checkbox is ticked.
   - `admin` — `true` returns only the **administrators**, `false` (the default, also when it is omitted) only the users that are **not** administrators, and `all` everybody. The admin status lives only in the Firebase `admin` claim, so the service resolves it with `AdminClaimsService.getAdminUids()` (the cached UIDs) and never with a column of the database.
@@ -375,7 +528,8 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
 - The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Contacte*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
-- **The technical identifiers are not shown** in the user dialog: `id`, `firebaseUid`, `usuariFamiliarId`, `imatgePerfil`, `categoriaId` and `pagamentIds` are not in any group, and neither is `admin` (in the users list it is always false, because the administrators are filtered out). They stay in the DTO (and in `USUARI_FIELD_LABELS`), but they are not displayed.
+- **The technical identifiers are not shown** in the user dialog: `id`, `firebaseUid`, `usuariFamiliarId`, `categoriaId` and `pagamentIds` are not in any group, and neither is `admin` (in the users list it is always false, because the administrators are filtered out). They stay in the DTO (and in `USUARI_FIELD_LABELS`), but they are not displayed.
+- **The `Usuari.imatgePerfil` field has been removed** (the column, the DTO and the label): the avatar of a user is always the **initials** (`UsuariAvatar`), and the only image of the club is the **logotip** (`ConfiguracioClub.logotip`).
   - The two readable counterparts come from the DTO: `categoriaTipus` (e.g. `SUB_20`) and `usuariFamiliarNom` (the full name of the family member). Both are mapped by `UsuariService` and `AuthService`, and the repository includes them (`categoria: { select: { tipus: true } }` and `usuariFamiliar: { select: { nom, cognom1, cognom2, numeroSoci } }`).
   - `buildUsuariNom()` (`src/utils/nom-usuari.ts`) builds the full name of a user (the parts that are not empty are joined with a space) and returns `null` when there is no name at all.
   - `UsuarisPage.getCategoryName()` uses `categoriaTipus` and only falls back to the map of categories if the type is missing.
@@ -449,7 +603,9 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - The registration is a single `POST /api/usuaris/register` call (the backend does everything in one transaction). On success the dialog closes, a `role="status"` message shows the new user and the users list is invalidated.
 - **After registering, the edit dialog of the new user opens** (`UsuariDialog` with `initialMode: 'edit'`): the admin completes the data that the registration form does not ask for (address, documents, club dates). The dialog shows a blue notice (*«Usuari registrat correctament. Ara pots completar les dades que falten.»*) that disappears when the dialog is closed or the data is saved.
   - The register dialog and the user dialog are **sibling** modals: the first is unmounted in the same commit in which the second is mounted, so they never overlap in the top layer.
-- **The new user has to end up visible in `/usuaris`**, but the list is paginated by `numeroSoci` (ascending) and the filters may exclude them. When the registered user is not among the loaded rows, the page shows an amber notice with the button **«Mostra només aquest usuari»**, which replaces the active filters with the `numeroSoci` filter of the new user (the exact filter of the backend, so it always returns exactly that user). The notice disappears when the user appears in the list or when it is dismissed.
+- **The new user has to end up visible in `/usuaris`**: the list is paginated by `numeroSoci` (ascending), so a new member number can be on a later page. The page keeps the registered user pending and, **every time the filters change**, it calls `loadUntilFound()` (the generic helper of the pagination hook): the list goes back to the **first page** and the following pages are loaded until the new user appears, so it is shown right away whenever the active filters match it.
+  - Before loading anything, the page asks the backend whether the user matches the active filters (one request: the same filters plus the **exact** `numeroSoci` of the new user). If it does not match, nothing is loaded and the amber notice appears with the button **«Mostra només aquest usuari»**, which replaces the active filters with the `numeroSoci` filter of the new user (the exact filter of the backend, so it always returns exactly that user). The notice disappears when the user appears in the list or when it is dismissed.
+  - The notice is not shown while the list is being reloaded (`isCarregantRegistrat`), so it never flashes.
 
 ## Payments of a single user
 
@@ -589,9 +745,10 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 ## Payment rows and row actions
 
 - The data of a payment is rendered by `src/components/pagaments/PagamentDetails.tsx`, **shared by the desktop row and the mobile card** so both look exactly the same. It shows, in this order:
-  - The **user email** (bold) and, when it exists, the **user name and surnames**.
-  - A row of **chips**: the `QuotaConfig` name, the **price** (highlighted), the **due date** (`Venciment`) and the **payment date** (`Pagat el`, only when there is one).
+  - The **member number** (bold, with the email as a fallback for the legacy users without one) and, when it exists, the **full name** of the user.
+  - A row of **chips**: the **price** (highlighted), the **billing period** (`Període`) and the **due date** (`Venciment`).
   - The **`concepte`**, cleaned up (see below), below the chips.
+  - The row only shows what the administrator looks at first. The rest (the `QuotaConfig` name, the payment date, the remittance…) is in the **detail dialog** (`PAGAMENT_DETALL_GROUPS`), which the row opens.
 - The status is shown with an **icon**, not with a text badge: `src/components/pagaments/PagamentStatusIcon.tsx` renders a green check (`PAGAT`), an amber clock (`PENDENT`), a blue document (`EN_REMESA`), an orange return arrow (`RETORNAT`) or a red cross (`ANULLAT`). The icon is inline SVG inside a `<span role="img">` with `aria-label` and `title` (so the state is still announced and visible on hover), and the column is centred.
 - The status cell and the row actions cell are **vertically centred** (`align-middle`): the row keeps `align-top` so the payment details stay at the top, but the status and the action buttons are aligned with the middle of the row.
 - `formatPagamentConcepte(concepte, createdAt)` (`src/lib/pagaments.ts`) cleans the concept **for display only** (the data in the database is not modified):
@@ -603,7 +760,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The row actions call `PATCH /pagaments/paid` or `PATCH /pagaments/canceled` with a single id, show the result in a `role="status"` notice and invalidate the **base** query key (`['pagaments', 'infinite', user?.id]`), so every filter combination is refreshed.
 - `PagamentEditDialog` (`src/components/pagaments/PagamentEditDialog.tsx`) edits the **amount** and the **payment method** of a `PENDENT` receipt (`PATCH /api/pagaments/{id}`): it is opened by the pencil of the row and also works from the payments dialog of a user.
 - `PagamentRetornatDialog` (`src/components/pagaments/PagamentRetornatDialog.tsx`) marks a `PAGAT` receipt as returned by the bank (`PATCH /api/pagaments/{id}/marcar-retornat`) and asks for the reason (optional).
-- The payments list shows the **name of the remittance** the receipt belongs to (the `remesaNom` of `PagamentListResponseDTO`) and the billing period, and the remittance's detail dialog has a button that opens the payments filtered by that remittance (`/pagaments?remesaNom=<nom>`).
+- The remittance's detail dialog has a button that opens the payments filtered by that remittance (`/pagaments?remesaNom=<nom>`). The **name of the remittance** is no longer shown in the row (it is in the detail dialog of the payment), but the row still shows the **billing period**.
 - Payments paid **before** the `dataPagament` change keep `dataPagament` empty: the field only records the date from the moment the payment is marked as paid.
 
 ## Selecting payments and bulk actions
@@ -708,14 +865,19 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - Routing uses `react-router-dom`; the layout is responsive with a bottom navigation bar on mobile and a sidebar on desktop (`md:` breakpoint).
 - Global state uses `AuthContext` (Firebase Auth + backend login) and data fetching uses `@tanstack/react-query`.
 - Reusable query loading, error, and empty states live in `src/components/ui/`; shared locale formatting helpers live in `src/lib/format.ts`.
-- The **paginated list of payments** has a single implementation: the hook `src/components/pagaments/usePagamentsList.ts` (the `useInfiniteQuery` + cursor + `IntersectionObserver`) and the pagination component `src/components/pagaments/PagamentsPagination.tsx` (the sentinel and the "Carrega més pagaments" button). The payments page, the user's payments dialog and the two dialogs of a remittance all use them; **do not** re-implement the infinite scroll in a new list.
+- **All the paginated lists share a single implementation**: the hook `src/hooks/useInfiniteList.ts` (the `useInfiniteQuery` + cursor + `IntersectionObserver`) and the component `src/components/ui/InfiniteListPagination.tsx` (the sentinel and the "Carrega més …" button). The payments page, the user's payments dialog and the two dialogs of a remittance use them through the wrappers `src/components/pagaments/usePagamentsList.ts` and `src/components/pagaments/PagamentsPagination.tsx`; the users page, the quotes page, the remittances page and the athletes dialog of a category use the generic hook and component directly. **Do not** re-implement the infinite scroll in a new list: use `useInfiniteList` + `InfiniteListPagination`.
+  - The hook takes the `queryKey` (each combination of filters is a separate cache entry), the `endpoint` and the `params` (the query string that the `buildXxxApiQuery` helpers return, with the leading `?`). It returns `items` (the rows of all the loaded pages), `total`, `sentinelRef` and the state of the query.
+  - The hook also offers `loadUntilFound(predicate)`: it goes back to the **first page** and loads the following pages until a row matches the predicate (or the list ends). It is what makes a brand new row (a registered user) show up in the list without the administrator having to load the pages by hand.
+  - The shared constants are `PAGE_SIZE` (10), `LIST_STALE_TIME_MS` (5 min) and `LIST_GC_TIME_MS` (30 min): they are the standard of the app. The "els meus pagaments" list is the exception: it uses a stale time of 30 s and `refetchOnMount: true`, because the receipt can have been paid at any moment.
 - **Every table header uses the shared `src/components/ui/TableHeader.tsx` component** (`bg-brand-500 text-base font-semibold text-white`: dark blue background, white 16 px titles). The seven tables that use it are `PagamentsPage` (the admin list and *Els meus pagaments*), `CategoriesPage`, `QuotesConfigPage`, `UsuarisPage`, `RankingsPage` and `CategoriaAtletesDialog`. New tables must use it too; do not write a bare `<thead>` with its own classes.
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
-- The navigation differs by role:
-  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Remeses, Rankings, Categories, QuotesConfig.
-  - Non-admin: Perfil, Pagaments, Rankings.
+- **The landing page depends on the role**: the administrator lands on the dashboard (`/`), the rest of the members on the **news** (`/noticies`). It applies to the login screen (`LoginPage`), to the root route (`HomeRedirect`) and to the admin-only routes (a member who opens one is sent to the news).
+- The navigation differs by role, and **the order is the same in the sidebar and in the bottom bar**:
+  - Admin: Inici, Notícies, Rankings, **Usuaris**, Categories, Pagaments, Remeses, Quotes, Perfil.
+  - Non-admin: Notícies, Rankings, Pagaments, Perfil.
+  - The bottom bar shows at most 4 entries (`primary: true`): for the administrator they are Inici, Notícies, Rankings and Usuaris (the first four of the order); the rest go to the «Més» menu. For a member all four sections fit, so they all go in the bottom bar.
   - The items live in `ALL_NAV_ITEMS` (`src/components/layout/AppLayout.tsx`) and are rendered by both the sidebar and the bottom navigation; the *Usuaris* entry (just below *Inici*) uses the new `UsersIcon` of `src/components/icons.tsx` and is admin-only.
 
 ## The responsiveness of the app
@@ -725,6 +887,7 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - The **bottom padding of the layout** is `pb-[calc(5rem+env(safe-area-inset-bottom,0px))]`: the bottom bar is 64 px tall and, on iOS, the home indicator adds the safe area, which used to cover the last rows of the list.
 - The **card of a user** (the mobile list of `/usuaris`) puts the **action buttons on their own row**: the checkbox, the avatar and the name share the first row, and the five icon buttons (edit, payments, chevron, admin, delete) go in a second row that wraps (`flex-wrap justify-end`).
 - The **tables inside the dialogs** keep a `min-w` only when the columns really need it: the athletes dialog (`min-w-[20rem]`), the user's payments dialog (`min-w-[22rem]`) and the remittance detail (`min-w-[30rem]`).
+- The **dialogs with a wide table also have a card list**: below `xl` the table is hidden (`hidden … xl:block`) and the same data is shown as cards (`xl:hidden`), so nothing is lost on a phone. It is the case of the dialog of the probes (`ProvesDialog`), the dialog of the athletes of a ranking (`RankingAtletesDialog`), the athletes of a category (`CategoriaAtletesDialog`), the receipts of a remittance (`RemesaDetallDialog`) and the payments of a user (`UsuariPagamentsDialog`). The card keeps the number of soci and the name next to the mark (or next to the price), and the rest of the data in two columns.
 - The **two fields of a range** (the two dates of `DateRangeGroup` and the two years of the season) are **stacked below `sm`**: on a phone the native date picker does not fit in half the width.
 
 ## The Service Worker (PWA)
@@ -758,6 +921,18 @@ const svg=fs.readFileSync(path.join(publicDir,'icon.svg'));
 })();
 "
 ```
+
+## Deployment (Vercel + Render)
+
+The project is deployed as **frontend on Vercel** and **backend + database on Render**. The changes that make it possible are already in the code:
+
+- **The backend reads the port from the environment** (`src/index.ts`): `process.env.PORT ?? 3000`, because Render/Koyeb set the port. It also exposes **`GET /health`** (a 200 without touching the database) for the platform's health check.
+- **The Firebase service account comes from the environment** (`src/config/firebase.ts`): the variable `FIREBASE_SERVICE_ACCOUNT` holds the whole service account JSON. The file `firebase-service-account.json` is only the fallback for local development (it is not versioned, and its relative path does not work in the compiled code).
+- **`npm run migrate`** (`apps/mac-pwa-backend`) runs `prisma migrate deploy`: it is the **pre-deploy command** of the Render service, so the schema is applied on every deploy.
+- **`vercel.json`** (at the root) holds the build of the frontend (`npm --prefix apps/mac-pwa-frontend run build`), the output directory (`apps/mac-pwa-frontend/dist`) and the **SPA rewrite**: every route that is not a file returns `index.html`, so the deep routes (`/noticies`, `/usuaris`…) work when they are opened directly.
+- The **environment variables** of the backend: `DATABASE_URL`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_SERVICE_ACCOUNT` (and `PORT`, which the platform sets). The **frontend**: `VITE_API_URL` (the public URL of the API) and the `VITE_FIREBASE_*` ones.
+- The **authorized domain** of the frontend must be added in the Firebase console (Authentication → Settings → Authorized domains), otherwise the Google sign-in fails with `auth/unauthorized-domain`.
+- The CORS is open (`app.use(cors())`), so the frontend can call the API from any domain ✅.
 
 ## Verification
 

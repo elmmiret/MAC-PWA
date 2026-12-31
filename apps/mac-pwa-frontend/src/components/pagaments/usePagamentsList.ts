@@ -1,16 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import type { PaginatedResponseDTO, PagamentListResponseDTO } from 'shared';
-import { apiGet } from '../../lib/api';
+import type { PagamentListResponseDTO } from 'shared';
+import { LIST_STALE_TIME_MS, PAGE_SIZE, useInfiniteList } from '../../hooks/useInfiniteList';
 import { buildPagamentsApiQuery, type PagamentsFiltersState } from '../../lib/pagaments-filters';
-
-// Nombre de pagaments que es demanen per pàgina.
-const PAGAMENTS_PAGE_SIZE = 10;
-
-// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
-// quan l'usuari torna a fer scroll cap amunt.
-const PAGAMENTS_STALE_TIME_MS = 5 * 60 * 1000;
-const PAGAMENTS_GC_TIME_MS = 30 * 60 * 1000;
 
 interface UsePagamentsListOptions {
   // Àmbit de la llista: distingeix la pàgina de pagaments del diàleg d'un
@@ -34,8 +24,9 @@ interface UsePagamentsListOptions {
 /**
  * Llista paginada de pagaments.
  *
- * Tota la lògica de paginació (consulta, cursor, sentinel de scroll infinit i
- * botó de «carrega més») viu aquí, de manera que totes les llistes de pagaments
+ * És un wrapper del hook genèric `useInfiniteList`: tota la lògica de
+ * paginació (consulta, cursor, sentinel de scroll infinit i botó de «carrega
+ * més») viu al hook compartit, de manera que totes les llistes de pagaments
  * es comporten igual: la pàgina principal, la pàgina «els meus pagaments», el
  * diàleg de pagaments d'un usuari i els diàlegs de detall i de conciliació
  * d'una remesa.
@@ -48,67 +39,31 @@ export function usePagamentsList<T = PagamentListResponseDTO>({
   filters,
   endpoint = '/pagaments/paginated',
   enabled = true,
-  staleTimeMs = PAGAMENTS_STALE_TIME_MS,
+  staleTimeMs = LIST_STALE_TIME_MS,
   refetchOnMount = false,
 }: UsePagamentsListOptions) {
-  const query = useInfiniteQuery({
-    queryKey: ['pagaments', 'infinite', scope, filters] as const,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedResponseDTO<T>>(
-        `${endpoint}${buildPagamentsApiQuery(filters, PAGAMENTS_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  const list = useInfiniteList<T>({
+    queryKey: ['pagaments', 'infinite', scope, filters],
+    endpoint,
+    params: buildPagamentsApiQuery(filters, PAGE_SIZE),
     enabled,
-    staleTime: staleTimeMs,
-    gcTime: PAGAMENTS_GC_TIME_MS,
+    staleTimeMs,
     refetchOnMount,
-    refetchOnWindowFocus: false,
   });
 
-  const pagaments = useMemo(
-    () => query.data?.pages.flatMap((page) => page.data) ?? [],
-    [query.data],
-  );
-  const total = query.data?.pages[0]?.total ?? 0;
-
-  // Sentinel: marca el final de la llista per carregar la pàgina següent quan
-  // entra a la zona visible.
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
   return {
-    pagaments,
-    total,
-    sentinelRef,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: query.isFetchNextPageError,
-    fetchNextPage,
-    isLoading: query.isLoading,
-    isSuccess: query.isSuccess,
-    isError: query.isError,
-    error: query.error,
-    isRefetching: query.isRefetching,
-    refetch: query.refetch,
+    pagaments: list.items,
+    total: list.total,
+    sentinelRef: list.sentinelRef,
+    hasNextPage: list.hasNextPage,
+    isFetchingNextPage: list.isFetchingNextPage,
+    isFetchNextPageError: list.isFetchNextPageError,
+    fetchNextPage: list.fetchNextPage,
+    isLoading: list.isLoading,
+    isSuccess: list.isSuccess,
+    isError: list.isError,
+    error: list.error,
+    isRefetching: list.isRefetching,
+    refetch: list.refetch,
   };
 }

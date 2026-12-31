@@ -1,7 +1,10 @@
 import { Prisma, TCategoria } from '@prisma/client';
 import type {
+    AtletaRankingListResponseDTO,
     AtletaRankingResponseDTO,
+    AtletaRankingsPaginatsFiltersDTO,
     CreateAtletaRankingDTO,
+    PaginatedAtletaRankingsResponseDTO,
     UpdateAtletaRankingDTO,
 } from 'shared';
 import type { IAtletaRankingService } from '../interfaces/atletaRanking.interface.js';
@@ -11,10 +14,16 @@ import {
 } from '../repositories/categoria.repository.js';
 import {
     AtletaRankingRepository,
+    decodeAtletaCursor,
+    type AtletaRankingWithListRelations,
     type AtletaRankingWithRelations,
 } from '../repositories/atletaRanking.repository.js';
 import { RankingRepository } from '../repositories/ranking.repository.js';
 import { UsuariRepository } from '../repositories/usuari.repository.js';
+import { direccioOrden, formatMarca, parseMarca } from '../utils/ranking/marca.js';
+import { buildAtletaRankingWhere } from './atletaRankingFilters.service.js';
+import { InvalidCursorError } from '../utils/errors.js';
+import { isValidDateOnly, todayInAppTimeZone } from '../utils/zoned-date.js';
 
 export class AtletaRankingService implements IAtletaRankingService {
     private repository: AtletaRankingRepository;
@@ -35,6 +44,7 @@ export class AtletaRankingService implements IAtletaRankingService {
             localitatMarca: atletaRanking.localitatMarca,
             dataMarca: atletaRanking.dataMarca.toISOString(),
             marca: atletaRanking.marca,
+            marcaFormatada: formatMarca(atletaRanking.ranking.tipus, atletaRanking.marca),
             usuariId: atletaRanking.usuari.id,
             rankingId: atletaRanking.ranking.id,
             createdAt: atletaRanking.createdAt.toISOString(),
@@ -42,12 +52,38 @@ export class AtletaRankingService implements IAtletaRankingService {
         };
     }
 
-    private parseDate(value: string): Date {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) {
+    // La data de la marca és una data sense hora (AAAA-MM-DD) i no pot ser
+    // posterior a avui.
+    private mapToListDTO(atleta: AtletaRankingWithListRelations, isAdmin: boolean): AtletaRankingListResponseDTO {
+        return {
+            id: atleta.id,
+            usuariId: atleta.usuari.id,
+            // El número de soci només es mostra als administradors: els altres
+            // usuaris del club només veuen el nom complet de l'atleta.
+            numeroSoci: isAdmin ? atleta.usuari.numeroSoci : null,
+            nom: atleta.usuari.nom,
+            cognom1: atleta.usuari.cognom1,
+            cognom2: atleta.usuari.cognom2,
+            localitatMarca: atleta.localitatMarca,
+            dataMarca: atleta.dataMarca.toISOString(),
+            marca: atleta.marca,
+            marcaFormatada: formatMarca(atleta.ranking.tipus, atleta.marca),
+            rankingId: atleta.ranking.id,
+        };
+    }
+
+    private parseDataMarca(value: string): Date {
+        const data = (value ?? '').trim();
+        const dia = data.includes('T') ? data.slice(0, 10) : data;
+
+        if (!isValidDateOnly(dia)) {
             throw new Error('La data de la marca no té un format vàlid.');
         }
-        return date;
+        if (dia > todayInAppTimeZone()) {
+            throw new Error('La data de la marca no pot ser posterior a avui.');
+        }
+
+        return new Date(dia);
     }
 
     private isCompetitiveCategory(tipus: TCategoria): boolean {
@@ -62,7 +98,7 @@ export class AtletaRankingService implements IAtletaRankingService {
         return index;
     }
 
-    private async validateCreate(dto: CreateAtletaRankingDTO): Promise<void> {
+    private async validateCreate(dto: CreateAtletaRankingDTO): Promise<{ marca: number }> {
         if (!dto.usuariId?.trim()) {
             throw new Error('L\'usuari és obligatori.');
         }
@@ -75,14 +111,14 @@ export class AtletaRankingService implements IAtletaRankingService {
         if (!dto.dataMarca?.trim()) {
             throw new Error('La data de la marca és obligatòria.');
         }
-        if (!dto.marca?.trim()) {
-            throw new Error('La marca és obligatòria.');
-        }
 
         const ranking = await this.rankingRepository.findById(dto.rankingId);
         if (!ranking) {
             throw new Error('El ranking no existeix.');
         }
+
+        // La marca es tradueix segons el tipus de la prova del ranking.
+        const marca = parseMarca(ranking.tipus, dto.marca);
 
         const usuari = await this.usuariRepository.findById(dto.usuariId);
         if (!usuari) {
@@ -120,15 +156,17 @@ export class AtletaRankingService implements IAtletaRankingService {
         if (alreadyExists) {
             throw new Error('L\'usuari ja està inscrit en aquest ranking.');
         }
+
+        return { marca };
     }
 
     async create(dto: CreateAtletaRankingDTO): Promise<AtletaRankingResponseDTO> {
-        await this.validateCreate(dto);
+        const { marca } = await this.validateCreate(dto);
 
         const input: Prisma.AtletaRankingCreateInput = {
             localitatMarca: dto.localitatMarca.trim(),
-            dataMarca: this.parseDate(dto.dataMarca),
-            marca: dto.marca.trim(),
+            dataMarca: this.parseDataMarca(dto.dataMarca),
+            marca,
             usuari: { connect: { id: dto.usuariId } },
             ranking: { connect: { id: dto.rankingId } },
         };
@@ -136,8 +174,63 @@ export class AtletaRankingService implements IAtletaRankingService {
         return this.mapToDTO(await this.repository.create(input));
     }
 
+    // Els atletes d'un ranking, paginats i filtrats. L'ordre depèn del tipus de
+    // la prova del ranking.
+    async obtenirAtletaRankingsPaginats(params: {
+        limit: number;
+        cursor?: string | undefined;
+        filters: AtletaRankingsPaginatsFiltersDTO;
+        isAdmin?: boolean;
+    }): Promise<PaginatedAtletaRankingsResponseDTO> {
+        // El ranking és necessari: sense ell no es sap l'ordre de les marques.
+        if (!params.filters.rankingId) {
+            throw new Error('Cal indicar el ranking dels atletes.');
+        }
+
+        const ranking = await this.rankingRepository.findById(params.filters.rankingId);
+        if (!ranking) {
+            throw new Error('El ranking no existeix.');
+        }
+
+        const where = buildAtletaRankingWhere(params.filters);
+
+        let cursor = undefined;
+        if (params.cursor) {
+            const decoded = decodeAtletaCursor(params.cursor);
+            // Un cursor amb un format invàlid o que ja no forma part del filtre
+            // es tradueix a HTTP 400 perquè el client reiniciï la llista.
+            if (!decoded || !(await this.repository.cursorExists(where, decoded))) {
+                throw new InvalidCursorError();
+            }
+            cursor = decoded;
+        }
+
+        const { items, nextCursor } = await this.repository.findPaginated({
+            limit: params.limit,
+            cursor,
+            where,
+            direccio: direccioOrden(ranking.tipus),
+        });
+
+        const total = await this.repository.count(where);
+
+        return {
+            data: items.map((atleta) => this.mapToListDTO(atleta, params.isAdmin === true)),
+            nextCursor,
+            total,
+        };
+    }
+
     async getByRankingId(rankingId: string): Promise<AtletaRankingResponseDTO[]> {
-        const atletes = await this.repository.findByRankingId(rankingId);
+        const ranking = await this.rankingRepository.findById(rankingId);
+        if (!ranking) {
+            throw new Error('El ranking no existeix.');
+        }
+
+        // Els atletes s'ordenen segons el tipus de la prova: a les curses el
+        // millor temps és el més petit i a la resta el millor resultat és el
+        // més gran.
+        const atletes = await this.repository.findByRankingId(rankingId, direccioOrden(ranking.tipus));
         return atletes.map((atleta) => this.mapToDTO(atleta));
     }
 
@@ -155,13 +248,10 @@ export class AtletaRankingService implements IAtletaRankingService {
             data.localitatMarca = dto.localitatMarca.trim();
         }
         if (dto.dataMarca !== undefined) {
-            data.dataMarca = this.parseDate(dto.dataMarca);
+            data.dataMarca = this.parseDataMarca(dto.dataMarca);
         }
         if (dto.marca !== undefined) {
-            if (!dto.marca.trim()) {
-                throw new Error('La marca no pot estar buida.');
-            }
-            data.marca = dto.marca.trim();
+            data.marca = parseMarca(existing.ranking.tipus, dto.marca);
         }
 
         return this.mapToDTO(await this.repository.update(id, data));

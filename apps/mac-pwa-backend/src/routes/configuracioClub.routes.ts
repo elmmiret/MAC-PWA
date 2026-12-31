@@ -31,6 +31,27 @@ router.get('/', ...adminOnly, (req, res) => controller.get(req, res));
 
 /**
  * @swagger
+ * /api/configuracioClub/logotip:
+ *   get:
+ *     summary: Obté el logotip del club
+ *     description: >
+ *       El logotip es mostra al sidebar a tots els usuaris i a la pantalla
+ *       d'inici de sessió, on encara no hi ha sessió: per això aquest
+ *       endpoint és públic (a diferència de la resta de la configuració, que
+ *       és el creditor SEPA del club i requereix permisos d'administrador).
+ *     tags: [Configuració]
+ *     responses:
+ *       200:
+ *         description: Logotip del club
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LogotipClubResponseDTO'
+ */
+router.get('/logotip', (req, res) => controller.getLogotip(req, res));
+
+/**
+ * @swagger
  * /api/configuracioClub:
  *   put:
  *     summary: Crea o actualitza la configuració SEPA del club

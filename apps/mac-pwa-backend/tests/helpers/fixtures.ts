@@ -10,7 +10,15 @@
 // d'ajustar abans (vegeu la preparació de la base de dades de proves més
 // avall).
 import type { prisma } from '../../src/config/prisma.js';
-import type { DiesSetmana, Prisma, TCategoria, TEstat, TMetodePagament, TQuota } from '@prisma/client';
+import type {
+    DiesSetmana,
+    Prisma,
+    TCategoria,
+    TEstat,
+    TMetodePagament,
+    TProva,
+    TQuota,
+} from '@prisma/client';
 
 export type PrismaDeProves = typeof prisma;
 
@@ -203,6 +211,72 @@ export async function creaUsuari(prisma: PrismaDeProves, dades: DadesUsuari) {
     });
 }
 
+export interface DadesProva {
+    id: string;
+    nom: string;
+    tipus?: TProva;
+}
+
+// Crea una prova. Per defecte és una prova de curses de pista.
+export async function creaProva(prisma: PrismaDeProves, dades: DadesProva) {
+    return prisma.prova.create({
+        data: {
+            id: dades.id,
+            nom: dades.nom,
+            tipus: dades.tipus ?? 'CURSES_PISTA',
+        },
+    });
+}
+
+export interface DadesRanking {
+    id: string;
+    nom: string;
+    sexe?: 'M' | 'F';
+    tipus?: TProva;
+    provaId: string;
+    categoriaId: string;
+}
+
+// Crea un ranking. El tipus, per defecte, és el de la prova.
+export async function creaRanking(prisma: PrismaDeProves, dades: DadesRanking) {
+    const tipus = dades.tipus ?? (await prisma.prova.findUnique({ where: { id: dades.provaId } }))?.tipus;
+
+    return prisma.ranking.create({
+        data: {
+            id: dades.id,
+            nom: dades.nom,
+            sexe: dades.sexe ?? 'M',
+            tipus: tipus ?? 'CURSES_PISTA',
+            provaId: dades.provaId,
+            categoriaId: dades.categoriaId,
+        },
+    });
+}
+
+export interface DadesAtletaRanking {
+    id: string;
+    usuariId: string;
+    rankingId: string;
+    localitatMarca?: string;
+    dataMarca?: string;
+    // Marca en valor canònic (centisegundos, centímetres o punts).
+    marca?: number;
+}
+
+// Crea un AtletaRanking. Per defecte és una marca de 1'23"45 (8345).
+export async function creaAtletaRanking(prisma: PrismaDeProves, dades: DadesAtletaRanking) {
+    return prisma.atletaRanking.create({
+        data: {
+            id: dades.id,
+            usuariId: dades.usuariId,
+            rankingId: dades.rankingId,
+            localitatMarca: dades.localitatMarca ?? 'Girona',
+            dataMarca: new Date(dades.dataMarca ?? '2026-11-15'),
+            marca: dades.marca ?? 8345,
+        },
+    });
+}
+
 export interface DadesPagament {
     id: string;
     usuariId: string;
@@ -243,6 +317,30 @@ export async function creaPagament(prisma: PrismaDeProves, dades: DadesPagament)
     });
 }
 
+export interface DadesNoticia {
+    id: string;
+    titol: string;
+    text?: string;
+    portada?: string | null;
+    imatges?: string[];
+    // Data de creació (per provar l'ordre i el filtre per data).
+    createdAt?: string;
+}
+
+// Crea una notícia. Per defecte és una notícia sense imatges.
+export async function creaNoticia(prisma: PrismaDeProves, dades: DadesNoticia) {
+    return prisma.noticia.create({
+        data: {
+            id: dades.id,
+            titol: dades.titol,
+            text: dades.text ?? `Text de la notícia «${dades.titol}».`,
+            portada: dades.portada ?? null,
+            imatges: dades.imatges ?? [],
+            ...(dades.createdAt ? { createdAt: new Date(dades.createdAt) } : {}),
+        },
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Neteja
 // ---------------------------------------------------------------------------
@@ -266,8 +364,18 @@ export interface RegistresANetejar {
     tipusCategoria?: string[];
     // Ids de les proves que s'han d'esborrar.
     proves?: string[];
+    // Noms de les proves que s'han d'esborrar. Serveix per netejar les proves
+    // que crea el propi servei, que no tenen un id conegut.
+    nomsProva?: string[];
+    // Ids dels AtletaRanking que s'han d'esborrar.
+    atletaRankings?: string[];
     // Si és cert, s'esborra la configuració SEPA del club (n'hi ha només una).
     configuracioClub?: boolean;
+    // Ids de les notícies que s'han d'esborrar.
+    noticies?: string[];
+    // Esborra les notícies el títol dels quals comenci per aquest prefix. Serveix
+    // per netejar les notícies que crea el propi servei, que no tenen un id conegut.
+    prefixTitolNoticia?: string;
 }
 
 // Esborra els registres de les proves. L'ordre importa: s'esborren primer els
@@ -342,9 +450,19 @@ export async function neteja(prisma: PrismaDeProves, registres: RegistresANeteja
         await prisma.quotaConfig.deleteMany({ where: { id: { in: registres.quotes } } });
     }
 
+    // Els atletes dels rankings s'esborren en cascada amb el ranking, però
+    // també es poden netejar pel seu id.
+    if (registres.atletaRankings && registres.atletaRankings.length > 0) {
+        await prisma.atletaRanking.deleteMany({ where: { id: { in: registres.atletaRankings } } });
+    }
+
     // Les proves depenen dels rankings: s'esborren després.
     if (registres.proves && registres.proves.length > 0) {
         await prisma.prova.deleteMany({ where: { id: { in: registres.proves } } });
+    }
+
+    if (registres.nomsProva && registres.nomsProva.length > 0) {
+        await prisma.prova.deleteMany({ where: { nom: { in: registres.nomsProva } } });
     }
 
     if (condicionsCategoria.length > 0) {
@@ -353,5 +471,17 @@ export async function neteja(prisma: PrismaDeProves, registres: RegistresANeteja
 
     if (registres.configuracioClub) {
         await prisma.configuracioClub.deleteMany();
+    }
+
+    // Les notícies no tenen relacions amb altres registres: es poden esborrar
+    // directament.
+    if (registres.noticies && registres.noticies.length > 0) {
+        await prisma.noticia.deleteMany({ where: { id: { in: registres.noticies } } });
+    }
+
+    if (registres.prefixTitolNoticia) {
+        await prisma.noticia.deleteMany({
+            where: { titol: { startsWith: registres.prefixTitolNoticia } },
+        });
     }
 }

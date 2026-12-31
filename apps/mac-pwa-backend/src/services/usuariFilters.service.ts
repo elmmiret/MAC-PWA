@@ -14,6 +14,7 @@ type SimpleFilterParam =
     | 'categoriaId'
     | 'cerca'
     | 'numeroSoci'
+    | 'numeroSociCerca'
     | 'entrenador'
     | 'senseCategoria'
     | 'email'
@@ -29,6 +30,7 @@ const SIMPLE_FILTERS: { param: SimpleFilterParam; build: (raw: string) => Prisma
     { param: 'categoriaId', build: buildCategoriaFilter },
     { param: 'cerca', build: buildCercaFilter },
     { param: 'numeroSoci', build: buildNumeroSociFilter },
+    { param: 'numeroSociCerca', build: buildNumeroSociCercaFilter },
     { param: 'entrenador', build: buildEntrenadorFilter },
     { param: 'senseCategoria', build: buildSenseCategoriaFilter },
     { param: 'email', build: buildEmailFilter },
@@ -128,6 +130,14 @@ function buildNumeroSociFilter(raw: string): Prisma.UsuariWhereInput {
     return { numeroSoci: { equals: escapeLike(raw), mode: 'insensitive' } };
 }
 
+// Cerca parcial al número de soci: la cadena ha d'aparèixer dins del número,
+// de manera que «1» troba el «1», el «11» i el «201» (a diferència del filtre
+// exacte, que només trobaria el «1»). Els comodins de SQL s'escapen perquè un
+// «_» es tracti com un caràcter literal.
+function buildNumeroSociCercaFilter(raw: string): Prisma.UsuariWhereInput {
+    return { numeroSoci: { contains: escapeLike(raw), mode: 'insensitive' } };
+}
+
 // Condició de rang per a un camp de data: inici i fi són opcionals i independents.
 function buildDateRangeCondition(
     field: DateField,
@@ -187,6 +197,14 @@ export function parseUsuariFilters(query: Record<string, unknown>): UsuarisPagin
             throw new InvalidFilterError(`El número de soci és massa llarg (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
         }
         filters.numeroSoci = numeroSoci;
+    }
+
+    const numeroSociCerca = getRawValue(query, 'numeroSociCerca');
+    if (numeroSociCerca) {
+        if (numeroSociCerca.length > MAX_SEARCH_LENGTH) {
+            throw new InvalidFilterError(`La cerca del número de soci és massa llarga (màxim ${MAX_SEARCH_LENGTH} caràcters).`);
+        }
+        filters.numeroSociCerca = numeroSociCerca;
     }
 
     // L'estat d'administrador viu al claim de Firebase, no a la base de dades:

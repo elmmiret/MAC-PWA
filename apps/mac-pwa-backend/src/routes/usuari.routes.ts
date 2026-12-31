@@ -154,6 +154,16 @@ router.get('/allUsuaris', ...adminOnly, (req, res) => usuariController.getAll(re
  *           de manera que «2» no retorna ni el «12» ni el «22».
  *           És un filtre apart del de cerca, perquè aquí no hi ha cap solapament.
  *       - in: query
+ *         name: numeroSociCerca
+ *         required: false
+ *         schema:
+ *           type: string
+ *           maxLength: 100
+ *         description: >
+ *           Cerca parcial al número de soci: la cadena només ha d'aparèixer
+ *           dins del número («1» troba el «1», el «11» i el «201»).
+ *           És el filtre que fa servir l'administrador per triar un atleta.
+ *       - in: query
  *         name: entrenador
  *         required: false
  *         schema:

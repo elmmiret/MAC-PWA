@@ -23,6 +23,8 @@ export interface ConfiguracioClubResponseDTO {
     idCreditorFinal: string;
     // Valor de BtchBookg: false deixa els rebuts desglossats al compte.
     apuntamentAgrupat: boolean;
+    // URL del logotip del club (al Storage de Firebase). Pot ser null.
+    logotip: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -40,4 +42,13 @@ export interface UpdateConfiguracioClubDTO {
     nomCreditorFinal: string;
     idCreditorFinal: string;
     apuntamentAgrupat: boolean;
+    // URL del logotip del club. Opcional: si no s'envia, el logotip no canvia;
+    // si s'envia buit, el logotip s'esborra.
+    logotip?: string | null;
+}
+
+// El logotip del club: el mostra el sidebar a tots els usuaris.
+export interface LogotipClubResponseDTO {
+    // URL del logotip (pot ser null si el club encara no en té).
+    logotip: string | null;
 }

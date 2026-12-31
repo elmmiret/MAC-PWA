@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { NavItem } from './NavItem';
 import { LogoutIcon } from '../icons';
+import { ClubLogo } from '../club/ClubLogo';
 
 interface SidebarItem {
   to: string;
@@ -19,9 +20,7 @@ export function Sidebar({ items }: SidebarProps) {
   return (
     <aside className="fixed left-0 top-0 hidden h-screen w-64 flex-col bg-brand-500 text-white md:flex">
       <div className="flex h-16 items-center gap-3 border-b border-brand-600 px-6">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500 text-brand-500">
-          <span className="text-lg font-black">M</span>
-        </div>
+        <ClubLogo />
         <div>
           <p className="text-sm font-bold leading-tight">MAC</p>
           <p className="text-xs text-brand-200">Portal del club</p>

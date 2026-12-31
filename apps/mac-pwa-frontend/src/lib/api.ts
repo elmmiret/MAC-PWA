@@ -81,7 +81,13 @@ export async function apiFetch(
   }
 
   if (response.status === 401) {
-    await signOut(firebaseAuth).catch(() => undefined);
+    // Només una petició que portava token pot expirar la sessió. Un 401 d'una
+    // petició sense token (per exemple un endpoint públic consultat mentre la
+    // sessió encara no s'ha restaurat) no ha de desconnectar l'usuari: si no,
+    // una simple recàrrega de la pàgina el faria tornar a iniciar sessió.
+    if (token) {
+      await signOut(firebaseAuth).catch(() => undefined);
+    }
     throw new ApiError('Sessió caducada. Torna a iniciar sessió.', 401);
   }
 
@@ -118,6 +124,16 @@ export async function apiPost<T>(input: RequestInfo | URL, body: unknown): Promi
   const response = await apiFetch(input, {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+  return parseJson<T>(response);
+}
+
+// Enviam un formulari multipart (per exemple, una imatge). El navegador posa
+// el Content-Type amb el límit de les parts, així que no s'ha de posar a mà.
+export async function apiPostForm<T>(input: RequestInfo | URL, form: FormData): Promise<T> {
+  const response = await apiFetch(input, {
+    method: 'POST',
+    body: form,
   });
   return parseJson<T>(response);
 }

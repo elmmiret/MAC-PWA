@@ -147,7 +147,8 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
 
             {pagaments.length > 0 ? (
               <>
-                <div className="overflow-x-auto rounded-2xl border border-brand-100">
+                {/* Taula (escriptori). */}
+                <div className="hidden overflow-x-auto rounded-2xl border border-brand-100 xl:block">
                   <table className="w-full min-w-[30rem] text-left text-sm">
                     <caption className="sr-only">Rebuts de la remesa</caption>
                     <TableHeader>
@@ -186,6 +187,37 @@ export function RemesaDetallDialog({ remesaId, onClose }: RemesaDetallDialogProp
                     </tbody>
                   </table>
                 </div>
+
+                {/* Targetes (mòbil): les mateixes dades, en columnes apilades. */}
+                <ul className="space-y-3 xl:hidden">
+                  {pagaments.map((pagament) => (
+                    <li key={pagament.id} className="rounded-2xl border border-brand-100 bg-surface p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="break-words font-semibold text-text">
+                            {pagament.usuariNumeroSoci ?? pagament.usuariEmail}
+                          </p>
+                          {pagament.usuariNom ? (
+                            <p className="break-words text-xs text-text-secondary">{pagament.usuariNom}</p>
+                          ) : null}
+                        </div>
+                        <p className="shrink-0 font-semibold tabular-nums text-text">
+                          {formatCurrency(pagament.preu)}
+                        </p>
+                      </div>
+                      <p className="mt-2 break-words text-sm text-text-secondary">{pagament.concepte}</p>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2">
+                          <PagamentStatusIcon estat={pagament.estat} className="h-5 w-5" />
+                          {pagament.motiuRetorn ? (
+                            <span className="text-xs text-text-secondary">{pagament.motiuRetorn}</span>
+                          ) : null}
+                        </span>
+                        <span className="font-mono text-xs text-text-secondary">{pagament.idExtremAExtrem}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
 
                 <PagamentsPagination
                   sentinelRef={sentinelRef}

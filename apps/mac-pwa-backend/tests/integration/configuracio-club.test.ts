@@ -116,6 +116,37 @@ describe('Configuració SEPA del club', { skip: hiHaBaseDeDadesDeProves ? false 
         );
     });
 
+    it('desa el logotip del club i el retorna a tothom', async () => {
+        const logotip = 'https://firebasestorage.googleapis.com/v0/b/bucket/o/club%2Flogotip.png?alt=media';
+
+        const configuracio = await service.update({ ...CONFIGURACIO, logotip });
+
+        assert.equal(configuracio.logotip, logotip);
+        assert.equal(await service.getLogotip(), logotip);
+    });
+
+    it('no toca el logotip si no s\'envia i el pot treure', async () => {
+        const logotip = 'https://firebasestorage.googleapis.com/v0/b/bucket/o/club%2Flogotip.png?alt=media';
+
+        await service.update({ ...CONFIGURACIO, logotip });
+
+        // Sense logotip al body, el logotip es queda.
+        const senseCanvi = await service.update({ ...CONFIGURACIO });
+        assert.equal(senseCanvi.logotip, logotip);
+
+        // Amb el logotip buit, s'esborra.
+        const senseLogotip = await service.update({ ...CONFIGURACIO, logotip: null });
+        assert.equal(senseLogotip.logotip, null);
+        assert.equal(await service.getLogotip(), null);
+    });
+
+    it('rebutja un logotip que no sigui una URL', async () => {
+        await assert.rejects(
+            () => service.update({ ...CONFIGURACIO, logotip: 'no és una url' }),
+            /El logotip ha de ser una URL/,
+        );
+    });
+
     it('rebutja els textos que superen la longitud màxima', async () => {
         await assert.rejects(
             () => service.update({ ...CONFIGURACIO, nomPresentador: 'x'.repeat(71) }),

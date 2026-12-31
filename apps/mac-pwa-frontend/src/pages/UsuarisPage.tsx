@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CategoriaResponseDTO, PaginatedUsuarisResponseDTO, UsuariResponseDTO } from 'shared';
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { PAGE_SIZE, useInfiniteList } from '../hooks/useInfiniteList';
 import { getUsuariDisplayName } from '../lib/usuari';
 import { invalidateUsuarisDependents } from '../lib/queryClient';
 import {
@@ -38,14 +39,7 @@ import { UsuarisFilters } from '../components/usuaris/UsuarisFilters';
 import { TableHeader } from '../components/ui/TableHeader';
 import { DeleteIconButton } from '../components/ui/DeleteIconButton';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-
-// Nombre d'usuaris que es demanen per pàgina.
-const USUARIS_PAGE_SIZE = 10;
-
-// Les pàgines carregades es conserven en memòria per no tornar-les a demanar
-// quan l'usuari torna a fer scroll cap amunt.
-const USUARIS_STALE_TIME_MS = 5 * 60 * 1000;
-const USUARIS_GC_TIME_MS = 30 * 60 * 1000;
+import { InfiniteListPagination } from '../components/ui/InfiniteListPagination';
 
 interface SelectedUsuari {
   usuari: UsuariResponseDTO;
@@ -67,6 +61,10 @@ export function UsuarisPage() {
   // L'usuari acabat de registrar: s'obre el seu diàleg d'edició per completar
   // les dades que falten i s'avisa si no acaba visible a la llista.
   const [registeredUsuari, setRegisteredUsuari] = useState<UsuariResponseDTO | null>(null);
+  // Cert: s'estan carregant les pàgines de la llista perquè l'usuari
+  // registrat hi aparegui. Mentre es carrega, no s'avisa (evita un avís que
+  // apareix i desapareix).
+  const [isCarregantRegistrat, setIsCarregantRegistrat] = useState(false);
   // L'id de l'usuari l'avís del diàleg («usuari registrat»): només hi és fins
   // que el diàleg es tanca o les dades es desen.
   const [noticeUsuariId, setNoticeUsuariId] = useState<string | null>(null);
@@ -102,22 +100,16 @@ export function UsuarisPage() {
     [filters, cercaDebounced, numeroSociDebounced, emailDebounced],
   );
 
-  const usuarisQueryKey = ['usuaris', 'infinite', user?.id, queryFilters] as const;
+  const usuarisQueryKey = useMemo(
+    () => ['usuaris', 'infinite', user?.id, queryFilters] as const,
+    [user?.id, queryFilters],
+  );
 
-  const usuarisQuery = useInfiniteQuery({
+  const usuarisQuery = useInfiniteList<UsuariResponseDTO>({
     queryKey: usuarisQueryKey,
-    queryFn: ({ pageParam }) =>
-      apiGet<PaginatedUsuarisResponseDTO>(
-        `/usuaris/allUsuaris/paginated${buildUsuarisApiQuery(queryFilters, USUARIS_PAGE_SIZE)}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    endpoint: '/usuaris/allUsuaris/paginated',
+    params: buildUsuarisApiQuery(queryFilters, PAGE_SIZE),
     enabled: user?.admin === true,
-    staleTime: USUARIS_STALE_TIME_MS,
-    gcTime: USUARIS_GC_TIME_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
   });
 
   const categoriesQuery = useQuery({
@@ -126,11 +118,9 @@ export function UsuarisPage() {
     enabled: user?.admin === true,
   });
 
-  const usuaris = useMemo(
-    () => usuarisQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [usuarisQuery.data],
-  );
-  const total = usuarisQuery.data?.pages[0]?.total ?? 0;
+  const { loadUntilFound } = usuarisQuery;
+  const usuaris = usuarisQuery.items;
+  const total = usuarisQuery.total;
 
   // L'usuari acabat de registrar pot no ser a les pàgines carregades: la llista
   // es pagina pel número de soci (ordre ascendent) i els filtres poden
@@ -225,27 +215,7 @@ export function UsuarisPage() {
     });
   }
 
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = usuarisQuery;
-
-  // Carrega la pàgina següent quan el sentinel entra a la zona visible.
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          void fetchNextPage();
-        }
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, sentinelRef } = usuarisQuery;
 
   // Elimina un usuari. La fila desaparece de la lista al instante (actualización
   // optimista) y después se vuelve a pedir al servidor para confirmar el cambio.
@@ -407,6 +377,56 @@ export function UsuarisPage() {
     void invalidateUsuarisDependents();
   }
 
+  // L’usuari registrat ha d’aparèixer a la llista quan els filtres ho
+  // permeten. Cada cop que canvien els filtres, la llista torna a la primera
+  // pàgina de la nova combinació, de manera que cal tornar a carregar les
+  // pàgines fins que l’usuari hi aparegui.
+  //
+  // Primer es pregunta al backend si l’usuari coincideix amb els filtres
+  // actuals (una petició, amb el mateix filtre però amb el número de soci
+  // exacte): si no hi coincideix, no cal carregar res i l’avís explica que
+  // no apareixerà.
+  useEffect(() => {
+    if (!registeredUsuari) return;
+
+    let cancelat = false;
+
+    void (async () => {
+      try {
+        const coincideix = await elUsuariCoincideixAmbElsFiltres(registeredUsuari, queryFilters);
+        if (cancelat || !coincideix) return;
+
+        setIsCarregantRegistrat(true);
+        await loadUntilFound((row) => row.id === registeredUsuari.id);
+      } catch {
+        // Si la comprovació falla, es deixa estar: l’avís continua donant les
+        // opcions.
+      } finally {
+        if (!cancelat) setIsCarregantRegistrat(false);
+      }
+    })();
+
+    return () => {
+      cancelat = true;
+    };
+  }, [registeredUsuari, queryFilters, loadUntilFound]);
+
+  // Comprova si un usuari coincideix amb els filtres actuals: es demana al
+  // backend amb els mateixos filtres però amb el número de soci exacte, de
+  // manera que la resposta només el pot contenir si hi coincideix.
+  async function elUsuariCoincideixAmbElsFiltres(
+    usuari: UsuariResponseDTO,
+    filtres: UsuarisFiltersState,
+  ): Promise<boolean> {
+    if (!usuari.numeroSoci) return false;
+
+    const resposta = await apiGet<PaginatedUsuarisResponseDTO>(
+      `${buildUsuarisApiQuery(filtres, 1)}&numeroSoci=${encodeURIComponent(usuari.numeroSoci)}`,
+    );
+
+    return (resposta.data ?? []).some((fila) => fila.id === usuari.id);
+  }
+
   // Registra un usuari nou: es tanca el diàleg de registre, s'obre el diàleg
   // d'edició del nou usuari (per completar les dades que falten) i es refresca
   // la llista, que ha de mostrar el comptador correcte.
@@ -417,6 +437,11 @@ export function UsuarisPage() {
     setSelected({ usuari, mode: 'edit' });
     setActionMessage(`S’ha registrat l’usuari ${usuari.numeroSoci ?? usuari.emailPrincipal}.`);
     clearSelection();
+
+    // Es refresquen les llistes que depenen dels usuaris (comptadors de
+    // categories, pagaments i rankings). La llista d’usuaris la torna a
+    // carregar l’efecte que es queda amb l’usuari registrat, de manera que
+    // aparegui a la llista quan els filtres ho permetin.
     void invalidateUsuarisDependents();
   }
 
@@ -576,7 +601,7 @@ export function UsuarisPage() {
         </p>
       ) : null}
 
-      {registeredUsuari && !registeredVisible ? (
+      {registeredUsuari && !registeredVisible && !isCarregantRegistrat ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
           <p className="text-sm font-medium text-amber-900">
             L’usuari {registeredUsuari.numeroSoci ?? registeredUsuari.emailPrincipal} no apareix a la llista: no
@@ -822,41 +847,14 @@ export function UsuarisPage() {
             })}
           </ul>
 
-          <div className="space-y-3">
-            {/* Sentinel: marca el final de la llista per carregar la pàgina següent. */}
-            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
-            <p role="status" aria-live="polite" className="sr-only">
-              {isFetchingNextPage ? 'S’estan carregant més usuaris…' : ''}
-            </p>
-
-            {isFetchingNextPage ? (
-              <LoadingSkeleton rows={2} label="Carregant més usuaris…" />
-            ) : null}
-
-            {usuarisQuery.isFetchNextPageError ? (
-              <QueryError
-                message="No s’han pogut carregar més usuaris. Torna-ho a provar per continuar la llista."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !usuarisQuery.isFetchNextPageError ? (
-              <button
-                type="button"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-4 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isFetchingNextPage ? 'Carregant…' : 'Carrega més usuaris'}
-              </button>
-            ) : null}
-
-            {!hasNextPage ? (
-              <p className="text-center text-sm text-text-secondary">Has arribat al final de la llista.</p>
-            ) : null}
-          </div>
+          <InfiniteListPagination
+            sentinelRef={sentinelRef}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={usuarisQuery.isFetchNextPageError}
+            onLoadMore={() => void fetchNextPage()}
+            entity="usuaris"
+          />
         </>
       ) : null}
 

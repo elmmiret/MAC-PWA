@@ -1,14 +1,43 @@
+import 'dotenv/config';
 import { createRequire } from 'module';
-import { JWT, type JWTOptions } from 'google-auth-library';
+import { GoogleAuth as JWTGoogleAuth, JWT, type JWTOptions } from 'google-auth-library';
 
 const require = createRequire(import.meta.url);
 
 const appModule = require('firebase-admin/app');
 const authModule = require('firebase-admin/auth');
 
+/**
+ * Carrega el compte de servei de Firebase.
+ *
+ * En producció el JSON arriba en la variable d'entorn
+ * `FIREBASE_SERVICE_ACCOUNT` (el fitxer no hi és: no es versiona, per
+ * seguretat). En el desenvolupament local es llegeix del fitxer
+ * `firebase-service-account.json`.
+ *
+ * El fitxer tampoc serviria amb el codi compilat: la ruta relativa es
+ * resol des de `dist/src/config/`, no des de l'arrel del paquet.
+ */
+function carregaServiceAccount(): ServiceAccountJson {
+    const desDeEntorn = process.env.FIREBASE_SERVICE_ACCOUNT;
+
+    if (desDeEntorn && desDeEntorn.trim() !== '') {
+        return JSON.parse(desDeEntorn) as ServiceAccountJson;
+    }
+
+    try {
+        const serviceAccountModule = require('../../firebase-service-account.json');
+        return (serviceAccountModule.default || serviceAccountModule) as ServiceAccountJson;
+    } catch {
+        throw new Error(
+            'No s\'ha trobat el compte de servei de Firebase. Defineix la variable ' +
+            'FIREBASE_SERVICE_ACCOUNT amb el JSON del compte de servei.',
+        );
+    }
+}
+
 // Carregar les credencials
-const serviceAccountModule = require('../../firebase-service-account.json');
-const serviceAccount = (serviceAccountModule.default || serviceAccountModule) as ServiceAccountJson;
+const serviceAccount = carregaServiceAccount();
 
 // El contingut del fitxer de compte de servei de Firebase.
 interface ServiceAccountJson {
@@ -61,7 +90,27 @@ credential.getGoogleAuth = () => ({
     getAccessToken: async () => (await jwt.getAccessToken()).token,
 });
 
-const firebaseApp = appModule.getApps().length
+/** L'identificador del projecte de Firebase (del compte de servei). */
+export const firebaseProjectId = serviceAccount.project_id ?? '';
+
+/**
+ * El client JWT del compte de servei.
+ *
+ * S'exporta perquè el client de Storage (@google-cloud/storage) el pugui
+ * reutilitzar: així no ha de crear el seu propi `GoogleAuth` amb l'opció
+ * obsoleta `credentials`, que fa escriure un avís de depreciació a la consola.
+ */
+export const serviceAccountJwt = jwt;
+
+/**
+ * El client d'autenticació de Google amb el JWT del compte de servei.
+ *
+ * `GoogleAuth` sense l'opció `credentials`: el client JWT (que signa localment)
+ * és el que s'encarrega del token d'accés.
+ */
+export const googleAuthClient = new JWTGoogleAuth({ authClient: jwt, projectId: firebaseProjectId });
+
+export const firebaseApp = appModule.getApps().length
     ? appModule.getApp()
     : appModule.initializeApp({
         credential,

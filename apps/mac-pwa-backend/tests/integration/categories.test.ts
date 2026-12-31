@@ -305,12 +305,15 @@ describe('Esborrat de categories', { skip: hiHaBaseDeDadesDeProves ? false : MOT
     it('no elimina una categoria que té rankings associats', async () => {
         // La prova i el ranking només són resistència: el que es comprova és la
         // regla de la categoria.
-        const prova = await prisma.prova.create({ data: { id: PROVA, nom: 'Prova de prova' } });
+        const prova = await prisma.prova.create({
+            data: { id: PROVA, nom: 'Prova de prova', tipus: 'CURSES_PISTA' },
+        });
         await prisma.ranking.create({
             data: {
                 id: RANKING,
                 nom: 'Ranking de bloqueig',
                 sexe: 'M',
+                tipus: 'CURSES_PISTA',
                 provaId: prova.id,
                 categoriaId: CATEGORIA,
             },

@@ -2,7 +2,6 @@ import { useAuth } from '../hooks/useAuth';
 import { getUsuariDisplayName } from '../lib/usuari';
 import { UsuariAvatar } from '../components/usuaris/UsuariAvatar';
 import { UsuariDetails } from '../components/usuaris/UsuariDetails';
-import { FirebaseTokenPanel } from '../components/usuaris/FirebaseTokenPanel';
 
 export function ProfilePage() {
   const { user } = useAuth();
@@ -26,8 +25,6 @@ export function ProfilePage() {
         </div>
         <UsuariDetails usuari={user} />
       </div>
-
-      <FirebaseTokenPanel userId={user.id} />
     </div>
   );
 }

@@ -24,7 +24,29 @@ export async function invalidateUsuarisDependents(): Promise<void> {
     queryClient.invalidateQueries({ queryKey: ['categories'], refetchType: 'all' }),
     queryClient.invalidateQueries({ queryKey: ['pagaments'], refetchType: 'all' }),
     queryClient.invalidateQueries({ queryKey: ['rankings'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['atletaRankings'], refetchType: 'all' }),
   ]);
+}
+
+// Consultas que dependen de los rankings: la lista de rankings, la de sus
+// atletas y la de las pruebas. Cuando cambia un ranking (se crea, se renombra o
+// se borra) hay que refrescarlas todas: el número de atletas y el de rankings de
+// cada prueba se muestran en las listas.
+export async function invalidateRankingsDependents(): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['rankings'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['atletaRankings'], refetchType: 'all' }),
+    queryClient.invalidateQueries({ queryKey: ['provas'], refetchType: 'all' }),
+  ]);
+}
+
+// Consultas que dependen de las noticias: la lista de noticias y el detalle de
+// cada una. Cuando se crea, edita o borra una noticia hay que refrescarlas
+// todas: la lista muestra la portada y el número de imágenes, y el detalle
+// muestra el texto y las imágenes. El prefijo ['noticies'] cubre el detalle de
+// cualquier noticia, aunque su consulta no esté montada en ese momento.
+export async function invalidateNoticiesDependents(): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ['noticies'], refetchType: 'all' });
 }
 
 // Consultas que dependen de las remesas: la lista de remesas, el detalle (y la
