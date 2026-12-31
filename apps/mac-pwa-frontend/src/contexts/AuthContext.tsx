@@ -57,6 +57,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // és cert, l'aplicació no navega enlloc: el resultat del redirect encara s'ha
   // de llegir de la URL i una ruta nova esborraria els seus paràmetres.
   const [isCompletingRedirect, setIsCompletingRedirect] = useState(() => detectRedirectParams());
+  // Quan la finestra emergent de Google es tanca sola, es ofereix el
+  // redireccionament: així l'usuari sempre té una manera d'entrar.
+  const [showRedirectOption, setShowRedirectOption] = useState(false);
 
   useEffect(() => {
     // Intercanvia el token de Firebase per les dades de l'usuari del backend.
@@ -182,19 +185,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Qualsevol altre error (el navegador no deixa obrir la finestra, una
       // politíctica de privacitat, una extensió…) es resol amb el
       // redireccionament, que no depèn de cap finestra emergent.
-      if (!POPUP_CANCELLAT.includes(code)) {
-        try {
-          await signInWithRedirect(firebaseAuth, googleProvider);
-          return;
-        } catch (redirectReason) {
-          await signOut(firebaseAuth).catch(() => undefined);
-          setUser(null);
-          setError(redirectReason instanceof Error ? redirectReason.message : 'No s\'ha pogut iniciar sessió.');
-          setIsSigningIn(false);
-          return;
-        }
+      if (POPUP_CANCELLAT.includes(code)) {
+        setShowRedirectOption(true);
+        setError("La finestra de Google s'ha tancat. Pots continuar en aquesta pestanya.");
+        setIsSigningIn(false);
+        return;
       }
 
+      try {
+        await signInWithRedirect(firebaseAuth, googleProvider);
+      } catch (redirectReason) {
+        await signOut(firebaseAuth).catch(() => undefined);
+        setUser(null);
+        setError(redirectReason instanceof Error ? redirectReason.message : 'No s\'ha pogut iniciar sessió.');
+        setIsSigningIn(false);
+      }
+
+      await signOut(firebaseAuth).catch(() => undefined);
+      setUser(null);
+      setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
+      setIsSigningIn(false);
+    }
+  }, []);
+
+  const loginWithGoogleRedirect = useCallback(async () => {
+    setError(null);
+    setShowRedirectOption(false);
+    setIsSigningIn(true);
+
+    try {
+      await signInWithRedirect(firebaseAuth, googleProvider);
+    } catch (reason) {
       await signOut(firebaseAuth).catch(() => undefined);
       setUser(null);
       setError(reason instanceof Error ? reason.message : 'No s\'ha pogut iniciar sessió.');
@@ -219,10 +240,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isSigningIn,
     isCompletingRedirect,
     error,
+    showRedirectOption,
     loginWithGoogle,
+    loginWithGoogleRedirect,
     logout,
     clearError,
-  }), [user, isAdmin, isLoading, isSigningIn, isCompletingRedirect, error, loginWithGoogle, logout, clearError]);
+  }), [user, isAdmin, isLoading, isSigningIn, isCompletingRedirect, error, showRedirectOption, loginWithGoogle, loginWithGoogleRedirect, logout, clearError]);
 
   return (
     <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { ClubLogo } from '../components/club/ClubLogo';
 
 export function LoginPage() {
-  const { user, loginWithGoogle, isLoading, isSigningIn, error } = useAuth();
+  const { user, loginWithGoogle, loginWithGoogleRedirect, isLoading, isSigningIn, error, showRedirectOption } = useAuth();
 
   if (user && !isLoading) {
     return (
@@ -45,6 +45,16 @@ export function LoginPage() {
             S’està comprovant si ja tens una sessió oberta…
           </p>
         ) : null}
+
+        {showRedirectOption && !isSigningIn && (
+          <button
+            type="button"
+            onClick={loginWithGoogleRedirect}
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-brand-500 bg-white px-4 py-3 font-medium text-brand-500 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            Continua amb Google en aquesta pestanya
+          </button>
+        )}
 
         {error && (
           <p role="alert" aria-live="polite" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-center text-sm leading-6 text-red-800">
