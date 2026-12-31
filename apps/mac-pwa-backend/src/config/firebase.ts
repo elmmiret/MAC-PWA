@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { createRequire } from 'module';
 import { GoogleAuth as JWTGoogleAuth, JWT, type JWTOptions } from 'google-auth-library';
 
@@ -6,9 +7,37 @@ const require = createRequire(import.meta.url);
 const appModule = require('firebase-admin/app');
 const authModule = require('firebase-admin/auth');
 
+/**
+ * Carrega el compte de servei de Firebase.
+ *
+ * En producció el JSON arriba en la variable d'entorn
+ * `FIREBASE_SERVICE_ACCOUNT` (el fitxer no hi és: no es versiona, per
+ * seguretat). En el desenvolupament local es llegeix del fitxer
+ * `firebase-service-account.json`.
+ *
+ * El fitxer tampoc serviria amb el codi compilat: la ruta relativa es
+ * resol des de `dist/src/config/`, no des de l'arrel del paquet.
+ */
+function carregaServiceAccount(): ServiceAccountJson {
+    const desDeEntorn = process.env.FIREBASE_SERVICE_ACCOUNT;
+
+    if (desDeEntorn && desDeEntorn.trim() !== '') {
+        return JSON.parse(desDeEntorn) as ServiceAccountJson;
+    }
+
+    try {
+        const serviceAccountModule = require('../../firebase-service-account.json');
+        return (serviceAccountModule.default || serviceAccountModule) as ServiceAccountJson;
+    } catch {
+        throw new Error(
+            'No s\'ha trobat el compte de servei de Firebase. Defineix la variable ' +
+            'FIREBASE_SERVICE_ACCOUNT amb el JSON del compte de servei.',
+        );
+    }
+}
+
 // Carregar les credencials
-const serviceAccountModule = require('../../firebase-service-account.json');
-const serviceAccount = (serviceAccountModule.default || serviceAccountModule) as ServiceAccountJson;
+const serviceAccount = carregaServiceAccount();
 
 // El contingut del fitxer de compte de servei de Firebase.
 interface ServiceAccountJson {

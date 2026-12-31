@@ -25,6 +25,12 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 // La raíz apunta a la documentación de la API
 app.get('/', (_req, res) => res.redirect('/api-docs'));
 
+// Endpoint de salud: lo consulta la plataforma de hosting (Render, Koyeb…) para
+// saber si el servicio está vivo. Devuelve un 200 sin tocar la base de datos.
+app.get('/health', (_req, res) => {
+    res.status(200).json({ ok: true });
+});
+
 // Definició de les rutes de l'API
 app.use('/api/categories', categoriaRoutes);
 app.use('/api/quotaConfigs', quotaConfigRoutes);
@@ -40,7 +46,11 @@ app.use('/api/imatges', imatgeRoutes);
 app.use('/api/noticies', noticiaRoutes);
 
 
-app.listen(3000, () => {
-    console.log('Servidor funcionant a http://localhost:3000');
-    console.log('Documentació Swagger a http://localhost:3000/api-docs');
+// El port el fixa la plataforma de hosting (Render, Koyeb…): si no n'hi ha,
+// es fa servir el 3000 del desenvolupament local.
+const port = Number(process.env.PORT ?? 3000);
+
+app.listen(port, () => {
+    console.log(`Servidor funcionant al port ${port}`);
+    console.log(`Documentació Swagger a /api-docs`);
 });

@@ -922,6 +922,18 @@ const svg=fs.readFileSync(path.join(publicDir,'icon.svg'));
 "
 ```
 
+## Deployment (Vercel + Render)
+
+The project is deployed as **frontend on Vercel** and **backend + database on Render**. The changes that make it possible are already in the code:
+
+- **The backend reads the port from the environment** (`src/index.ts`): `process.env.PORT ?? 3000`, because Render/Koyeb set the port. It also exposes **`GET /health`** (a 200 without touching the database) for the platform's health check.
+- **The Firebase service account comes from the environment** (`src/config/firebase.ts`): the variable `FIREBASE_SERVICE_ACCOUNT` holds the whole service account JSON. The file `firebase-service-account.json` is only the fallback for local development (it is not versioned, and its relative path does not work in the compiled code).
+- **`npm run migrate`** (`apps/mac-pwa-backend`) runs `prisma migrate deploy`: it is the **pre-deploy command** of the Render service, so the schema is applied on every deploy.
+- **`vercel.json`** (at the root) holds the build of the frontend (`npm --prefix apps/mac-pwa-frontend run build`), the output directory (`apps/mac-pwa-frontend/dist`) and the **SPA rewrite**: every route that is not a file returns `index.html`, so the deep routes (`/noticies`, `/usuaris`…) work when they are opened directly.
+- The **environment variables** of the backend: `DATABASE_URL`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_SERVICE_ACCOUNT` (and `PORT`, which the platform sets). The **frontend**: `VITE_API_URL` (the public URL of the API) and the `VITE_FIREBASE_*` ones.
+- The **authorized domain** of the frontend must be added in the Firebase console (Authentication → Settings → Authorized domains), otherwise the Google sign-in fails with `auth/unauthorized-domain`.
+- The CORS is open (`app.use(cors())`), so the frontend can call the API from any domain ✅.
+
 ## Verification
 
 - For frontend changes, run `npm run lint` and `npm run build` in `mac-pwa-frontend/`.
