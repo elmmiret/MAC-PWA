@@ -47,6 +47,7 @@ From `mac-pwa-backend/`:
   - `projectId` and `serviceAccountId` are passed to `initializeApp()` explicitly: the token verifier needs the project id to check the token's audience (`payload.aud`) and the signer needs the service account email.
   - `google-auth-library` is a **direct dependency** of the backend (it was already installed as a transitive one of `firebase-admin`).
 - **Firebase Storage** (the images of the club: the news covers and the club's logo):
+  - The Storage client is **not** the one of firebase-admin (`getStorage()`): it builds its own `GoogleAuth` with the deprecated `credentials` option and the library writes a deprecation warning to the server console. `src/config/storage.ts` creates `@google-cloud/storage` directly with `googleAuthClient` (`src/config/firebase.ts`), a `GoogleAuth` that wraps the service account's `JWT` (no `credentials` option, so no warning). `@google-cloud/storage` is a **direct dependency** of the backend for this reason.
   - `src/config/storage.ts` resolves the bucket **lazily** (`getBucket()`): the server starts even if the Storage is not configured, and only the image requests fail. The bucket comes from the `FIREBASE_STORAGE_BUCKET` environment variable, because the service account JSON **does not have the `storage_bucket` field** (`getStorage(app).bucket(name)` is the way to set it explicitly).
   - `src/config/firebase.ts` exports the `firebaseApp` instance, so that the Storage can be attached to the same app as the Auth.
   - `src/services/imidges.service.ts` validates the file (**JPEG, PNG or WebP**, **≤ 5 MB**) and uploads it with a **UUID** as its name (the original name is never exposed in the URL). The only folders it can write to are `noticies/` and `club/`: `prefixPermes()` rejects any other path, so the service can never touch an object outside the club's folders.
@@ -162,6 +163,68 @@ The pure functions of the marks live in `apps/mac-pwa-backend/src/utils/ranking/
 - The `ConfirmDialog` of the delete of an athlete is a **sibling** of the athletes dialog (not a child): a `<dialog>` inside another `<dialog>` depends on the inertness rules of the top layer.
 - The mutations of the rankings invalidate `invalidateRankingsDependents()` (`src/lib/queryClient.ts`): it invalidates `['rankings']`, `['atletaRankings']` and `['provas']` with `refetchType: 'all'`. The athletes list also depends on the users, so `invalidateUsuarisDependents()` invalidates `['atletaRankings']` too.
 
+## The news model (Noticia)
+
+- **`Noticia`** (`prisma/schema.prisma`): `titol` (160), `text` (text lliure), `portada` (URL de la imatge de portada, pot ser `null`) i `imatges` (array d'URLs, com a molt **5**), a més de `id`, `createdAt` i `updatedAt`. Les imatges viuen al **Storage de Firebase**: a la base de dades només se'n desa l'URL.
+- El model **no té cap camp de data propi**: el filtre per data i l'ordre del llistat es fan sobre `createdAt` (la data de publicació és la de creació).
+- **L'ordre del llistat és del més recent al més antic** (`createdAt desc, id desc`) i el cursor és el compost `createdAt + id` (`encodeNoticiaCursor()`, com els pagaments i les remeses).
+- Els **DTOs** són a `packages/shared/src/dtos/noticia.dto.ts`: `NoticiaResponseDTO` (amb el text i les imatges), `NoticiaListResponseDTO` (la fila: títol, portada, nombre d'imatges i data), `PaginatedNoticiesResponseDTO`, `CreateNoticiaDTO`, `UpdateNoticiaDTO` i `NoticiesPaginatsFiltersDTO` (`dataInici` / `dataFi`).
+- **L'API** (`src/routes/noticia.routes.ts`):
+  - `GET /api/noticies/paginated` → **autenticat** (tots els usuaris): el llistat paginat i filtrat.
+  - `GET /api/noticies/{id}` → **autenticat**: la notícia amb el text i les imatges (el diàleg de lectura).
+  - `POST /api/noticies`, `PATCH /api/noticies/{id}` i `DELETE /api/noticies/{id}` → **només administradors**.
+  - Els camps que no s'envien a un `PATCH` **no es toquen**.
+- Les validacions són a `NoticiaService`: títol i text obligatoris (amb longitud màxima), com a molt 5 imatges i les URL han de ser `http(s)`.
+- **Les imatges obsoletes s'esborren del Storage**: quan s'esborra una notícia o se'n substitueix una imatge, el servei esborra els fitxers del bucket que ja no es fan servir (`camiDeUrl()` només accepta URL del nostre bucket). Si el fitxer no es pot esborrar, s'avisa per consola però **l'operació no falla**: un fitxer orfe no afecta la notícia.
+- El filtre de dates és el de `noticiaFilters.service.ts` (rang sobre `createdAt`, resoldat a `Europe/Madrid` amb `getDayRange()`), exactament igual que el de les remeses.
+
+## The news page
+
+- `NoticiesPage` (`/noticies`) mostra el llistat a **tots els usuaris** (l'endpoint `GET /api/noticies/paginated` és autenticat, no d'administració): la ruta no és `adminOnly`.
+- Els filtres són **només el rang de dates de publicació** (sobre `createdAt`) i viuen a la URL (`/noticies?dataInici=2026-01-01&dataFi=2026-01-31`): el panell és `src/components/noticies/NoticiesFilters.tsx` amb el `DateRangeGroup` compartit.
+- L'estat dels filtres, la URL i la query a l'API són a `src/lib/noticies-filters.ts` (mateix patró que la resta de llistes).
+- El llistat el carrega el **hook genèric** `useInfiniteList` amb la clau `['noticies', 'infinite', userId, filters]` i la paginació compartida `InfiniteListPagination` (entitat: «notícies»).
+- La taula (des de `xl`) mostra la **portada**, el títol, la data de publicació i el nombre d'imatges; per sota de `xl` es veu la mateixa informació en targetes.
+  - La taula és `table-fixed` i només les columnes fixes (portada, data i nombre d'imatges) tenen amplada: la columna **«Títol» agafa sempre tot l'espai que queda**, de manera que les files ocupen sempre el mateix espai.
+  - La portada és una miniatura de `h-20 w-28` a la taula i de `h-24 w-32` a les targetes del mòbil (`NoticiaThumbnail` rep la mida amb la prop `size`).
+- `src/components/noticies/NoticiaThumbnail.tsx` és la miniatura de la portada: és decorativa (`alt=""`) i, si la imatge no es pot carregar, mostra un requadre buit en lloc d'una imatge trencada (és el que passa si les regles del Storage encara no permeten la lectura pública).
+- L'entrada de navegació **«Notícies»** (`NewsIcon` de `src/components/icons.tsx`) **no és prioritària**: a l'administrador li cau al menú **«Més»** de la barra inferior (té vuit seccions i a un mòbil no hi caben) i als socis li cap a la barra inferior (en té quatre).
+
+## The news reading dialog
+
+- `NoticiaDetallDialog` (`src/components/noticies/NoticiaDetallDialog.tsx`) és el diàleg de lectura: un `<dialog>` natiu (com la resta de diàlegs de l'app) que carrega la notícia amb `useQuery` (clau `['noticies', 'detall', id]`, l'endpoint `GET /api/noticies/{id}`).
+- S'obre clicant el **títol** de la fila (a la taula) o de la targeta (a sota de `xl`): el títol és un botó, no text pla.
+- El cos és la **portada** (la imatge gran), el **text** (amb `whitespace-pre-line`, per respectar els salts de línia) i el **carrusel** de les imatges.
+- `NoticiaCarousel` (`src/components/noticies/NoticiaCarousel.tsx`): una imatge visible, els botons **‹ ›** (desactivats als extrems), el comptador («Imatge 2 de 5», amb `aria-live="polite"`) i la navegació amb les **fletxes del teclat**. Si la imatge no es carrega, mostra un requadre buit en lloc d'una imatge trencada (l'índex de la imatge fallida es recorda, de manera que en canviar d'imatge es torna a intentar la càrrega).
+
+## The administration of the news
+
+- Els **botons d'administració** són: el **«Nova notícia»** a la capçalera de la pàgina (només l'admin), i el **llapis i la paperera** a la capçalera del diàleg de lectura (només l'admin). Els diàlegs de creació i d'edició són **germans** del diàleg de lectura (a la pàgina), no fills seus: un `<dialog>` dins d'un altre `<dialog>` depèn de les regles d'inertesa del top layer.
+- `NoticiaDialog` (`src/components/noticies/NoticiaDialog.tsx`) crea i edita la notícia: el títol, el text (amb `whitespace-pre-line` en la lectura), la **portada** i fins a **cinc imatges**.
+  - Les imatges **es pujen al Storage quan es trien** (no en desar): el frontend les comprimeix (`preparaImatge`), les puja amb `POST /api/imatges` (multipart amb `apiPostForm`) i en desa només les URL. El camp `carpeta` és `noticies`.
+  - Les imatges **pujades en aquesta sessió que es treuen o que no es desen** s'esborren del Storage (`DELETE /api/imatges`): en cancel·lar el diàleg es netejen les que no venien de la notícia, perquè no quedin orfes al bucket. Les que ja hi eren **no** s'esborren en treure-les del diàleg (si es cancel·la, la notícia les ha de continuar mostrant): les esborra el backend en desar.
+  - El botó de desar queda **desactivat** si falta el títol o el text, i el diàleg avisa si el backend rebutja la notícia.
+- L'**esborrat** es confirma amb un `ConfirmDialog` (germà del diàleg de lectura) i avisa que també s'esborren les imatges del Storage. En esborrar la notícia, el diàleg de lectura es tanca.
+- Tota mutació crida `invalidateNoticiesDependents()` (`src/lib/queryClient.ts`): invalida `['noticies']` amb `refetchType: 'all'`, de manera que es refresquen la llista i el **detall** de la notícia oberta (el prefix `['noticies']` el cobreix).
+
+## The club logo
+
+- `ConfiguracioClub.logotip` (`String?`) és la **URL del logotip del club** (al Storage de Firebase, carpeta `club`). El sidebar el mostra a tothom; si el club no en té, o si la imatge no es pot carregar, es mostra la lletra «M».
+- El logotip es puja des del diàleg de la configuració del club (`ConfiguracioClubDialog`, només admin): el frontend el comprimeix i el puja amb `POST /api/imatges` (el camp `carpeta` val `club`) i en desa només la URL.
+- `GET /api/configuracioClub/logotip` és **públic** (sense token): el logotip es veu a la pantalla d'inici de sessió, on encara no hi ha sessió. La resta de la configuració (`GET/PUT /api/configuracioClub`) sí que és **d'administració**: és el creditor SEPA i és del sol administrador.
+- El logotip es mostra a la **barra lateral** i a la **pantalla d'inici de sessió**, amb el component compartit `src/components/club/ClubLogo.tsx` (la «M» és el repli quan el club no en té o la imatge no carrega).
+- Quan el logotip canvia, el **backend esborra el fitxer antic del Storage** (`camiDeUrl()` + `ImatgesService.esborra`). Si el fitxer no hi és del tot, s'avisa per consola però l'operació no falla.
+- L'entrada de navegació **«Perfil»** és la **última** de la barra: és la secció menys usada.
+
+## The session survives a page reload
+
+The session must **not** expire when the page is reloaded (`Ctrl+R`, `Ctrl+Shift+R`). Three rules make that possible:
+
+- **`apiFetch` (`src/lib/api.ts`) only closes the session on a 401 that carried a token**: a request sent **without** a token (a public endpoint queried while the session is still being restored) must never sign the user out. This was the actual bug: the logo query of the sidebar fired before Firebase restored the session, the backend answered 401 and the session was destroyed.
+- **`AuthContext` uses `getIdToken()` without forcing a refresh**: the SDK reuses its cached token and only refreshes it when it has expired, so starting the app does not depend on the network.
+- **Only a 401 closes the session** (`AuthContext` and `apiFetch`). A network failure or a 5xx keeps the Firebase session and the app retries the token exchange up to 3 times (2 s apart) before showing the error on the login screen.
+- The backend has the same distinction: `AuthService.iniciarSessioGoogle()` throws an `InvalidTokenError` (→ **401**) when the token is not a valid Google sign-in, and the controller answers **500** for any other error (database, network). A 500 must not disconnect the user.
+
 ## The document type of the members (DNI / NIE)
 
 - `TDocument` (`prisma/schema.prisma`) only has two values: `DNI` and `NIE`. The old value `NIF` was **renamed** to `NIE` (migration `20261222101500_rename_nif_to_nie`: `ALTER TYPE "TDocument" RENAME VALUE 'NIF' TO 'NIE'`), because it was used for the documents of the people who do not have a DNI (the NIE, with the X/Y/Z prefix). The rename is data-preserving: the members who had `NIF` now have `NIE`.
@@ -258,6 +321,7 @@ The backend has **one test file per class** (`node:test` + `node:assert/strict`,
   - `flux-sepa.test.ts` and `verificacio-sepa.test.ts` — the SEPA end-to-end journeys.
   - `rankings.test.ts` — `RankingService`: the type inherited from the probe, the uniqueness of (probe, category, sex), the competitive category, the edition of the name, the deletion (with its athletes) and the paginated list (the filters and the cursor).
   - `provas.test.ts` — `ProvaService`: the creation with its type, the invalid types, the deletion (blocked by the rankings) and the paginated list.
+  - `noticies.test.ts` — `NoticiaService`: la creació (títol, text i imatges), les validacions (títol o text buits, més de cinc imatges, portada que no és URL), l'edició parcial, l'esborrat, el llistat paginat (ordre del més recent al més antic, filtre per rang de dates, paginació amb cursor i cursor invalidat).
   - `atletaRankings.test.ts` — `AtletaRankingService`: the translation of the mark according to the type, the invalid formats, the date that cannot be later than today, the rules of the athlete (RT3, RT4, RT5), the order of the athletes, the edition and the paginated list (the filters and the composite cursor).
 - `tests/unit/` — the pure functions: `filtres.test.ts` (the four filter parsers), `utils.test.ts` (the filter validators, the pagination, the age, the text normalisation and the zoned dates) and `periodes.test.ts`.
 - `tests/sepa/` — the SEPA kernel (`amount`, `iban`, `identifiers`, `nif`, `pain008` and `text`).
@@ -464,7 +528,8 @@ The pure functions of the SEPA Core format live in `apps/mac-pwa-backend/src/uti
 - `UsuariResponseDTO.pagamentsPendents` is the number of payments in `PENDENT` state. `UsuariRepository` includes `pagaments: { select: { id: true, estat: true } }` so the count needs no extra query, and both `UsuariService` and `AuthService` map it.
 - `src/lib/usuari.ts` holds `USUARI_FIELD_LABELS` as `satisfies Record<keyof UsuariResponseDTO, string>`: **adding a field to the DTO requires adding its label there**, otherwise the frontend build fails.
 - The fields of the user dialog are **grouped in sections** (`USUARI_DETAIL_GROUPS` in the same file): *Identificació*, *Contacte*, *Dades personals*, *Adreça*, *Documentació*, *Tutor legal*, *Club i inscripció*, *Dades bancàries*, *Pagaments* and *Registre*. Every field of the DTO is in exactly one group.
-- **The technical identifiers are not shown** in the user dialog: `id`, `firebaseUid`, `usuariFamiliarId`, `imatgePerfil`, `categoriaId` and `pagamentIds` are not in any group, and neither is `admin` (in the users list it is always false, because the administrators are filtered out). They stay in the DTO (and in `USUARI_FIELD_LABELS`), but they are not displayed.
+- **The technical identifiers are not shown** in the user dialog: `id`, `firebaseUid`, `usuariFamiliarId`, `categoriaId` and `pagamentIds` are not in any group, and neither is `admin` (in the users list it is always false, because the administrators are filtered out). They stay in the DTO (and in `USUARI_FIELD_LABELS`), but they are not displayed.
+- **The `Usuari.imatgePerfil` field has been removed** (the column, the DTO and the label): the avatar of a user is always the **initials** (`UsuariAvatar`), and the only image of the club is the **logotip** (`ConfiguracioClub.logotip`).
   - The two readable counterparts come from the DTO: `categoriaTipus` (e.g. `SUB_20`) and `usuariFamiliarNom` (the full name of the family member). Both are mapped by `UsuariService` and `AuthService`, and the repository includes them (`categoria: { select: { tipus: true } }` and `usuariFamiliar: { select: { nom, cognom1, cognom2, numeroSoci } }`).
   - `buildUsuariNom()` (`src/utils/nom-usuari.ts`) builds the full name of a user (the parts that are not empty are joined with a space) and returns `null` when there is no name at all.
   - `UsuarisPage.getCategoryName()` uses `categoriaTipus` and only falls back to the map of categories if the type is missing.
@@ -808,9 +873,11 @@ The searches by **remittance name** (`remesaNom` in the payments and `cerca` in 
 - User profile and administration UI is shared under `src/components/usuaris/`; `/usuaris` is an admin-only route.
 - HTTP requests go through `src/lib/api.ts`, which injects the Firebase ID token as `Authorization: Bearer <token>`.
   - `parseJson()` returns `undefined` for a response without body (a `204 No Content`, which is what the `DELETE` endpoints answer) instead of calling `response.json()`, which would throw a `SyntaxError` and make a successful operation look like a failure.
-- The navigation differs by role:
-  - Admin: Inici, **Usuaris**, Perfil, Pagaments, Remeses, Rankings, Categories, QuotesConfig.
-  - Non-admin: Perfil, Pagaments, Rankings.
+- **The landing page depends on the role**: the administrator lands on the dashboard (`/`), the rest of the members on the **news** (`/noticies`). It applies to the login screen (`LoginPage`), to the root route (`HomeRedirect`) and to the admin-only routes (a member who opens one is sent to the news).
+- The navigation differs by role, and **the order is the same in the sidebar and in the bottom bar**:
+  - Admin: Inici, Notícies, Rankings, **Usuaris**, Categories, Pagaments, Remeses, Quotes, Perfil.
+  - Non-admin: Notícies, Rankings, Pagaments, Perfil.
+  - The bottom bar shows at most 4 entries (`primary: true`): for the administrator they are Inici, Notícies, Rankings and Usuaris (the first four of the order); the rest go to the «Més» menu. For a member all four sections fit, so they all go in the bottom bar.
   - The items live in `ALL_NAV_ITEMS` (`src/components/layout/AppLayout.tsx`) and are rendered by both the sidebar and the bottom navigation; the *Usuaris* entry (just below *Inici*) uses the new `UsersIcon` of `src/components/icons.tsx` and is admin-only.
 
 ## The responsiveness of the app

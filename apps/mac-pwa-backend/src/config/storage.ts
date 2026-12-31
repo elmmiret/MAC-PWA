@@ -1,11 +1,6 @@
 import 'dotenv/config';
-import { getStorage, type Storage } from 'firebase-admin/storage';
-import { firebaseApp } from './firebase.js';
-
-// El tipus del bucket el treu de la pròpia API de firebase-admin, per no
-// dependre del paquet '@google-cloud/storage' (que només és una dependència
-// transitiva).
-type Bucket = ReturnType<Storage['bucket']>;
+import { Storage, type Bucket } from '@google-cloud/storage';
+import { firebaseProjectId, googleAuthClient } from './firebase.js';
 
 /**
  * Bucket on es desen les imatges del club (Firebase Storage).
@@ -35,6 +30,25 @@ export function hiHaBucket(): boolean {
  * quan es demana una imatge), de manera que la resta de l'aplicació no
  * depèn de Firebase Storage.
  */
+/**
+ * El client de Storage.
+ *
+ * No s'utilitza el de firebase-admin (`getStorage()`) perquè construeix el seu
+ * propi `GoogleAuth` amb l'opció obsoleta `credentials`, i la biblioteca
+ * escriu un avís de depreciació a la consola del servidor. Amb el nostre
+ * client (`googleAuthClient`, que ja signa amb el compte de servei) l'avís no
+ * apareix i el comportament és el mateix.
+ */
+let client: Storage | null = null;
+
+function getClient(): Storage {
+    if (!client) {
+        client = new Storage({ projectId: firebaseProjectId, authClient: googleAuthClient });
+    }
+
+    return client;
+}
+
 export function getBucket(): Bucket {
     if (!BUCKET_NAME) {
         throw new Error(
@@ -42,7 +56,7 @@ export function getBucket(): Bucket {
         );
     }
 
-    return getStorage(firebaseApp).bucket(BUCKET_NAME);
+    return getClient().bucket(BUCKET_NAME);
 }
 
 /**
@@ -60,8 +74,28 @@ export function prefixPermes(cami: string): boolean {
  * aquestes URLs es poden usar directament en un `<img src>`.
  */
 export function urlPublica(cami: string): string {
-    const bucket = getBucket().name;
     const camiCodificat = encodeURIComponent(cami);
 
-    return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${camiCodificat}?alt=media`;
+    return `https://firebasestorage.googleapis.com/v0/b/${BUCKET_NAME}/o/${camiCodificat}?alt=media`;
+}
+
+/**
+ * Camí d'un objecte del bucket a partir de la seva URL pública.
+ *
+ * Retorna `null` si la URL no és del nostre bucket: així el servei mai no
+ * pot esborrar un objecte d'un altre lloc.
+ */
+export function camiDeUrl(url: string): string | null {
+    if (!BUCKET_NAME) return null;
+
+    const prefix = `https://firebasestorage.googleapis.com/v0/b/${BUCKET_NAME}/o/`;
+    if (!url.startsWith(prefix)) return null;
+
+    const senseQuery = url.slice(prefix.length).split('?')[0] ?? '';
+
+    try {
+        return decodeURIComponent(senseQuery);
+    } catch {
+        return null;
+    }
 }

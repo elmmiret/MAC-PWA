@@ -1,12 +1,14 @@
 import { useAuth } from '../hooks/useAuth';
-import { UserIcon, CardIcon, TrophyIcon, GridIcon, GearIcon } from '../components/icons';
+import { UserIcon, CardIcon, TrophyIcon, GridIcon, GearIcon, NewsIcon } from '../components/icons';
 import { Link } from 'react-router-dom';
 
+// El mateix ordre que la navegació.
 const dashboardItems = [
-  { to: '/usuaris', label: 'Usuaris', icon: UserIcon, description: 'Gestiona els usuaris del club' },
-  { to: '/pagaments', label: 'Pagaments', icon: CardIcon, description: 'Revisa i gestiona pagaments' },
+  { to: '/noticies', label: 'Notícies', icon: NewsIcon, description: 'Publica i gestiona les notícies' },
   { to: '/rankings', label: 'Rankings', icon: TrophyIcon, description: 'Consulta els rankings' },
+  { to: '/usuaris', label: 'Usuaris', icon: UserIcon, description: 'Gestiona els usuaris del club' },
   { to: '/categories', label: 'Categories', icon: GridIcon, description: 'Configura categories' },
+  { to: '/pagaments', label: 'Pagaments', icon: CardIcon, description: 'Revisa i gestiona pagaments' },
   { to: '/quotes-config', label: 'Quotes', icon: GearIcon, description: 'Configura quotes i temporades' },
 ];
 

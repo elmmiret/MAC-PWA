@@ -17,6 +17,7 @@ const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then(({ Categ
 const QuotesConfigPage = lazy(() => import('./pages/QuotesConfigPage').then(({ QuotesConfigPage }) => ({ default: QuotesConfigPage })));
 const UsuarisPage = lazy(() => import('./pages/UsuarisPage').then(({ UsuarisPage }) => ({ default: UsuarisPage })));
 const RemesesPage = lazy(() => import('./pages/RemesesPage').then(({ RemesesPage }) => ({ default: RemesesPage })));
+const NoticiesPage = lazy(() => import('./pages/NoticiesPage').then(({ NoticiesPage }) => ({ default: NoticiesPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(({ NotFoundPage }) => ({ default: NotFoundPage })));
 
 function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
@@ -36,8 +37,10 @@ function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; 
     return <Navigate to="/login" replace />;
   }
 
+  // Un usuari que no és administrador no pot veure les seccions d'administració:
+  // el portem a les notícies (la seva pàgina d'inici).
   if (adminOnly && !user.admin) {
-    return <Navigate to="/perfil" replace />;
+    return <Navigate to="/noticies" replace />;
   }
 
   return children;
@@ -46,7 +49,9 @@ function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; 
 function HomeRedirect() {
   const { user, isAdmin } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  return isAdmin ? <HomePage /> : <Navigate to="/perfil" replace />;
+  // L'inici de l'administrador és el panell; la resta d'usuaris entra a les
+  // notícies del club.
+  return isAdmin ? <HomePage /> : <Navigate to="/noticies" replace />;
 }
 
 function AppRouter() {
@@ -63,6 +68,7 @@ function AppRouter() {
           <Route path="/categories" element={<ProtectedRoute adminOnly><CategoriesPage /></ProtectedRoute>} />
           <Route path="/quotes-config" element={<ProtectedRoute adminOnly><QuotesConfigPage /></ProtectedRoute>} />
           <Route path="/remeses" element={<ProtectedRoute adminOnly><RemesesPage /></ProtectedRoute>} />
+          <Route path="/noticies" element={<ProtectedRoute><NoticiesPage /></ProtectedRoute>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

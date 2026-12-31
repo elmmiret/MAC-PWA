@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ConfiguracioClubResponseDTO, UpdateConfiguracioClubDTO } from 'shared';
 import { ApiError, apiGet, apiPut } from '../../lib/api';
+import { esborraImatge, preparaImatge, pujaImatge } from '../../lib/imatges';
 import { LoadingSkeleton, QueryError } from '../ui/QueryFeedback';
 
 interface ConfiguracioClubDialogProps {
@@ -26,6 +27,8 @@ type FormState = {
   nomCreditorFinal: string;
   idCreditorFinal: string;
   apuntamentAgrupat: boolean;
+  // URL del logotip del club (pot ser buida).
+  logotip: string | null;
 };
 
 const EMPTY_FORM: FormState = {
@@ -40,6 +43,7 @@ const EMPTY_FORM: FormState = {
   nomCreditorFinal: '',
   idCreditorFinal: '',
   apuntamentAgrupat: false,
+  logotip: null,
 };
 
 // Converteix la configuració del backend en l'estat del formulari.
@@ -58,6 +62,7 @@ function toFormState(configuracio: ConfiguracioClubResponseDTO | null): FormStat
     nomCreditorFinal: configuracio.nomCreditorFinal,
     idCreditorFinal: configuracio.idCreditorFinal,
     apuntamentAgrupat: configuracio.apuntamentAgrupat,
+    logotip: configuracio.logotip,
   };
 }
 
@@ -107,8 +112,12 @@ interface ConfiguracioClubFormProps {
 function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioClubFormProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState<FormState>(() => toFormState(configuracio));
+  // Camí del logotip pujat en aquesta sessió (per poder-lo esborrar del Storage
+  // si el diàleg es cancel·la i el fitxer queda orfe).
+  const [logotipPujat, setLogotipPujat] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -117,11 +126,40 @@ function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioCl
     return () => dialog.close();
   }, []);
 
-  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget && !isSaving) onClose();
+  // En cancel·lar, el logotip pujat en aquesta sessió s'esborra del Storage:
+  // el backend només esborra el logotip antic quan la configuració es desa.
+  function tanca() {
+    if (logotipPujat) {
+      void esborraImatge(logotipPujat);
+    }
+    onClose();
   }
 
-  function updateField(field: keyof FormState, value: string | boolean) {
+  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget && !isSaving) tanca();
+  }
+
+  // Pujada del logotip: es comprimeix i es desa a la carpeta «club» del bucket.
+  async function handleLogotip(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setError(null);
+    setIsUploading(true);
+
+    try {
+      const imatge = await pujaImatge(await preparaImatge(file), 'club');
+      setForm((current) => ({ ...current, logotip: imatge.url }));
+      setLogotipPujat(imatge.path);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'No s’ha pogut pujar el logotip.');
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  function updateField(field: keyof FormState, value: string | boolean | null) {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
@@ -148,7 +186,7 @@ function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioCl
       aria-labelledby="configuracio-club-dialog-title"
       onCancel={(event) => {
         event.preventDefault();
-        if (!isSaving) onClose();
+        if (!isSaving) tanca();
       }}
       onClick={handleBackdropClick}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-2xl bg-surface p-0 text-text shadow-2xl backdrop:bg-brand-900/60 backdrop:backdrop-blur-sm open:flex open:flex-col"
@@ -163,7 +201,7 @@ function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioCl
         <button
           type="button"
           aria-label="Tanca la finestra"
-          onClick={onClose}
+          onClick={tanca}
           disabled={isSaving}
           className="min-h-11 min-w-11 shrink-0 rounded-xl text-2xl leading-none text-brand-700 transition-colors hover:bg-brand-100 disabled:opacity-60"
         >
@@ -321,6 +359,42 @@ function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioCl
             </div>
           </div>
 
+          {isUploading ? (
+            <p role="status" className="text-sm text-text-secondary">
+              S’està pujant el logotip al Storage…
+            </p>
+          ) : null}
+
+          <div>
+            <span className={labelClasses}>Logotip del club</span>
+            {form.logotip ? (
+              <div className="mt-2 flex items-center gap-3">
+                <img
+                  src={form.logotip}
+                  alt=""
+                  className="h-16 w-16 rounded-xl border border-brand-100 bg-surface object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateField('logotip', null)}
+                  className="min-h-11 rounded-xl border border-brand-200 bg-surface px-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+                >
+                  Treure el logotip
+                </button>
+              </div>
+            ) : (
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => void handleLogotip(event)}
+                className="mt-2 block w-full min-h-11 text-sm text-text file:mr-3 file:min-h-11 file:rounded-l-xl file:border-0 file:bg-brand-50 file:px-4 file:text-sm file:font-semibold file:text-brand-700 hover:file:bg-brand-100"
+              />
+            )}
+            <p className="mt-1.5 text-xs text-text-secondary">
+              Es mostra a la barra lateral de l’aplicació. Si no hi ha logotip, es mostra la lletra «M».
+            </p>
+          </div>
+
           <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-brand-100 px-3">
             <input
               type="checkbox"
@@ -340,7 +414,7 @@ function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioCl
         <div className="flex flex-wrap justify-end gap-3 border-t border-muted p-5 sm:p-6">
           <button
             type="button"
-            onClick={onClose}
+            onClick={tanca}
             disabled={isSaving}
             className="min-h-11 rounded-xl border border-brand-200 bg-surface px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60"
           >
@@ -348,7 +422,7 @@ function ConfiguracioClubForm({ configuracio, onClose, onSaved }: ConfiguracioCl
           </button>
           <button
             type="submit"
-            disabled={isSaving}
+            disabled={isSaving || isUploading}
             className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? 'Desant…' : 'Desa la configuració'}

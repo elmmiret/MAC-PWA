@@ -124,7 +124,6 @@ model Usuari {
   firebaseUid         String?    @unique // S'assigna quan l'usuari inicia sessió amb Google
   numeroSoci          String?    @unique
   entrenador          Boolean    @default(false)
-  imatgePerfil        String?
   emailPrincipal      String     @unique
   emailSecundari      String?
   telefonPrincipal    String?
@@ -302,6 +301,8 @@ model ConfiguracioClub {
   idCreditorFinal   String  @db.VarChar(35)
   // Valor de BtchBookg: false deixa els rebuts desglossats al compte.
   apuntamentAgrupat Boolean @default(false)
+  // URL del logotip del club (al Storage de Firebase, carpeta «club»).
+  logotip            String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -368,4 +369,20 @@ model AtletaRanking {
   updatedAt DateTime @updatedAt
 
   @@unique([usuariId, rankingId])
+}
+
+// Notícia del club: el títol, el text i les imatges (la portada i, com a
+// molt, cinc imatges més). Les imatges viuen al Storage de Firebase i aquí
+// només se'n desa l'URL.
+model Noticia {
+  id    String @id @default(uuid())
+  titol String @db.VarChar(160)
+  text  String @db.Text
+  // URL de la imatge de portada (pot ser buida).
+  portada String?
+  // URLs de les imatges que complementen la notícia (com a molt cinc).
+  imatges String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

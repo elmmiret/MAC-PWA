@@ -100,7 +100,6 @@ export interface UsuariResponseDTO {
     // Nom complet del familiar (llegible, en lloc de l'identificador).
     usuariFamiliarNom: string | null;
     emailPrincipal: string;
-    imatgePerfil: string | null;
     emailSecundari: string | null;
     telefonPrincipal: string | null;
     telefonSecundari: string | null;
@@ -150,7 +149,6 @@ export interface MeUsuariResponseDTO {
     entrenador: boolean;
     usuariFamiliarId: string | null;
     emailPrincipal: string;
-    imatgePerfil: string | null;
     emailSecundari: string | null;
     telefonPrincipal: string | null;
     telefonSecundari: string | null;

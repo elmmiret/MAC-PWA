@@ -10,3 +10,4 @@
  export * from './dtos/ranking.dto.js';
  export * from './dtos/atletaRanking.dto.js';
  export * from './dtos/imatge.dto.js';
+ export * from './dtos/noticia.dto.js';
