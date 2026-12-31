@@ -26,7 +26,12 @@ export default defineConfig({
         // Las rutas profundas (/usuaris, /remeses…) se resuelven con el index.html
         // precacheado, también sin conexión.
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // /__/auth/* son las paginas de Firebase (el manejador de Google y el
+        // iframe de autenticacion). Se sirven desde el propio dominio de la
+        // aplicacion, asi que el Service Worker las interceptaria y les
+        // devolveria el index.html de la aplicacion en vez del manejador de
+        // Google: el inicio de sesion no llegaria a completarse nunca.
+        navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
         cleanupOutdatedCaches: true,
         // El primer Service Worker toma el control de la página abierta sin
         // necesidad de recargar.
